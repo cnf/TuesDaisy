@@ -1,8 +1,18 @@
 # Funes (working name)
 
 A personal assistant with one ongoing conversation. Phase 1: chat, web page, log,
-search, backup and restore. No memory or cleanup yet: the model sees only the
-recent part of the log.
+search, backup and restore. Phase 2: memory and cleanup.
+
+## How it remembers
+
+- The model sees its **notes** (dated sentences: lasting facts and open matters)
+  and the messages no cleanup has covered yet. It can search the whole log.
+- **Night cleanup:** during your usual night, after an hour of quiet. The night is
+  learned from the last 14 days (23:00-07:00 until then). Notes expire at 04:00.
+- **Size cleanup:** when the uncovered log passes `FUNES_CONTEXT_CHARS`.
+- A backup is made before each cleanup. Changed and dropped notes are kept.
+- Say "that's wrong" to correct a note. Say "forget that" to erase for good: a
+  note goes with the message it came from and the reply to it.
 
 ## Run
 
@@ -17,20 +27,22 @@ log. Keep it to localhost and the tailnet.
 | Variable | Default | |
 |---|---|---|
 | `FUNES_MODEL_URL` | required | OpenAI-compatible API, ending in `/v1` |
-| `FUNES_MODEL` | required | model name |
+| `FUNES_MODEL` | required | model name; must support tool calls |
+| `FUNES_CLEANUP_MODEL` | `FUNES_MODEL` | model that does the cleanup |
 | `FUNES_API_KEY` | none | if the API needs one |
 | `FUNES_LISTEN` | `127.0.0.1:8484` | comma separated |
 | `FUNES_DATA` | `~/.local/share/funes` | database and forget journal |
 | `FUNES_BACKUP_DIR` | `$FUNES_DATA/backups` | ideally on another machine |
-| `FUNES_CONTEXT_CHARS` | `60000` | how much recent log the model gets |
+| `FUNES_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
 
 ## Backups
 
-Written daily after 03:00 (or at the next start), and on `funes backup`. Kept:
-7 daily, 4 weekly, 12 monthly.
+Written before each cleanup, when the newest is a day old, and on `funes backup`.
+Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
+12 months.
 
     funes restore FILE          # whole log, only into an empty one
-    funes restore -id ID FILE   # one message
+    funes restore -id ID FILE   # one message or note
 
 ## API
 
@@ -41,3 +53,6 @@ Written daily after 03:00 (or at the next start), and on `funes backup`. Kept:
 | `DELETE /api/messages/ID` | forget for good (also on restores) |
 | `GET /api/search?q=words` | messages with all words (prefixes match) |
 | `POST /api/backup` | back up now |
+| `POST /api/cleanup` | tidy now |
+| `GET /api/notes` | all notes, retired ones included, with reasons |
+| `GET /api/cleanups` | what each cleanup added, changed and removed |

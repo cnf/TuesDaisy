@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"funes/internal/archive"
+	"funes/internal/assistant"
 	"funes/internal/model"
 	"funes/internal/server"
 	"funes/internal/store"
@@ -27,7 +28,7 @@ const usage = `usage:
   funes [serve]                  run the API and web page
   funes backup                   make a backup now
   funes restore FILE             restore a backup into an empty log
-  funes restore -id ID FILE      restore one message from a backup`
+  funes restore -id ID FILE      restore one message or note from a backup`
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -59,7 +60,7 @@ func run(args []string) (err error) {
 		command, args = args[0], args[1:]
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
-	id := flags.String("id", "", "restore only this message")
+	id := flags.String("id", "", "restore only this message or note")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -106,17 +107,17 @@ func run(args []string) (err error) {
 				return err
 			}
 			if !added {
-				fmt.Println("already in the log")
+				fmt.Println("already there")
 				return nil
 			}
-			fmt.Println("restored 1 message")
+			fmt.Println("restored 1 item")
 			return nil
 		}
-		n, err := arch.Restore(flags.Arg(0))
+		snap, err := arch.Restore(flags.Arg(0))
 		if err != nil {
 			return err
 		}
-		fmt.Printf("restored %d messages\n", n)
+		fmt.Printf("restored %d messages and %d notes\n", len(snap.Messages), len(snap.Notes))
 		return nil
 	}
 	return serve(db, arch)
@@ -131,7 +132,10 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	if err != nil {
 		return fmt.Errorf("FUNES_CONTEXT_CHARS: %w", err)
 	}
-	handler, err := (&server.Server{Store: db, Archive: arch, Model: client, ContextChars: chars}).Handler()
+	tidy := *client
+	tidy.Model = env("FUNES_CLEANUP_MODEL", client.Model)
+	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now}
+	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst}).Handler()
 	if err != nil {
 		return err
 	}
@@ -156,11 +160,7 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for {
-		if path, err := arch.Nightly(time.Now()); err != nil {
-			log.Printf("nightly backup: %v", err)
-		} else if path != "" {
-			log.Printf("backup written: %s", path)
-		}
+		asst.Tick(ctx)
 		select {
 		case <-tick.C:
 		case err := <-failed:
@@ -168,7 +168,9 @@ func serve(db *store.Store, arch *archive.Archive) error {
 		case <-ctx.Done():
 			shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			return srv.Shutdown(shutdown)
+			err := srv.Shutdown(shutdown)
+			asst.Wait()
+			return err
 		}
 	}
 }

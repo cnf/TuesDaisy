@@ -1,0 +1,188 @@
+package assistant
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"slices"
+	"strings"
+	"time"
+
+	"funes/internal/store"
+)
+
+const (
+	searchHits   = 20
+	searchChars  = 600
+	maxForget    = 10
+	maxNoteRunes = 500
+)
+
+func tool(name, description, properties, required string) json.RawMessage {
+	return json.RawMessage(fmt.Sprintf(`{"type":"function","function":{"name":%q,"description":%q,"parameters":{"type":"object","properties":{%s},"required":[%s]}}}`,
+		name, description, properties, required))
+}
+
+var tools = []json.RawMessage{
+	tool("search_log", "Search the whole conversation log. Every word must match (prefixes count), so use one or two words and try others if nothing turns up.",
+		`"query":{"type":"string"}`, `"query"`),
+	tool("remember", "Keep a note in view. One self-contained sentence with names and absolute dates. To correct a note, pass its id as replaces.",
+		`"text":{"type":"string"},"kind":{"type":"string","enum":["fact","open"],"description":"fact: lasting. open: a matter or date that will pass."},`+
+			`"until":{"type":"string","description":"last day it matters, yyyy-mm-dd; omit if no foreseeable end"},"replaces":{"type":"string","description":"note id"}`, `"text","kind"`),
+	tool("drop_note", "Take a note out of view because it is wrong, finished or cancelled. The log keeps the history.",
+		`"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
+	tool("forget", "Permanently erase, only when the user asks for it. Takes note ids and message references; a message goes with its reply, a note with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
+		`"items":{"type":"array","items":{"type":"string"}}`, `"items"`),
+}
+
+// turn is the state of one exchange.
+type turn struct {
+	current string            // ID of the message being answered
+	refs    map[string]string // short reference to message ID
+	erased  int
+}
+
+func (t *turn) ref(id string) string {
+	ref := fmt.Sprintf("m%d", len(t.refs)+1)
+	t.refs[ref] = id
+	return ref
+}
+
+func (a *Assistant) activeNote(id string) (store.Note, error) {
+	notes, err := a.Store.Active(Today(a.Now()))
+	if err != nil {
+		return store.Note{}, err
+	}
+	i := slices.IndexFunc(notes, func(n store.Note) bool { return n.ID == id })
+	if i < 0 {
+		return store.Note{}, fmt.Errorf("no note %q in view", id)
+	}
+	return notes[i], nil
+}
+
+// cleanNote checks and normalises what a model wants to note.
+func cleanNote(kind, text, until string) (store.Note, error) {
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" || len([]rune(text)) > maxNoteRunes {
+		return store.Note{}, errors.New("a note is one sentence")
+	}
+	if kind != "fact" {
+		kind = "open"
+	}
+	if until == "null" {
+		until = ""
+	}
+	if until != "" {
+		if _, err := time.Parse(time.DateOnly, until); err != nil {
+			return store.Note{}, fmt.Errorf("until must be yyyy-mm-dd, not %q", until)
+		}
+	}
+	return store.Note{ID: store.NewID("n"), Kind: kind, Text: text, Until: until}, nil
+}
+
+func (a *Assistant) run(t *turn, name, arguments string, forgot *Forgotten) (string, error) {
+	var in struct {
+		Query    string   `json:"query"`
+		Text     string   `json:"text"`
+		Kind     string   `json:"kind"`
+		Until    string   `json:"until"`
+		Replaces string   `json:"replaces"`
+		ID       string   `json:"id"`
+		Reason   string   `json:"reason"`
+		Items    []string `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(arguments), &in); err != nil {
+		return "", fmt.Errorf("arguments: %w", err)
+	}
+	now := a.Now()
+	switch name {
+	case "search_log":
+		return a.search(t, in.Query)
+	case "remember":
+		note, err := cleanNote(in.Kind, in.Text, in.Until)
+		if err != nil {
+			return "", err
+		}
+		note.Created, note.Source = now.UTC().Truncate(time.Millisecond), t.current
+		change := store.Change{Add: []store.Note{note}}
+		if in.Replaces != "" {
+			if _, err := a.activeNote(in.Replaces); err != nil {
+				return "", err
+			}
+			change.Retire = []store.Retirement{{ID: in.Replaces, ReplacedBy: note.ID, Reason: "corrected in conversation"}}
+		}
+		return "noted as " + note.ID, a.Store.Apply(change, now)
+	case "drop_note":
+		if _, err := a.activeNote(in.ID); err != nil {
+			return "", err
+		}
+		return "dropped", a.Store.Apply(store.Change{Retire: []store.Retirement{{ID: in.ID, Reason: in.Reason}}}, now)
+	case "forget":
+		return a.forget(t, in.Items, forgot)
+	}
+	return "", fmt.Errorf("no tool %q", name)
+}
+
+func (a *Assistant) search(t *turn, query string) (string, error) {
+	// One extra, as the message being answered usually matches itself.
+	hits, err := a.Store.Search(query, searchHits+1)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, m := range hits {
+		if m.ID == t.current {
+			continue
+		}
+		content := []rune(m.Content)
+		if len(content) > searchChars {
+			content = append(content[:searchChars], '…')
+		}
+		fmt.Fprintf(&b, "[%s | %s | %s] %s\n", m.At.Local().Format(stamp), t.ref(m.ID), m.Role, string(content))
+	}
+	if b.Len() == 0 {
+		return "nothing found", nil
+	}
+	return b.String(), nil
+}
+
+func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, error) {
+	// The limit holds per exchange, as erasing cannot be undone.
+	if len(items) == 0 || t.erased+len(items) > maxForget {
+		return "", fmt.Errorf("at most %d items can be erased at once", maxForget)
+	}
+	t.erased += len(items)
+	var ids []string
+	for _, item := range items {
+		id, isMessage := t.refs[item]
+		if !isMessage {
+			ids = append(ids, item)
+			continue
+		}
+		ids = append(ids, id)
+		// The reply to a message usually repeats it.
+		next, err := a.Store.Next(id)
+		if err != nil {
+			return "", err
+		}
+		if len(next) == 1 && next[0].Role == "assistant" {
+			ids = append(ids, next[0].ID)
+		}
+	}
+	gone, warn, err := a.Archive.Forget(ids, a.Now())
+	if err != nil {
+		return "", err
+	}
+	if warn != nil {
+		log.Print(warn)
+	}
+	for _, id := range gone {
+		if strings.HasPrefix(id, "n") {
+			forgot.Notes++
+		} else {
+			forgot.Messages++
+		}
+	}
+	return fmt.Sprintf("erased %d items", len(gone)), nil
+}

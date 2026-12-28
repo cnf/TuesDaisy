@@ -1,0 +1,387 @@
+package assistant
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"funes/internal/archive"
+	"funes/internal/model"
+	"funes/internal/store"
+)
+
+// script is a model that does what the test says, one step per request.
+type script struct {
+	t     *testing.T
+	steps []func(model.Request) (model.Message, error)
+	seen  []model.Request
+}
+
+func (s *script) Reply(_ context.Context, r model.Request) (model.Message, error) {
+	s.seen = append(s.seen, r)
+	if len(s.steps) == 0 {
+		return model.Message{Role: "assistant", Content: "ok"}, nil
+	}
+	step := s.steps[0]
+	s.steps = s.steps[1:]
+	return step(r)
+}
+
+func (s *script) then(steps ...func(model.Request) (model.Message, error)) {
+	s.steps = append(s.steps, steps...)
+}
+
+func say(text string) func(model.Request) (model.Message, error) {
+	return func(model.Request) (model.Message, error) {
+		return model.Message{Role: "assistant", Content: text}, nil
+	}
+}
+
+func call(name string, args func(model.Request) string) func(model.Request) (model.Message, error) {
+	return func(r model.Request) (model.Message, error) {
+		var c model.ToolCall
+		c.ID, c.Type = "1", "function"
+		c.Function.Name, c.Function.Arguments = name, args(r)
+		return model.Message{Role: "assistant", ToolCalls: []model.ToolCall{c}}, nil
+	}
+}
+
+func args(format string, a ...any) func(model.Request) string {
+	return func(model.Request) string { return fmt.Sprintf(format, a...) }
+}
+
+type fixture struct {
+	*Assistant
+	chat, tidy *script
+	now        time.Time
+	dir        string
+}
+
+func setup(t *testing.T) *fixture {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "data.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	f := &fixture{chat: &script{t: t}, tidy: &script{t: t}, now: time.Date(2027, 6, 7, 12, 0, 0, 0, time.Local), dir: dir}
+	f.Assistant = &Assistant{
+		Store:   db,
+		Archive: &archive.Archive{Store: db, Dir: filepath.Join(dir, "backups"), Journal: filepath.Join(dir, "forget.jsonl")},
+		Chat:    f.chat, Tidy: f.tidy, ContextChars: 10000,
+		Now: func() time.Time { return f.now },
+	}
+	return f
+}
+
+func (f *fixture) send(t *testing.T, text string) Exchange {
+	t.Helper()
+	f.now = f.now.Add(time.Minute)
+	out, err := f.Send(context.Background(), text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Wait()
+	return out
+}
+
+func (f *fixture) notes(t *testing.T) []store.Note {
+	t.Helper()
+	n, err := f.Store.Active(Today(f.now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (f *fixture) texts(t *testing.T) string {
+	t.Helper()
+	all, err := f.Store.All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, m := range all {
+		b.WriteString(m.Content + "|")
+	}
+	return b.String()
+}
+
+func last(r model.Request) string { return r.Messages[len(r.Messages)-1].Content }
+
+func TestRememberReplaceDrop(t *testing.T) {
+	f := setup(t)
+	f.chat.then(call("remember", args(`{"text":"Works from home on Fridays.","kind":"fact"}`)), say("Noted."))
+	out := f.send(t, "I work from home on Fridays")
+	first := f.notes(t)
+	if len(first) != 1 || first[0].Source != out.User.ID || out.Reply.Content != "Noted." {
+		t.Fatalf("%+v", first)
+	}
+	f.chat.then(call("remember", args(`{"text":"Works from home on Thursdays.","kind":"fact","replaces":%q}`, first[0].ID)), say("Updated."))
+	f.send(t, "it is Thursday now")
+	if sys := f.chat.seen[2].Messages[0].Content; !strings.Contains(sys, "Fridays") || !strings.Contains(sys, first[0].ID) {
+		t.Fatal("note not in the prompt:", sys)
+	}
+	second := f.notes(t)
+	if len(second) != 1 || !strings.Contains(second[0].Text, "Thursdays") {
+		t.Fatalf("%+v", second)
+	}
+	f.chat.then(call("drop_note", args(`{"id":%q,"reason":"no longer"}`, second[0].ID)), say("Dropped."))
+	f.send(t, "no fixed day any more")
+	if all, _ := f.Store.Notes(); len(f.notes(t)) != 0 || len(all) != 2 {
+		t.Fatal("history lost or note still in view", all)
+	}
+}
+
+func TestToolErrorsGoBackToTheModel(t *testing.T) {
+	f := setup(t)
+	f.chat.then(
+		call("remember", args(`{"text":"x","kind":"fact","until":"August"}`)),
+		call("drop_note", args(`{"id":"nope","reason":"r"}`)),
+		call("nonsense", args(`{}`)),
+		say("sorry"))
+	f.send(t, "hi")
+	for i, want := range []string{"yyyy-mm-dd", "no note", "no tool"} {
+		if got := last(f.chat.seen[i+1]); !strings.HasPrefix(got, "error: ") || !strings.Contains(got, want) {
+			t.Errorf("round %d: %q", i, got)
+		}
+	}
+}
+
+func TestTextBeforeToolCallIsNotLost(t *testing.T) {
+	f := setup(t)
+	f.chat.then(func(r model.Request) (model.Message, error) {
+		m, _ := call("remember", args(`{"text":"Has a cat.","kind":"fact"}`))(r)
+		m.Content = "Nice, a cat."
+		return m, nil
+	}, func(model.Request) (model.Message, error) { return model.Message{}, model.ErrEmpty })
+	if out := f.send(t, "I have a cat"); out.Reply.Content != "Nice, a cat." {
+		t.Fatal(out.Reply.Content)
+	}
+}
+
+func TestEndlessToolCalls(t *testing.T) {
+	f := setup(t)
+	for range maxRounds {
+		f.chat.then(call("search_log", args(`{"query":"x"}`)))
+	}
+	if _, err := f.Send(context.Background(), "hi"); err == nil {
+		t.Fatal("no error")
+	}
+	if !f.chat.seen[maxRounds-1].NoTools {
+		t.Fatal("tools still allowed on the last round")
+	}
+}
+
+var ref = regexp.MustCompile(`\| (m\d+) \| user\]`)
+
+func TestSearchAndForget(t *testing.T) {
+	f := setup(t)
+	f.send(t, "unrelated")
+	f.chat.then(say("Noted the zebra."))
+	secret := f.send(t, "my zebra secret")
+	f.chat.then(call("remember", args(`{"text":"Has a zebra.","kind":"fact"}`)), say("ok"))
+	f.send(t, "please note the striped horse")
+	note := f.notes(t)[0]
+	if _, err := f.Archive.Backup(f.now); err != nil {
+		t.Fatal(err)
+	}
+	backups, _ := filepath.Glob(filepath.Join(f.dir, "backups", "backup-*.jsonl"))
+
+	var found string
+	f.chat.then(
+		call("search_log", args(`{"query":"zebra secret"}`)),
+		call("forget", func(r model.Request) string {
+			found = last(r)
+			return fmt.Sprintf(`{"items":[%q,%q]}`, ref.FindStringSubmatch(found)[1], note.ID)
+		}),
+		say("Done."))
+	out := f.send(t, "forget that")
+	if strings.Contains(found, "forget that") || !strings.Contains(found, "my zebra secret") {
+		t.Fatal("search result:", found)
+	}
+	// The secret and its reply, the note and the exchange it came from.
+	if out.Forgot.Messages != 4 || out.Forgot.Notes != 1 {
+		t.Fatalf("%+v", out.Forgot)
+	}
+	if got := f.texts(t); got != "unrelated|ok|forget that|Done.|" {
+		t.Fatal(got)
+	}
+
+	// An older backup must not bring any of it back.
+	g := setup(t)
+	g.Archive.Journal = f.Archive.Journal
+	snap, err := g.Archive.Restore(backups[0])
+	if err != nil || len(snap.Notes) != 0 || len(snap.Messages) != 2 {
+		t.Fatal(snap, err)
+	}
+	if _, err := g.Archive.RestoreOne(backups[0], secret.User.ID); !errors.Is(err, archive.ErrForgotten) {
+		t.Fatal(err)
+	}
+}
+
+func TestForgetIsCapped(t *testing.T) {
+	f := setup(t)
+	items, _ := json.Marshal(make([]string, maxForget+1))
+	f.chat.then(call("forget", args(`{"items":%s}`, items)), say("no"))
+	f.send(t, "forget everything")
+	if !strings.Contains(last(f.chat.seen[1]), "at most") {
+		t.Fatal(last(f.chat.seen[1]))
+	}
+}
+
+func TestForgetNoteTakesAllVersions(t *testing.T) {
+	f := setup(t)
+	f.chat.then(call("remember", args(`{"text":"Likes tea.","kind":"fact"}`)), say("ok"))
+	f.send(t, "I like tea")
+	old := f.notes(t)[0]
+	f.chat.then(call("remember", args(`{"text":"Likes green tea.","kind":"fact","replaces":%q}`, old.ID)), say("ok"))
+	f.send(t, "green tea that is")
+	if _, err := f.Forget(f.notes(t)[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := f.Store.Notes(); len(all) != 0 || f.texts(t) != "" {
+		t.Fatal(all, f.texts(t))
+	}
+}
+
+func TestCleanup(t *testing.T) {
+	f := setup(t)
+	f.chat.then(call("remember", args(`{"text":"Planning Lisbon.","kind":"open","until":"2027-06-30"}`)), say("ok"))
+	lisbon := f.send(t, "planning Lisbon")
+	trip := f.notes(t)[0]
+	knee := f.send(t, "my knee hurts")
+	f.tidy.then(say("```json\n" + fmt.Sprintf(`{"add":[
+		{"kind":"fact","text":"Sore knee.","until":"2027-06-28","source":"m2","reason":"health"},
+		{"kind":"fact","text":"Bad date.","until":"soon","source":"m9"}],
+		"remove":[{"id":%q,"reason":"called off"},{"id":"unknown"}]}`, trip.ID) + "\n```"))
+	done, err := f.Cleanup(context.Background(), "asked")
+	if err != nil || len(done) != 1 || done[0].Added != 2 || done[0].Removed != 1 {
+		t.Fatal(done, err)
+	}
+	notes := f.notes(t)
+	if len(notes) != 2 || notes[0].Source != knee.User.ID || notes[0].Source == lisbon.User.ID || notes[1].Until != "" {
+		t.Fatalf("%+v", notes)
+	}
+	if input := f.tidy.seen[0].Messages[1].Content; !strings.Contains(input, "[m2 | ") || !strings.Contains(input, trip.ID) {
+		t.Fatal(input)
+	}
+	if files, _ := os.ReadDir(filepath.Join(f.dir, "backups")); len(files) == 0 {
+		t.Fatal("no backup before cleanup")
+	}
+
+	// Only the last tidied exchange is carried over.
+	f.send(t, "good morning")
+	seen := f.chat.seen[len(f.chat.seen)-1].Messages
+	if len(seen) != 4 || !strings.HasSuffix(seen[1].Content, "my knee hurts") {
+		t.Fatalf("%+v", seen)
+	}
+
+	// Lifetime only, then a new text.
+	f.tidy.then(say(fmt.Sprintf(`{"change":[{"id":%q,"until":"2027-07-15"},{"id":%q,"text":"Better date.","until":null}]}`, notes[0].ID, notes[1].ID)))
+	if _, err := f.Cleanup(context.Background(), "asked"); err != nil {
+		t.Fatal(err)
+	}
+	after := f.notes(t)
+	if len(after) != 2 || after[0].ID != notes[0].ID || after[0].Until != "2027-07-15" || after[1].Text != "Better date." {
+		t.Fatalf("%+v", after)
+	}
+}
+
+func TestBadCleanupReplyChangesNothing(t *testing.T) {
+	for _, reply := range []string{"I can't do that", `{"error":"busy"}`, `{"add":[}`} {
+		f := setup(t)
+		f.send(t, "keep me pending")
+		f.tidy.then(say(reply))
+		if _, err := f.Cleanup(context.Background(), "asked"); err == nil {
+			t.Fatal("accepted", reply)
+		}
+		if p, _ := f.pending(); len(p) != 2 {
+			t.Fatal(reply, "log marked as tidied")
+		}
+	}
+}
+
+func TestSizeCleanup(t *testing.T) {
+	f := setup(t)
+	f.ContextChars = 400
+	f.tidy.then(say(`{"add":[]}`))
+	for i := range 3 {
+		f.send(t, fmt.Sprintf("%d %s", i, strings.Repeat("x", 150)))
+	}
+	done, _ := f.Store.Cleanups()
+	if len(done) != 1 || done[0].Cause != "size" {
+		t.Fatalf("%+v", done)
+	}
+	if p, _ := f.pending(); size(p) > 400/4+200 || len(p) == 6 {
+		t.Fatal("left pending:", len(p), size(p))
+	}
+
+	// A failing cleanup is not retried on every message.
+	f.tidy.then(say("broken"))
+	before := len(f.tidy.seen)
+	for range 6 {
+		f.send(t, strings.Repeat("y", 150))
+	}
+	if len(f.tidy.seen) != before+1 {
+		t.Fatal("cleanup calls:", len(f.tidy.seen)-before)
+	}
+}
+
+func TestExpiry(t *testing.T) {
+	f := setup(t)
+	f.chat.then(call("remember", args(`{"text":"Swim today.","kind":"open","until":"2027-06-07"}`)), say("ok"))
+	f.send(t, "might swim")
+	f.now = time.Date(2027, 6, 8, 2, 0, 0, 0, time.Local) // still the same day
+	if len(f.notes(t)) != 1 {
+		t.Fatal("expired before the night was over")
+	}
+	f.now = time.Date(2027, 6, 8, 9, 0, 0, 0, time.Local)
+	if len(f.notes(t)) != 0 {
+		t.Fatal("still in view")
+	}
+}
+
+func TestUsualNight(t *testing.T) {
+	at := func(day, hour, minute int) time.Time { return time.Date(2027, 6, day, hour, minute, 0, 0, time.Local) }
+	if got := usualNight(nil); got != defaultNight {
+		t.Fatal(got)
+	}
+	late := usualNight([]time.Time{
+		at(1, 23, 50), at(2, 9, 0), at(2, 14, 0), at(2, 23, 0), // a daytime gap is not a night
+		at(3, 9, 30), at(4, 1, 30), at(4, 10, 0),
+	})
+	if clock(late.start) != "23:50" || !late.contains(at(9, 3, 0)) || late.contains(at(9, 15, 0)) {
+		t.Fatal(clock(late.start), late.length)
+	}
+}
+
+func TestNightTick(t *testing.T) {
+	f := setup(t)
+	f.now = time.Date(2027, 6, 7, 22, 0, 0, 0, time.Local)
+	f.send(t, "good night")
+	ran := func(hour, minute int) bool {
+		f.now = time.Date(2027, 6, 7, hour, minute, 0, 0, time.Local)
+		due, err := f.nightDue()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return due
+	}
+	if ran(22, 30) || ran(22, 59) || !ran(23, 30) {
+		t.Fatal("wrong time")
+	}
+	f.tidy.then(say(`{"add":[]}`))
+	f.Tick(context.Background())
+	if ran(23, 40) {
+		t.Fatal("nothing left to tidy")
+	}
+}

@@ -58,8 +58,8 @@ func TestRestoreRoundTrip(t *testing.T) {
 	path := backup(t, a, start)
 
 	b := open(t, t.TempDir())
-	if n, err := b.Restore(path); err != nil || n != 2 {
-		t.Fatalf("restore: %d %v", n, err)
+	if s, err := b.Restore(path); err != nil || len(s.Messages) != 2 {
+		t.Fatalf("restore: %v %v", s, err)
 	}
 	if !slices.Equal(all(t, a), all(t, b)) {
 		t.Fatal("restored log differs")
@@ -75,7 +75,7 @@ func TestForgottenStaysForgotten(t *testing.T) {
 	secret := add(t, a, "zebracrossing secret")
 	kept := add(t, a, "keep me")
 	path := backup(t, a, start)
-	if warn, err := a.Forget(secret.ID, start); err != nil || warn != nil {
+	if _, warn, err := a.Forget([]string{secret.ID}, start); err != nil || warn != nil {
 		t.Fatal(warn, err)
 	}
 	if hits, _ := a.Store.Search("zebracrossing", 10); len(hits) != 0 {
@@ -90,8 +90,8 @@ func TestForgottenStaysForgotten(t *testing.T) {
 
 	// The data folder is lost: only the backup folder remains.
 	b := open(t, t.TempDir())
-	if n, err := b.Restore(path); err != nil || n != 1 {
-		t.Fatalf("restore: %d %v", n, err)
+	if s, err := b.Restore(path); err != nil || len(s.Messages) != 1 {
+		t.Fatalf("restore: %v %v", s, err)
 	}
 	if got := all(t, b); got[0].ID != kept.ID {
 		t.Fatal("wrong message restored")
@@ -145,7 +145,7 @@ func TestDamagedBackupRestoresNothing(t *testing.T) {
 	for name, bad := range map[string]string{
 		"no end line":    strings.Join(lines[:3], ""),
 		"record missing": lines[0] + lines[1] + lines[3],
-		"newer version":  strings.Replace(string(data), `"version":1`, `"version":2`, 1),
+		"newer version":  strings.Replace(string(data), `"version":2`, `"version":3`, 1),
 		"cut mid-line":   string(data[:len(data)-20]),
 	} {
 		b := open(t, t.TempDir())
@@ -164,7 +164,7 @@ func TestFailedRestoreLeavesNothing(t *testing.T) {
 	good := store.Message{ID: "a", Role: "user", Content: "one", At: start.UTC()}
 	bad := good
 	bad.ID, bad.Role = "b", "nobody"
-	data, err := encode([]store.Message{good, bad}, start)
+	data, err := encode(store.Snapshot{Messages: []store.Message{good, bad}}, start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,20 +202,67 @@ func TestRotation(t *testing.T) {
 	}
 }
 
-func TestNightly(t *testing.T) {
+func TestSameDayBackupsSurvive(t *testing.T) {
 	a := open(t, t.TempDir())
-	at := func(day, hour int) time.Time { return time.Date(2027, 6, day, hour, 0, 0, 0, time.Local) }
-	if path, err := a.Nightly(at(7, 4)); err != nil || path != "" {
+	add(t, a, "one")
+	first := backup(t, a, start)
+	backup(t, a, start.Add(time.Hour))
+	if _, err := os.Stat(first); err != nil {
+		t.Fatal("pre-cleanup backup pruned:", err)
+	}
+}
+
+func TestDaily(t *testing.T) {
+	a := open(t, t.TempDir())
+	if path, err := a.Daily(start); err != nil || path != "" {
 		t.Fatal("empty log must not be backed up", path, err)
 	}
 	add(t, a, "one")
 	for _, step := range []struct {
-		day, hour int
-		written   bool
-	}{{7, 4, true}, {7, 23, false}, {8, 2, false}, {8, 3, true}, {8, 4, false}, {10, 1, true}} {
-		path, err := a.Nightly(at(step.day, step.hour))
+		hours   int
+		written bool
+	}{{0, true}, {23, false}, {24, true}, {25, false}} {
+		path, err := a.Daily(start.Add(time.Duration(step.hours) * time.Hour))
 		if err != nil || (path != "") != step.written {
-			t.Fatalf("day %d %02d:00: %q %v", step.day, step.hour, path, err)
+			t.Fatalf("+%dh: %q %v", step.hours, path, err)
 		}
+	}
+}
+
+func TestNotesAndCleanupsRoundTrip(t *testing.T) {
+	a := open(t, t.TempDir())
+	m := add(t, a, "one")
+	at := start.UTC()
+	change := store.Change{
+		Add:     []store.Note{{ID: "n1", Kind: "fact", Text: "old", Created: at, Source: m.ID}, {ID: "n2", Kind: "open", Text: "new", Created: at, Until: "2027-07-01"}},
+		Retire:  []store.Retirement{{ID: "n1", ReplacedBy: "n2", Reason: "changed"}},
+		Cleanup: &store.Cleanup{ID: "c1", At: at, Cause: "night", Through: m.At, Added: 2},
+	}
+	if err := a.Store.Apply(change, start); err != nil {
+		t.Fatal(err)
+	}
+	b := open(t, t.TempDir())
+	if _, err := b.Restore(backup(t, a, start)); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := a.Store.Snapshot()
+	got, _ := b.Store.Snapshot()
+	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Cleanups, want.Cleanups) || len(got.Notes) != 2 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestVersion1BackupRestores(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v1.jsonl")
+	old := `{"type":"header","format":"assistant-backup","version":1,"created_at":"2027-06-07T10:00:00Z"}
+{"type":"message","id":"a","role":"user","content":"hello","at":"2027-06-07T10:00:00Z"}
+{"type":"end","count":1}
+`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := open(t, t.TempDir())
+	if _, err := a.Restore(path); err != nil || all(t, a)[0].Content != "hello" {
+		t.Fatal(err)
 	}
 }

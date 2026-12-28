@@ -1,9 +1,10 @@
 // Package archive handles backups, restores and the forget journal.
 //
-// A backup is JSON Lines: a header, one line per record, and an end line with
-// the record count. It does not mirror the database schema.
+// A backup is JSON Lines: a header, one line per record (message, note or
+// cleanup), and an end line with the record count. It does not mirror the
+// database schema. Version 1 files (messages only) still restore.
 //
-// The forget journal lists the IDs of forgotten messages (never their content).
+// The forget journal lists the IDs of forgotten messages and notes (never their content).
 // It is kept next to the database and copied into the backup folder; both
 // copies are merged, so losing either one does not lose entries.
 package archive
@@ -28,29 +29,31 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 1
+	version     = 2
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"
 	journalCopy = "forget.jsonl"
-	nightHour   = 3
 
 	keepDaily, keepWeekly, keepMonthly = 7, 4, 12
+	keepAll                            = 48 * time.Hour
 )
 
 // ErrForgotten is returned when asked to restore a forgotten message.
-var ErrForgotten = errors.New("that message was forgotten")
+var ErrForgotten = errors.New("that item was forgotten")
 
 // ErrNotFound is returned for an unknown message ID.
-var ErrNotFound = errors.New("no such message")
+var ErrNotFound = errors.New("no such item")
 
 type line struct {
-	Type      string     `json:"type"`
-	Format    string     `json:"format,omitempty"`
-	Version   int        `json:"version,omitempty"`
-	CreatedAt *time.Time `json:"created_at,omitempty"`
-	Count     *int       `json:"count,omitempty"`
-	*store.Message
+	Type      string         `json:"type"`
+	Format    string         `json:"format,omitempty"`
+	Version   int            `json:"version,omitempty"`
+	CreatedAt *time.Time     `json:"created_at,omitempty"`
+	Count     *int           `json:"count,omitempty"`
+	Message   *store.Message `json:"message,omitempty"`
+	Note      *store.Note    `json:"note,omitempty"`
+	Cleanup   *store.Cleanup `json:"cleanup,omitempty"`
 }
 
 type forgotten struct {
@@ -83,24 +86,28 @@ func (a *Archive) ApplyJournal() error {
 	return warn
 }
 
-// Forget removes a message from the log for good. warn reports that the journal
-// could not be copied to the backup folder; the message is still gone.
-func (a *Archive) Forget(id string, now time.Time) (warn, err error) {
+// Forget removes messages and notes for good, with whatever Store.Related ties
+// to them, and returns the IDs removed. warn reports that the journal could not
+// be copied to the backup folder; the items are still gone.
+func (a *Archive) Forget(ids []string, now time.Time) (gone []string, warn, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	ok, err := a.Store.Has(id)
+	gone, err = a.Store.Related(ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if !ok {
-		return nil, ErrNotFound
+	if len(gone) == 0 {
+		return nil, nil, ErrNotFound
+	}
+	entries := make([]forgotten, len(gone))
+	for i, id := range gone {
+		entries[i] = forgotten{ID: id, At: now.UTC()}
 	}
 	// Journal first: if we crash before the delete, ApplyJournal finishes it.
-	_, warn, err = a.syncJournal([]forgotten{{ID: id, At: now.UTC()}})
-	if err != nil {
-		return nil, err
+	if _, warn, err = a.syncJournal(entries); err != nil {
+		return nil, nil, err
 	}
-	return warn, a.Store.Delete(id)
+	return gone, warn, a.Store.Delete(gone...)
 }
 
 // syncJournal merges the journal, its copy, any extra files and new entries,
@@ -154,20 +161,21 @@ func (a *Archive) syncJournal(add []forgotten, extra ...string) (entries map[str
 }
 
 // Backup writes a new backup, checks that it restores, and rotates old ones.
-// An empty log is not backed up (path is ""), so that a lost database cannot
-// push good backups out of the rotation.
+// An empty store is not backed up (path is ""), so that a lost database cannot
+// push good backups out of the rotation. A path with an error means the file
+// was written but the housekeeping after it failed.
 func (a *Archive) Backup(now time.Time) (path string, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	messages, err := a.Store.All()
-	if err != nil || len(messages) == 0 {
+	snap, err := a.Store.Snapshot()
+	if err != nil || len(snap.Messages)+len(snap.Notes) == 0 {
 		return "", err
 	}
-	data, err := encode(messages, now)
+	data, err := encode(snap, now)
 	if err != nil {
 		return "", err
 	}
-	if err := verify(data, messages); err != nil {
+	if err := verify(data, snap); err != nil {
 		return "", fmt.Errorf("backup failed its restore check: %w", err)
 	}
 	path = filepath.Join(a.Dir, prefix+now.Format(nameLayout)+suffix)
@@ -180,133 +188,162 @@ func (a *Archive) Backup(now time.Time) (path string, err error) {
 	return path, a.prune()
 }
 
-// Nightly makes a backup if none exists since the last 03:00.
-func (a *Archive) Nightly(now time.Time) (string, error) {
-	due := time.Date(now.Year(), now.Month(), now.Day(), nightHour, 0, 0, 0, now.Location())
-	if now.Before(due) {
-		due = due.AddDate(0, 0, -1)
-	}
+// Daily makes a backup if the newest one is a day old. Cleanups make their own;
+// this covers the days without one.
+func (a *Archive) Daily(now time.Time) (string, error) {
 	backups, err := a.backups(now.Location())
 	if err != nil {
 		return "", err
 	}
-	if len(backups) > 0 && !backups[0].at.Before(due) {
+	if len(backups) > 0 && now.Sub(backups[0].at) < 24*time.Hour {
 		return "", nil
 	}
 	return a.Backup(now)
 }
 
-// Restore loads a whole backup into an empty store, minus forgotten messages.
-func (a *Archive) Restore(path string) (int, error) {
+// Restore loads a whole backup into an empty store, minus forgotten items.
+func (a *Archive) Restore(path string) (store.Snapshot, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	messages, entries, err := a.load(path)
+	snap, entries, err := a.load(path)
 	if err != nil {
-		return 0, err
+		return store.Snapshot{}, err
 	}
-	messages = slices.DeleteFunc(messages, func(m store.Message) bool {
-		_, gone := entries[m.ID]
-		return gone
-	})
-	if err := a.Store.PutAll(messages); err != nil {
-		return 0, err
+	gone := func(id string) bool { _, ok := entries[id]; return ok }
+	snap.Messages = slices.DeleteFunc(snap.Messages, func(m store.Message) bool { return gone(m.ID) })
+	snap.Notes = slices.DeleteFunc(snap.Notes, func(n store.Note) bool { return gone(n.ID) })
+	if err := a.Store.Load(snap); err != nil {
+		return store.Snapshot{}, err
 	}
-	return len(messages), nil
+	return snap, nil
 }
 
-// RestoreOne copies a single message from a backup into the log. It reports
-// false if the message is already there.
+// RestoreOne copies a single message or note from a backup. It reports false if
+// it is already there.
 func (a *Archive) RestoreOne(path, id string) (bool, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	messages, entries, err := a.load(path)
+	snap, entries, err := a.load(path)
 	if err != nil {
 		return false, err
 	}
 	if _, gone := entries[id]; gone {
 		return false, ErrForgotten
 	}
-	for _, m := range messages {
+	for _, m := range snap.Messages {
 		if m.ID == id {
 			return a.Store.Put(m)
+		}
+	}
+	for _, n := range snap.Notes {
+		if n.ID == id {
+			return a.Store.PutNote(n)
 		}
 	}
 	return false, ErrNotFound
 }
 
-func (a *Archive) load(path string) ([]store.Message, map[string]time.Time, error) {
+func (a *Archive) load(path string) (store.Snapshot, map[string]time.Time, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, nil, err
+		return store.Snapshot{}, nil, err
 	}
-	messages, err := decode(data)
+	snap, err := decode(data)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", path, err)
+		return store.Snapshot{}, nil, fmt.Errorf("%s: %w", path, err)
 	}
 	entries, _, err := a.syncJournal(nil, filepath.Join(filepath.Dir(path), journalCopy))
-	return messages, entries, err
+	return snap, entries, err
 }
 
-func encode(messages []store.Message, now time.Time) ([]byte, error) {
+func encode(snap store.Snapshot, now time.Time) ([]byte, error) {
+	created := now.UTC()
+	lines := []line{{Type: "header", Format: format, Version: version, CreatedAt: &created}}
+	for i := range snap.Messages {
+		lines = append(lines, line{Type: "message", Message: &snap.Messages[i]})
+	}
+	for i := range snap.Notes {
+		lines = append(lines, line{Type: "note", Note: &snap.Notes[i]})
+	}
+	for i := range snap.Cleanups {
+		lines = append(lines, line{Type: "cleanup", Cleanup: &snap.Cleanups[i]})
+	}
+	count := len(lines) - 1
+	lines = append(lines, line{Type: "end", Count: &count})
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
-	created, count := now.UTC(), len(messages)
-	if err := enc.Encode(line{Type: "header", Format: format, Version: version, CreatedAt: &created}); err != nil {
-		return nil, err
-	}
-	for i := range messages {
-		if err := enc.Encode(line{Type: "message", Message: &messages[i]}); err != nil {
+	for _, l := range lines {
+		if err := enc.Encode(l); err != nil {
 			return nil, err
 		}
-	}
-	if err := enc.Encode(line{Type: "end", Count: &count}); err != nil {
-		return nil, err
 	}
 	return buf.Bytes(), nil
 }
 
 // decode rejects anything incomplete or unknown rather than restoring part of it.
-func decode(data []byte) ([]store.Message, error) {
+func decode(data []byte) (snap store.Snapshot, err error) {
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(nil, len(data)+1)
-	var out []store.Message
-	header, end := false, false
+	fileVersion, count, end := 0, 0, false
 	for sc.Scan() {
-		var l line
-		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
-			return nil, err
+		if end {
+			return snap, errors.New("data after the end line")
+		}
+		var head struct {
+			Type    string `json:"type"`
+			Format  string `json:"format"`
+			Version int    `json:"version"`
+		}
+		if err := json.Unmarshal(sc.Bytes(), &head); err != nil {
+			return snap, err
+		}
+		if fileVersion == 0 {
+			if head.Type != "header" || head.Format != format {
+				return snap, errors.New("not a backup file")
+			}
+			if head.Version < 1 || head.Version > version {
+				return snap, fmt.Errorf("unsupported backup version %d", head.Version)
+			}
+			fileVersion = head.Version
+			continue
+		}
+		l := line{Type: head.Type}
+		// Version 1 kept the message fields on the line itself.
+		if fileVersion == 1 && head.Type == "message" {
+			l.Message = &store.Message{}
+			err = json.Unmarshal(sc.Bytes(), l.Message)
+		} else {
+			err = json.Unmarshal(sc.Bytes(), &l)
+		}
+		if err != nil {
+			return snap, err
 		}
 		switch {
-		case end:
-			return nil, errors.New("data after the end line")
-		case !header:
-			if l.Type != "header" || l.Format != format {
-				return nil, errors.New("not a backup file")
-			}
-			if l.Version != version {
-				return nil, fmt.Errorf("unsupported backup version %d", l.Version)
-			}
-			header = true
-		case l.Type == "message" && l.Message != nil && l.ID != "":
-			out = append(out, *l.Message)
-		case l.Type == "end" && l.Count != nil && *l.Count == len(out):
+		case l.Type == "message" && l.Message != nil && l.Message.ID != "":
+			snap.Messages = append(snap.Messages, *l.Message)
+		case l.Type == "note" && l.Note != nil && l.Note.ID != "":
+			snap.Notes = append(snap.Notes, *l.Note)
+		case l.Type == "cleanup" && l.Cleanup != nil && l.Cleanup.ID != "":
+			snap.Cleanups = append(snap.Cleanups, *l.Cleanup)
+		case l.Type == "end" && l.Count != nil && *l.Count == count:
 			end = true
 		default:
-			return nil, fmt.Errorf("bad %q record", l.Type)
+			return snap, fmt.Errorf("bad %q record", l.Type)
 		}
+		count++
 	}
 	if err := sc.Err(); err != nil {
-		return nil, err
+		return snap, err
 	}
 	if !end {
-		return nil, errors.New("backup is truncated")
+		return snap, errors.New("backup is truncated")
 	}
-	return out, nil
+	return snap, nil
 }
 
 // verify restores the backup into a throwaway database and compares.
-func verify(data []byte, want []store.Message) (err error) {
-	messages, err := decode(data)
+func verify(data []byte, want store.Snapshot) (err error) {
+	snap, err := decode(data)
 	if err != nil {
 		return err
 	}
@@ -315,17 +352,15 @@ func verify(data []byte, want []store.Message) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, scratch.Close()) }()
-	for _, m := range messages {
-		if _, err := scratch.Put(m); err != nil {
-			return err
-		}
+	if err := scratch.Load(snap); err != nil {
+		return err
 	}
-	got, err := scratch.All()
+	got, err := scratch.Snapshot()
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(got, want) {
-		return errors.New("restored log differs from the original")
+	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Cleanups, want.Cleanups) {
+		return errors.New("restored data differs from the original")
 	}
 	return nil
 }
@@ -363,7 +398,8 @@ func (a *Archive) backups(loc *time.Location) ([]backupFile, error) {
 }
 
 // prune keeps the newest backup of each of the last 7 days, 4 weeks and 12
-// months that have one.
+// months that have one, and everything from the last two days, so a later backup
+// does not remove the one made before a cleanup.
 func (a *Archive) prune() error {
 	backups, err := a.backups(time.Local)
 	if err != nil {
@@ -382,7 +418,7 @@ func (a *Archive) prune() error {
 		daily := claim(days, b.at.Format("2006-01-02"), keepDaily)
 		weekly := claim(weeks, fmt.Sprintf("%d-%02d", year, week), keepWeekly)
 		monthly := claim(months, b.at.Format("2006-01"), keepMonthly)
-		if !daily && !weekly && !monthly {
+		if !daily && !weekly && !monthly && backups[0].at.Sub(b.at) >= keepAll {
 			if err := os.Remove(b.path); err != nil {
 				return err
 			}

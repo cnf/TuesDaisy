@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 const scroller = $("scroll"), input = $("input"), sendButton = $("send"), statusLine = $("status");
 
 let messages = [];
+let noted = []; // facts the assistant holds
 let pending = null; // text on its way to the server
 let hasMore = false;
 let drawn = "";
@@ -35,14 +36,24 @@ function bubble(m, stamp) {
   return li;
 }
 
+function remembered(n) {
+  const li = document.createElement("li");
+  li.className = "noted";
+  li.textContent = `Remembered: ${n.text}`;
+  return li;
+}
+
 function draw({ stick = false } = {}) {
-  const key = JSON.stringify([messages.map((m) => m.id), pending, hasMore]);
+  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), pending, hasMore]);
   if (key === drawn) return;
   drawn = key;
   const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
   const items = [];
   let last = "";
-  for (const m of messages) {
+  const since = messages.length ? new Date(messages[0].at) : null;
+  const shown = messages.concat(noted.filter((n) => since && new Date(n.at) >= since));
+  shown.sort((a, b) => new Date(a.at) - new Date(b.at));
+  for (const m of shown) {
     const at = new Date(m.at);
     if (day(at) !== last) {
       last = day(at);
@@ -51,7 +62,7 @@ function draw({ stick = false } = {}) {
       li.textContent = last;
       items.push(li);
     }
-    items.push(bubble(m, clock(at)));
+    items.push(m.role ? bubble(m, clock(at)) : remembered(m));
   }
   if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
   $("log").replaceChildren(...items);
@@ -68,6 +79,7 @@ async function refresh(options) {
   const older = join > 0 ? messages.slice(0, join) : [];
   if (!older.length) hasMore = body.more;
   messages = older.concat(latest);
+  noted = body.noted;
   draw(options);
 }
 
@@ -102,13 +114,19 @@ $("compose").addEventListener("submit", async (event) => {
       body: JSON.stringify({ content }),
     });
     pending = null;
-    // A poll that was already under way may have delivered these.
-    messages = messages.filter((m) => m.id !== body.user.id && m.id !== body.reply.id);
-    messages.push(body.user, body.reply);
-    statusLine.textContent = "";
-    draw({ stick: true });
+    const forgot = body.forgot.messages + body.forgot.notes;
+    if (forgot) messages = []; // drop erased items from older pages too
+    statusLine.textContent = forgot
+      ? `Erased ${body.forgot.messages} messages and ${body.forgot.notes} notes.`
+      : "";
+    await refresh({ stick: true }).catch(() => {
+      messages.push(body.user, body.reply);
+      draw({ stick: true });
+    });
   } catch (err) {
     pending = null;
+    const gone = err.body?.forgot;
+    if (gone && gone.messages + gone.notes) messages = [];
     statusLine.textContent = `No reply: ${err.message}`;
     await refresh({ stick: true }).catch(() => draw());
     // Give the text back only if the server never logged it.

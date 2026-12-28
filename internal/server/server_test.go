@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"funes/internal/archive"
+	"funes/internal/assistant"
 	"funes/internal/model"
 	"funes/internal/store"
 )
@@ -20,9 +22,9 @@ type fake struct {
 	seen []model.Message
 }
 
-func (f *fake) Reply(_ context.Context, m []model.Message) (string, error) {
-	f.seen = m
-	return "answer", f.err
+func (f *fake) Reply(_ context.Context, r model.Request) (model.Message, error) {
+	f.seen = r.Messages
+	return model.Message{Role: "assistant", Content: "answer"}, f.err
 }
 
 func setup(t *testing.T, f *fake, chars int) (*Server, http.Handler) {
@@ -34,7 +36,9 @@ func setup(t *testing.T, f *fake, chars int) (*Server, http.Handler) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	arch := &archive.Archive{Store: db, Dir: filepath.Join(dir, "backups"), Journal: filepath.Join(dir, "forget.jsonl")}
-	s := &Server{Store: db, Archive: arch, Model: f, ContextChars: chars}
+	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: f, Tidy: &fake{err: errors.New("no cleanup here")}, ContextChars: chars, Now: time.Now}
+	t.Cleanup(asst.Wait)
+	s := &Server{Store: db, Archive: arch, Assistant: asst}
 	h, err := s.Handler()
 	if err != nil {
 		t.Fatal(err)

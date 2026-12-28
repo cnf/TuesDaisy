@@ -1,4 +1,5 @@
-// Package store keeps the conversation log in SQLite with full-text search.
+// Package store keeps the conversation log (with full-text search), the notes
+// the assistant holds in view, and a record of its cleanups, in SQLite.
 package store
 
 import (
@@ -42,7 +43,30 @@ CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
 	INSERT INTO messages_fts (messages_fts, rowid, content) VALUES ('delete', old.n, old.content);
 END;
 INSERT INTO messages_fts (messages_fts, rank) VALUES ('secure-delete', 1);
-PRAGMA user_version = 1;
+CREATE TABLE IF NOT EXISTS notes (
+	n             INTEGER PRIMARY KEY,
+	id            TEXT NOT NULL UNIQUE,
+	kind          TEXT NOT NULL CHECK (kind IN ('fact', 'open')),
+	text          TEXT NOT NULL,
+	created       INTEGER NOT NULL,
+	until         TEXT NOT NULL DEFAULT '',
+	source        TEXT NOT NULL DEFAULT '',
+	reason        TEXT NOT NULL DEFAULT '',
+	retired       INTEGER NOT NULL DEFAULT 0,
+	replaced_by   TEXT NOT NULL DEFAULT '',
+	retire_reason TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS cleanups (
+	n       INTEGER PRIMARY KEY,
+	id      TEXT NOT NULL UNIQUE,
+	at      INTEGER NOT NULL,
+	cause   TEXT NOT NULL,
+	through INTEGER NOT NULL,
+	added   INTEGER NOT NULL,
+	changed INTEGER NOT NULL,
+	removed INTEGER NOT NULL
+);
+PRAGMA user_version = 2;
 `
 
 const columns = "m.id, m.role, m.content, m.at"
@@ -98,40 +122,6 @@ func (s *Store) Append(role, content string, now time.Time) (Message, error) {
 	return m, nil
 }
 
-// PutAll inserts messages into an empty log, all or none (full restore).
-func (s *Store) PutAll(messages []Message) (err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, tx.Rollback())
-		}
-	}()
-	var n int
-	if err := tx.QueryRow("SELECT COUNT(*) FROM messages").Scan(&n); err != nil {
-		return err
-	}
-	if n > 0 {
-		return fmt.Errorf("the log already holds %d messages; a full restore needs an empty one", n)
-	}
-	newest := s.last
-	for _, m := range messages {
-		if _, err := tx.Exec("INSERT INTO messages (id, role, content, at) VALUES (?, ?, ?, ?)", m.ID, m.Role, m.Content, m.At.UnixMilli()); err != nil {
-			return fmt.Errorf("message %s: %w", m.ID, err)
-		}
-		newest = max(newest, m.At.UnixMilli())
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	s.last = newest
-	return nil
-}
-
 // Put inserts an existing message (restore). It reports false if the ID is
 // already present.
 func (s *Store) Put(m Message) (bool, error) {
@@ -144,14 +134,23 @@ func (s *Store) Put(m Message) (bool, error) {
 	return added, err
 }
 
-func (s *Store) put(m Message) (bool, error) {
-	res, err := s.db.Exec("INSERT INTO messages (id, role, content, at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		m.ID, m.Role, m.Content, m.At.UnixMilli())
+func (s *Store) put(m Message) (bool, error) { return putMessage(s.db, m) }
+
+type execer interface {
+	Exec(string, ...any) (sql.Result, error)
+}
+
+func inserted(res sql.Result, err error) (bool, error) {
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+func putMessage(x execer, m Message) (bool, error) {
+	return inserted(x.Exec("INSERT INTO messages (id, role, content, at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		m.ID, m.Role, m.Content, m.At.UnixMilli()))
 }
 
 // Recent returns up to limit messages, oldest first: the newest ones, or those
@@ -187,11 +186,14 @@ func (s *Store) Search(q string, limit int) ([]Message, error) {
 		strings.Join(terms, " "), limit)
 }
 
-// Has reports whether a message with this ID exists.
-func (s *Store) Has(id string) (bool, error) {
-	var n int
-	err := s.db.QueryRow("SELECT COUNT(*) FROM messages WHERE id = ?", id).Scan(&n)
-	return n > 0, err
+// Since returns the messages after t, oldest first.
+func (s *Store) Since(t time.Time) ([]Message, error) {
+	return s.query("SELECT "+columns+" FROM messages m WHERE m.at > ? ORDER BY m.at, m.id", millis(t))
+}
+
+// Next returns the message following the one with this ID, if any.
+func (s *Store) Next(id string) ([]Message, error) {
+	return s.query("SELECT "+columns+" FROM messages m WHERE (m.at, m.id) > (SELECT at, id FROM messages WHERE id = ?) ORDER BY m.at, m.id LIMIT 1", id)
 }
 
 // Count returns the number of messages.
@@ -199,20 +201,6 @@ func (s *Store) Count() (int, error) {
 	var n int
 	err := s.db.QueryRow("SELECT COUNT(*) FROM messages").Scan(&n)
 	return n, err
-}
-
-// Delete removes a message and scrubs it from the database files.
-func (s *Store) Delete(id string) error {
-	res, err := s.db.Exec("DELETE FROM messages WHERE id = ?", id)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return err
-	}
-	// The write-ahead log still holds the old pages until truncated.
-	_, err = s.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
-	return err
 }
 
 func (s *Store) query(q string, args ...any) (out []Message, err error) {

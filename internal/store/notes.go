@@ -1,0 +1,331 @@
+package store
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+)
+
+// Note is one sentence the assistant keeps in view: a lasting fact, or an open
+// matter. Changed and dropped notes are retired, not deleted.
+type Note struct {
+	ID           string    `json:"id"`
+	Kind         string    `json:"kind"` // "fact" or "open"
+	Text         string    `json:"text"`
+	Created      time.Time `json:"created_at"`
+	Until        string    `json:"until,omitempty"`  // last day it matters, yyyy-mm-dd
+	Source       string    `json:"source,omitempty"` // message ID it came from
+	Reason       string    `json:"reason,omitempty"`
+	Retired      time.Time `json:"retired_at,omitzero"`
+	ReplacedBy   string    `json:"replaced_by,omitempty"`
+	RetireReason string    `json:"retire_reason,omitempty"`
+}
+
+// Cleanup records one tidying run. It holds no content.
+type Cleanup struct {
+	ID      string    `json:"id"`
+	At      time.Time `json:"at"`
+	Cause   string    `json:"cause"`
+	Through time.Time `json:"through"` // newest message it covered
+	Added   int       `json:"added"`
+	Changed int       `json:"changed"`
+	Removed int       `json:"removed"`
+}
+
+// Retirement takes a note out of view.
+type Retirement struct{ ID, ReplacedBy, Reason string }
+
+// Change is applied to the notes in one transaction.
+type Change struct {
+	Add     []Note
+	Retire  []Retirement
+	Until   map[string]string // note ID to new end date
+	Cleanup *Cleanup
+}
+
+// Snapshot is everything in the store.
+type Snapshot struct {
+	Messages []Message
+	Notes    []Note
+	Cleanups []Cleanup
+}
+
+// NewID returns a random ID with the given prefix.
+func NewID(prefix string) string {
+	var b [6]byte
+	_, _ = rand.Read(b[:]) // never fails
+	return prefix + hex.EncodeToString(b[:])
+}
+
+func millis(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+func fromMillis(ms int64) time.Time {
+	if ms == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms).UTC()
+}
+
+func putNote(x execer, n Note) (bool, error) {
+	return inserted(x.Exec("INSERT INTO notes (id, kind, text, created, until, source, reason, retired, replaced_by, retire_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		n.ID, n.Kind, n.Text, millis(n.Created), n.Until, n.Source, n.Reason, millis(n.Retired), n.ReplacedBy, n.RetireReason))
+}
+
+func putCleanup(x execer, c Cleanup) error {
+	_, err := x.Exec("INSERT INTO cleanups (id, at, cause, through, added, changed, removed) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		c.ID, millis(c.At), c.Cause, millis(c.Through), c.Added, c.Changed, c.Removed)
+	return err
+}
+
+// PutNote inserts an existing note (restore). It reports false if present.
+func (s *Store) PutNote(n Note) (bool, error) { return putNote(s.db, n) }
+
+func (s *Store) transaction(do func(*sql.Tx) error) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if err := do(tx); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	return tx.Commit()
+}
+
+// Apply makes a change to the notes, all or nothing.
+func (s *Store) Apply(c Change, now time.Time) error {
+	return s.transaction(func(tx *sql.Tx) error {
+		for _, n := range c.Add {
+			if _, err := putNote(tx, n); err != nil {
+				return err
+			}
+		}
+		for _, r := range c.Retire {
+			if _, err := tx.Exec("UPDATE notes SET retired = ?, replaced_by = ?, retire_reason = ? WHERE id = ? AND retired = 0",
+				millis(now), r.ReplacedBy, r.Reason, r.ID); err != nil {
+				return err
+			}
+		}
+		for id, until := range c.Until {
+			if _, err := tx.Exec("UPDATE notes SET until = ? WHERE id = ?", until, id); err != nil {
+				return err
+			}
+		}
+		if c.Cleanup != nil {
+			return putCleanup(tx, *c.Cleanup)
+		}
+		return nil
+	})
+}
+
+// Notes returns all notes, retired ones included, oldest first.
+func (s *Store) Notes() (out []Note, err error) {
+	rows, err := s.db.Query("SELECT id, kind, text, created, until, source, reason, retired, replaced_by, retire_reason FROM notes ORDER BY created, n")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	out = []Note{}
+	for rows.Next() {
+		var n Note
+		var created, retired int64
+		if err := rows.Scan(&n.ID, &n.Kind, &n.Text, &created, &n.Until, &n.Source, &n.Reason, &retired, &n.ReplacedBy, &n.RetireReason); err != nil {
+			return nil, err
+		}
+		n.Created, n.Retired = fromMillis(created), fromMillis(retired)
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// Active returns the notes in view on the given day (yyyy-mm-dd).
+func (s *Store) Active(today string) ([]Note, error) {
+	all, err := s.Notes()
+	return slices.DeleteFunc(all, func(n Note) bool {
+		return !n.Retired.IsZero() || (n.Until != "" && n.Until < today)
+	}), err
+}
+
+// Cleanups returns the cleanup records, oldest first.
+func (s *Store) Cleanups() (out []Cleanup, err error) {
+	rows, err := s.db.Query("SELECT id, at, cause, through, added, changed, removed FROM cleanups ORDER BY at, n")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	out = []Cleanup{}
+	for rows.Next() {
+		var c Cleanup
+		var at, through int64
+		if err := rows.Scan(&c.ID, &at, &c.Cause, &through, &c.Added, &c.Changed, &c.Removed); err != nil {
+			return nil, err
+		}
+		c.At, c.Through = fromMillis(at), fromMillis(through)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// Tidied returns the time up to which cleanups have covered the log.
+func (s *Store) Tidied() (time.Time, error) {
+	var ms int64
+	err := s.db.QueryRow("SELECT COALESCE(MAX(through), 0) FROM cleanups").Scan(&ms)
+	return fromMillis(ms), err
+}
+
+// Snapshot returns the whole store.
+func (s *Store) Snapshot() (out Snapshot, err error) {
+	if out.Messages, err = s.All(); err != nil {
+		return out, err
+	}
+	if out.Notes, err = s.Notes(); err != nil {
+		return out, err
+	}
+	out.Cleanups, err = s.Cleanups()
+	return out, err
+}
+
+// Load fills an empty store, all or nothing (full restore).
+func (s *Store) Load(snap Snapshot) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	newest := s.last
+	err := s.transaction(func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes)").Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return fmt.Errorf("the database already holds %d items; a full restore needs an empty one", n)
+		}
+		for _, m := range snap.Messages {
+			if _, err := putMessage(tx, m); err != nil {
+				return fmt.Errorf("message %s: %w", m.ID, err)
+			}
+			newest = max(newest, m.At.UnixMilli())
+		}
+		for _, note := range snap.Notes {
+			if _, err := putNote(tx, note); err != nil {
+				return fmt.Errorf("note %s: %w", note.ID, err)
+			}
+		}
+		// Cleanups of an empty store have no meaning; replace them.
+		if _, err := tx.Exec("DELETE FROM cleanups"); err != nil {
+			return err
+		}
+		for _, c := range snap.Cleanups {
+			if err := putCleanup(tx, c); err != nil {
+				return fmt.Errorf("cleanup %s: %w", c.ID, err)
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		s.last = newest
+	}
+	return err
+}
+
+// Related expands IDs to everything that forgetting them must remove. A message
+// takes the notes made from it. A note takes its earlier and later versions, and
+// the exchanges they came from. Unknown IDs are dropped.
+func (s *Store) Related(ids []string) ([]string, error) {
+	notes, err := s.Notes()
+	if err != nil {
+		return nil, err
+	}
+	next := map[string]string{}
+	for _, n := range notes {
+		next[n.ID] = n.ReplacedBy
+	}
+	// Versions of one note share their newest ID.
+	newest := func(id string) string {
+		for next[id] != "" {
+			id = next[id]
+		}
+		return id
+	}
+	asked, found := map[string]bool{}, map[string]bool{}
+	for _, id := range ids {
+		asked[id] = true
+		if ok, err := s.has(id); err != nil {
+			return nil, err
+		} else if ok {
+			found[id] = true
+		}
+	}
+	erase, direct := map[string]bool{}, map[string]bool{}
+	for _, n := range notes {
+		if asked[n.ID] {
+			erase[newest(n.ID)], direct[newest(n.ID)] = true, true
+		}
+		if n.Source != "" && asked[n.Source] {
+			erase[newest(n.ID)] = true
+		}
+	}
+	for _, n := range notes {
+		if !erase[newest(n.ID)] {
+			continue
+		}
+		found[n.ID] = true
+		if !direct[newest(n.ID)] || n.Source == "" {
+			continue
+		}
+		if ok, err := s.has(n.Source); err != nil {
+			return nil, err
+		} else if !ok {
+			continue
+		}
+		found[n.Source] = true
+		reply, err := s.Next(n.Source)
+		if err != nil {
+			return nil, err
+		}
+		if len(reply) == 1 && reply[0].Role == "assistant" {
+			found[reply[0].ID] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(found)), nil
+}
+
+func (s *Store) has(id string) (bool, error) {
+	var n int
+	err := s.db.QueryRow("SELECT COUNT(*) FROM messages WHERE id = ?", id).Scan(&n)
+	return n > 0, err
+}
+
+// Delete removes messages and notes and scrubs them from the database files.
+func (s *Store) Delete(ids ...string) error {
+	var removed int64
+	err := s.transaction(func(tx *sql.Tx) error {
+		for _, id := range ids {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?"} {
+				res, err := tx.Exec(q, id)
+				if err != nil {
+					return err
+				}
+				n, err := res.RowsAffected()
+				if err != nil {
+					return err
+				}
+				removed += n
+			}
+		}
+		return nil
+	})
+	if err != nil || removed == 0 {
+		return err
+	}
+	// The write-ahead log still holds the old pages until truncated.
+	_, err = s.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
+	return err
+}
