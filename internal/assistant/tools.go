@@ -32,8 +32,38 @@ var tools = []json.RawMessage{
 			`"until":{"type":"string","description":"last day it matters, yyyy-mm-dd; omit if no foreseeable end"},"replaces":{"type":"string","description":"note id"}`, `"text","kind"`),
 	tool("drop_note", "Take a note out of view because it is wrong, finished or cancelled. The log keeps the history.",
 		`"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
-	tool("forget", "Permanently erase, only when the user asks for it. Takes note ids and message references; a message goes with its reply, a note with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
+	tool("forget", "Permanently erase, only when the user asks for it. Takes note ids, event ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
 		`"items":{"type":"array","items":{"type":"string"}}`, `"items"`),
+	tool("calendar_add", "Put a dated thing in a calendar. Times are local: yyyy-mm-dd for all day, else yyyy-mm-dd HH:MM.",
+		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day"},`+
+			`"location":{"type":"string"},"tentative":{"type":"boolean"},`+
+			`"calendar":{"type":"string","enum":["own","shared"],"description":"shared only if the user asked for it in their calendar"}`, `"title","start","calendar"`),
+	tool("calendar_change", "Change an event. Pass only what changes.",
+		`"id":{"type":"string"},"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string"},"location":{"type":"string"},`+
+			`"tentative":{"type":"boolean"},"calendar":{"type":"string","enum":["own","shared"]}`, `"id"`),
+	tool("calendar_cancel", "Remove an event that is off.", `"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
+	tool("calendar_list", "Look up all calendars between two dates, both included.",
+		`"from":{"type":"string","description":"yyyy-mm-dd"},"to":{"type":"string","description":"yyyy-mm-dd"}`, `"from","to"`),
+}
+
+// input holds the arguments of any tool.
+type input struct {
+	Query     string   `json:"query"`
+	Text      string   `json:"text"`
+	Kind      string   `json:"kind"`
+	Until     string   `json:"until"`
+	Replaces  string   `json:"replaces"`
+	ID        string   `json:"id"`
+	Reason    string   `json:"reason"`
+	Items     []string `json:"items"`
+	Title     string   `json:"title"`
+	Location  string   `json:"location"`
+	Calendar  string   `json:"calendar"`
+	Start     string   `json:"start"`
+	End       string   `json:"end"`
+	Tentative *bool    `json:"tentative"`
+	From      string   `json:"from"`
+	To        string   `json:"to"`
 }
 
 // turn is the state of one exchange.
@@ -82,16 +112,7 @@ func cleanNote(kind, text, until string) (store.Note, error) {
 }
 
 func (a *Assistant) run(t *turn, name, arguments string, forgot *Forgotten) (string, error) {
-	var in struct {
-		Query    string   `json:"query"`
-		Text     string   `json:"text"`
-		Kind     string   `json:"kind"`
-		Until    string   `json:"until"`
-		Replaces string   `json:"replaces"`
-		ID       string   `json:"id"`
-		Reason   string   `json:"reason"`
-		Items    []string `json:"items"`
-	}
+	var in input
 	if err := json.Unmarshal([]byte(arguments), &in); err != nil {
 		return "", fmt.Errorf("arguments: %w", err)
 	}
@@ -120,6 +141,14 @@ func (a *Assistant) run(t *turn, name, arguments string, forgot *Forgotten) (str
 		return "dropped", a.Store.Apply(store.Change{Retire: []store.Retirement{{ID: in.ID, Reason: in.Reason}}}, now)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
+	case "calendar_add":
+		return a.addEvent(t, in)
+	case "calendar_change":
+		return a.changeEvent(t, in)
+	case "calendar_cancel":
+		return a.cancelEvent(in)
+	case "calendar_list":
+		return a.listEvents(in)
 	}
 	return "", fmt.Errorf("no tool %q", name)
 }
@@ -178,9 +207,12 @@ func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, 
 		log.Print(warn)
 	}
 	for _, id := range gone {
-		if strings.HasPrefix(id, "n") {
+		switch {
+		case strings.HasPrefix(id, "n"):
 			forgot.Notes++
-		} else {
+		case strings.HasPrefix(id, "e"):
+			forgot.Events++
+		default:
 			forgot.Messages++
 		}
 	}

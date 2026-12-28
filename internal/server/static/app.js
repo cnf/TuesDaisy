@@ -116,10 +116,10 @@ $("compose").addEventListener("submit", async (event) => {
       body: JSON.stringify({ content }),
     });
     pending = null;
-    const forgot = body.forgot.messages + body.forgot.notes;
+    const forgot = body.forgot.messages + body.forgot.notes + body.forgot.events;
     if (forgot) messages = []; // drop erased items from older pages too
     statusLine.textContent = forgot
-      ? `Erased ${body.forgot.messages} messages and ${body.forgot.notes} notes.`
+      ? `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes and ${body.forgot.events} events.`
       : "";
     await refresh({ stick: true }).catch(() => {
       messages.push(body.user, body.reply);
@@ -128,7 +128,7 @@ $("compose").addEventListener("submit", async (event) => {
   } catch (err) {
     pending = null;
     const gone = err.body?.forgot;
-    if (gone && gone.messages + gone.notes) messages = [];
+    if (gone && gone.messages + gone.notes + gone.events) messages = [];
     statusLine.textContent = `No reply: ${err.message}`;
     await refresh({ stick: true }).catch(() => draw());
     // Give the text back only if the server never logged it.

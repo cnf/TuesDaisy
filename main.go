@@ -19,6 +19,7 @@ import (
 
 	"funes/internal/archive"
 	"funes/internal/assistant"
+	"funes/internal/calendar"
 	"funes/internal/model"
 	"funes/internal/server"
 	"funes/internal/store"
@@ -117,7 +118,7 @@ func run(args []string) (err error) {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("restored %d messages and %d notes\n", len(snap.Messages), len(snap.Notes))
+		fmt.Printf("restored %d messages, %d notes and %d events\n", len(snap.Messages), len(snap.Notes), len(snap.Events))
 		return nil
 	}
 	return serve(db, arch)
@@ -136,7 +137,8 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	}
 	tidy := *client
 	tidy.Model = env("FUNES_CLEANUP_MODEL", client.Model)
-	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now}
+	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
+		Calendars: calendar.NewFeeds(os.Getenv("FUNES_CALENDAR_URL"))}
 	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst}).Handler()
 	if err != nil {
 		return err

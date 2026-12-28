@@ -42,16 +42,20 @@ type Retirement struct{ ID, ReplacedBy, Reason string }
 
 // Change is applied to the notes in one transaction.
 type Change struct {
-	Add     []Note
-	Retire  []Retirement
-	Until   map[string]string // note ID to new end date
-	Cleanup *Cleanup
+	Add    []Note
+	Retire []Retirement
+	Until  map[string]string // note ID to new end date
+	// AddEvents and RetireEvents do the same for calendar entries.
+	AddEvents    []Event
+	RetireEvents []Retirement
+	Cleanup      *Cleanup
 }
 
 // Snapshot is everything in the store.
 type Snapshot struct {
 	Messages []Message
 	Notes    []Note
+	Events   []Event
 	Cleanups []Cleanup
 }
 
@@ -101,7 +105,7 @@ func (s *Store) transaction(do func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Apply makes a change to the notes, all or nothing.
+// Apply makes a change to the notes and events, all or nothing.
 func (s *Store) Apply(c Change, now time.Time) error {
 	return s.transaction(func(tx *sql.Tx) error {
 		for _, n := range c.Add {
@@ -112,6 +116,17 @@ func (s *Store) Apply(c Change, now time.Time) error {
 		for _, r := range c.Retire {
 			if _, err := tx.Exec("UPDATE notes SET retired = ?, replaced_by = ?, retire_reason = ? WHERE id = ? AND retired = 0",
 				millis(now), r.ReplacedBy, r.Reason, r.ID); err != nil {
+				return err
+			}
+		}
+		for _, r := range c.RetireEvents {
+			if _, err := tx.Exec("UPDATE events SET retired = ?, retire_reason = ? WHERE id = ? AND retired = 0",
+				millis(now), r.Reason, r.ID); err != nil {
+				return err
+			}
+		}
+		for _, e := range c.AddEvents {
+			if _, err := putEvent(tx, e); err != nil {
 				return err
 			}
 		}
@@ -190,6 +205,9 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Notes, err = s.Notes(); err != nil {
 		return out, err
 	}
+	if out.Events, err = s.Events(); err != nil {
+		return out, err
+	}
 	out.Cleanups, err = s.Cleanups()
 	return out, err
 }
@@ -201,7 +219,7 @@ func (s *Store) Load(snap Snapshot) error {
 	newest := s.last
 	err := s.transaction(func(tx *sql.Tx) error {
 		var n int
-		if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes)").Scan(&n); err != nil {
+		if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events)").Scan(&n); err != nil {
 			return err
 		}
 		if n > 0 {
@@ -216,6 +234,11 @@ func (s *Store) Load(snap Snapshot) error {
 		for _, note := range snap.Notes {
 			if _, err := putNote(tx, note); err != nil {
 				return fmt.Errorf("note %s: %w", note.ID, err)
+			}
+		}
+		for _, e := range snap.Events {
+			if _, err := putEvent(tx, e); err != nil {
+				return fmt.Errorf("event %s: %w", e.ID, err)
 			}
 		}
 		// Cleanups of an empty store have no meaning; replace them.
@@ -236,23 +259,33 @@ func (s *Store) Load(snap Snapshot) error {
 }
 
 // Related expands IDs to everything that forgetting them must remove. A message
-// takes the notes made from it. A note takes its earlier and later versions, and
-// the exchanges they came from. Unknown IDs are dropped.
+// takes the notes and events made from it. A note or event takes its earlier and
+// later versions, and the exchanges they came from. Unknown IDs are dropped.
 func (s *Store) Related(ids []string) ([]string, error) {
 	notes, err := s.Notes()
 	if err != nil {
 		return nil, err
 	}
+	events, err := s.Events()
+	if err != nil {
+		return nil, err
+	}
+	// Versions of one note or event form a group.
+	type item struct{ id, source, group string }
+	var items []item
 	next := map[string]string{}
 	for _, n := range notes {
 		next[n.ID] = n.ReplacedBy
 	}
-	// Versions of one note share their newest ID.
-	newest := func(id string) string {
-		for next[id] != "" {
-			id = next[id]
+	for _, n := range notes {
+		newest := n.ID
+		for next[newest] != "" {
+			newest = next[newest]
 		}
-		return id
+		items = append(items, item{n.ID, n.Source, newest})
+	}
+	for _, e := range events {
+		items = append(items, item{e.ID, e.Source, e.UID})
 	}
 	asked, found := map[string]bool{}, map[string]bool{}
 	for _, id := range ids {
@@ -264,29 +297,29 @@ func (s *Store) Related(ids []string) ([]string, error) {
 		}
 	}
 	erase, direct := map[string]bool{}, map[string]bool{}
-	for _, n := range notes {
-		if asked[n.ID] {
-			erase[newest(n.ID)], direct[newest(n.ID)] = true, true
+	for _, it := range items {
+		if asked[it.id] || asked[it.group] {
+			erase[it.group], direct[it.group] = true, true
 		}
-		if n.Source != "" && asked[n.Source] {
-			erase[newest(n.ID)] = true
+		if it.source != "" && asked[it.source] {
+			erase[it.group] = true
 		}
 	}
-	for _, n := range notes {
-		if !erase[newest(n.ID)] {
+	for _, it := range items {
+		if !erase[it.group] {
 			continue
 		}
-		found[n.ID] = true
-		if !direct[newest(n.ID)] || n.Source == "" {
+		found[it.id] = true
+		if !direct[it.group] || it.source == "" {
 			continue
 		}
-		if ok, err := s.has(n.Source); err != nil {
+		if ok, err := s.has(it.source); err != nil {
 			return nil, err
 		} else if !ok {
 			continue
 		}
-		found[n.Source] = true
-		reply, err := s.Next(n.Source)
+		found[it.source] = true
+		reply, err := s.Next(it.source)
 		if err != nil {
 			return nil, err
 		}
@@ -303,12 +336,12 @@ func (s *Store) has(id string) (bool, error) {
 	return n > 0, err
 }
 
-// Delete removes messages and notes and scrubs them from the database files.
+// Delete removes messages, notes and events and scrubs them from the database files.
 func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

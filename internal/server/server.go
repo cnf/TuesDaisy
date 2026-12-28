@@ -15,6 +15,7 @@ import (
 
 	"funes/internal/archive"
 	"funes/internal/assistant"
+	"funes/internal/calendar"
 	"funes/internal/store"
 )
 
@@ -48,6 +49,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("POST /api/backup", s.backup)
 	mux.HandleFunc("GET /api/notes", s.notes)
+	mux.HandleFunc("GET /api/events", s.events)
+	mux.HandleFunc("GET /calendar.ics", s.calendar)
 	mux.HandleFunc("GET /api/cleanups", s.cleanups)
 	mux.HandleFunc("POST /api/cleanup", s.cleanup)
 	return guard(http.NewCrossOriginProtection().Handler(mux)), nil
@@ -108,6 +111,45 @@ func (s *Server) notes(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, map[string]any{"notes": notes})
+}
+
+func (s *Server) events(w http.ResponseWriter, _ *http.Request) {
+	events, err := s.Store.Events()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"events": events})
+}
+
+// calendar is the feed the user subscribes to: the shared calendar only.
+func (s *Server) calendar(w http.ResponseWriter, _ *http.Request) {
+	stored, err := s.Store.LiveEvents()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	events := []calendar.Event{}
+	for _, one := range stored {
+		if one.Calendar != "shared" {
+			continue
+		}
+		e, err := calendar.FromStored(one, time.Local)
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		events = append(events, e)
+	}
+	data, err := calendar.Encode(events, time.Now())
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	if _, err := w.Write(data); err != nil {
+		log.Printf("write calendar: %v", err)
+	}
 }
 
 func (s *Server) cleanups(w http.ResponseWriter, _ *http.Request) {

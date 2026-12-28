@@ -145,7 +145,7 @@ func TestDamagedBackupRestoresNothing(t *testing.T) {
 	for name, bad := range map[string]string{
 		"no end line":    strings.Join(lines[:3], ""),
 		"record missing": lines[0] + lines[1] + lines[3],
-		"newer version":  strings.Replace(string(data), `"version":2`, `"version":3`, 1),
+		"newer version":  strings.Replace(string(data), `"version":3`, `"version":4`, 1),
 		"cut mid-line":   string(data[:len(data)-20]),
 	} {
 		b := open(t, t.TempDir())
@@ -234,9 +234,10 @@ func TestNotesAndCleanupsRoundTrip(t *testing.T) {
 	m := add(t, a, "one")
 	at := start.UTC()
 	change := store.Change{
-		Add:     []store.Note{{ID: "n1", Kind: "fact", Text: "old", Created: at, Source: m.ID}, {ID: "n2", Kind: "open", Text: "new", Created: at, Until: "2027-07-01"}},
-		Retire:  []store.Retirement{{ID: "n1", ReplacedBy: "n2", Reason: "changed"}},
-		Cleanup: &store.Cleanup{ID: "c1", At: at, Cause: "night", Through: m.At, Added: 2},
+		Add:       []store.Note{{ID: "n1", Kind: "fact", Text: "old", Created: at, Source: m.ID}, {ID: "n2", Kind: "open", Text: "new", Created: at, Until: "2027-07-01"}},
+		Retire:    []store.Retirement{{ID: "n1", ReplacedBy: "n2", Reason: "changed"}},
+		AddEvents: []store.Event{{ID: "e1", UID: "e1", Calendar: "own", Title: "t", Start: "2027-06-19", End: "2027-06-19", Created: at}},
+		Cleanup:   &store.Cleanup{ID: "c1", At: at, Cause: "night", Through: m.At, Added: 2},
 	}
 	if err := a.Store.Apply(change, start); err != nil {
 		t.Fatal(err)
@@ -247,7 +248,7 @@ func TestNotesAndCleanupsRoundTrip(t *testing.T) {
 	}
 	want, _ := a.Store.Snapshot()
 	got, _ := b.Store.Snapshot()
-	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Cleanups, want.Cleanups) || len(got.Notes) != 2 {
+	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || len(got.Events) != 1 || !slices.Equal(got.Cleanups, want.Cleanups) || len(got.Notes) != 2 {
 		t.Fatalf("%+v", got)
 	}
 }

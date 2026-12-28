@@ -2,7 +2,11 @@ module funes
 
 go 1.27
 
-require modernc.org/sqlite v1.64.0
+require (
+	github.com/emersion/go-ical v0.0.0-20261223184706-a50ced66ec10
+	github.com/teambition/rrule-go v1.8.2
+	modernc.org/sqlite v1.64.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect

@@ -1,7 +1,7 @@
 # Funes (working name)
 
 A personal assistant with one ongoing conversation. Phase 1: chat, web page, log,
-search, backup and restore. Phase 2: memory and cleanup.
+search, backup and restore. Phase 2: memory and cleanup. Phase 3: calendars.
 
 ## How it remembers
 
@@ -10,11 +10,26 @@ search, backup and restore. Phase 2: memory and cleanup.
 - **Night cleanup:** during your usual night, after an hour of quiet. The night is
   learned from the last 14 days (23:00-07:00 until then). Notes expire at 04:00.
 - **Size cleanup:** when the uncovered log passes `FUNES_CONTEXT_CHARS`.
+- The system prompt holds the notes as of this morning and stays fixed for the
+  day. Today's note changes and the calendar travel with your newest message
+  (not stored in the log).
 - Every model request carries `X-Session-Id: funes-YYYY-MM-DD` (the day ends at
   04:00). Each reply shows the model the API says it came from.
 - A backup is made before each cleanup. Changed and dropped notes are kept.
 - Say "that's wrong" to correct a note. Say "forget that" to erase for good: a
   note goes with the message it came from and the reply to it.
+
+## Calendars
+
+- **own**: the assistant's. It adds plans there unasked, tentative if unsure.
+- **shared**: written when you ask for something in your calendar. Subscribe to
+  `http://HOST:8484/calendar.ics` with a client that fetches on the device
+  (Google's servers cannot reach a tailnet address).
+- **yours**: read-only, from the private `.ics` links in `FUNES_CALENDAR_URL`
+  (Google: calendar settings, "Secret address in iCal format"). The link is a
+  password: keep it out of the repo. Read every 10 minutes, held in memory only.
+
+The assistant sees today and the coming week, and can look further.
 
 ## Run
 
@@ -35,6 +50,7 @@ log. Keep it to localhost and the tailnet.
 | `FUNES_LISTEN` | `127.0.0.1:8484` | comma separated |
 | `FUNES_DATA` | `~/.local/share/funes` | database and forget journal |
 | `FUNES_BACKUP_DIR` | `$FUNES_DATA/backups` | ideally on another machine |
+| `FUNES_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
 | `FUNES_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
 
 ## Backups
@@ -57,4 +73,6 @@ Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
 | `POST /api/backup` | back up now |
 | `POST /api/cleanup` | tidy now |
 | `GET /api/notes` | all notes, retired ones included, with reasons |
+| `GET /calendar.ics` | the shared calendar |
+| `GET /api/events` | own and shared events, old versions included |
 | `GET /api/cleanups` | what each cleanup added, changed and removed |

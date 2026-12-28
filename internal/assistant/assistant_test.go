@@ -192,6 +192,101 @@ func TestSystemPromptHoldsStillForADay(t *testing.T) {
 	}
 }
 
+func (f *fixture) events(t *testing.T) []store.Event {
+	t.Helper()
+	e, err := f.Store.LiveEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func TestCalendarTools(t *testing.T) {
+	f := setup(t)
+	f.chat.then(
+		call("calendar_add", args(`{"title":"Dentist","start":"2027-06-09 09:00","end":"2027-06-09 09:30","calendar":"shared"}`)),
+		call("calendar_add", args(`{"title":"Swim","start":"2027-06-07","calendar":"own","tentative":true}`)),
+		say("ok"))
+	f.send(t, "dentist wednesday, might swim today")
+	system := f.chat.seen[0].Messages[0].Content
+	events := f.events(t)
+	if len(events) != 2 || events[0].Calendar != "shared" || !events[1].Tentative || events[1].End != "2027-06-07" {
+		t.Fatalf("%+v", events)
+	}
+	dentist := events[0].UID
+
+	f.chat.then(call("calendar_change", args(`{"id":%q,"start":"2027-06-10 11:00"}`, dentist)), say("moved"))
+	f.send(t, "moved to thursday 11")
+	seen := f.chat.seen[len(f.chat.seen)-2]
+	if got := last(seen); !strings.Contains(got, "Wed 2027-06-09 09:00-09:30: Dentist ["+dentist+", shared]") || !strings.Contains(got, "Swim (tentative)") {
+		t.Fatal("agenda:", got)
+	}
+	if seen.Messages[0].Content != system {
+		t.Fatal("the agenda must not change the system prompt")
+	}
+	moved := f.events(t)[1]
+	if moved.UID != dentist || moved.Calendar != "shared" || !strings.HasPrefix(moved.Start, "2027-06-10T11:00") || !strings.HasPrefix(moved.End, "2027-06-10T11:30") {
+		t.Fatalf("%+v", moved)
+	}
+	if all, _ := f.Store.Events(); len(all) != 3 {
+		t.Fatal("history lost")
+	}
+
+	f.chat.then(
+		call("calendar_list", args(`{"from":"2027-06-10","to":"2027-06-10"}`)),
+		call("calendar_add", args(`{"title":"Bad","start":"tomorrow","calendar":"own"}`)),
+		call("calendar_cancel", args(`{"id":%q,"reason":"r"}`, events[1].UID)),
+		say("done"))
+	f.send(t, "what is on thursday, and no swim")
+	n := len(f.chat.seen)
+	if got := last(f.chat.seen[n-3]); !strings.Contains(got, "Dentist") || strings.Contains(got, "Swim") {
+		t.Fatal("list:", got)
+	}
+	if got := last(f.chat.seen[n-2]); !strings.HasPrefix(got, "error: start:") {
+		t.Fatal(got)
+	}
+	if len(f.events(t)) != 1 {
+		t.Fatalf("%+v", f.events(t))
+	}
+
+	// Forgetting an event takes all its versions and the messages behind them.
+	if _, err := f.Forget(dentist); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := f.Store.Events()
+	for _, e := range all {
+		if e.UID == dentist {
+			t.Fatal("left behind", e)
+		}
+	}
+	if strings.Contains(f.texts(t), "moved to thursday") {
+		t.Fatal(f.texts(t))
+	}
+}
+
+func TestCleanupKeepsDatesInTheCalendar(t *testing.T) {
+	f := setup(t)
+	f.chat.then(call("calendar_add", args(`{"title":"Lisbon","start":"2027-07-01","calendar":"own"}`)), say("ok"))
+	f.send(t, "Lisbon in July, and Lena visits the 19th")
+	trip := f.events(t)[0].UID
+	f.tidy.then(say(fmt.Sprintf(`{"events":[
+		{"title":"Lena visits","start":"2027-06-19","end":null,"source":"m1"},
+		{"title":"lisbon","start":"2027-07-01"},
+		{"title":"Vague","start":"soon"}],
+		"remove":[{"id":%q,"reason":"off"}]}`, trip)))
+	done, err := f.Cleanup(context.Background(), "asked")
+	if err != nil || done[0].Added != 1 || done[0].Removed != 1 {
+		t.Fatal(done, err)
+	}
+	events := f.events(t)
+	if len(events) != 1 || events[0].Title != "Lena visits" || events[0].Calendar != "own" || events[0].Source == "" {
+		t.Fatalf("%+v", events)
+	}
+	if input := f.tidy.seen[0].Messages[1].Content; !strings.Contains(input, "Lisbon ["+trip+", own]") {
+		t.Fatal(input)
+	}
+}
+
 func TestToolErrorsGoBackToTheModel(t *testing.T) {
 	f := setup(t)
 	f.chat.then(

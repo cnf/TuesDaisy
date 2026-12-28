@@ -125,6 +125,22 @@ func TestWindow(t *testing.T) {
 	}
 }
 
+func TestCalendarFeedHasOnlyTheSharedCalendar(t *testing.T) {
+	s, h := setup(t, &fake{}, 1000)
+	event := func(id, calendar, title string) store.Event {
+		return store.Event{ID: id, UID: id, Calendar: calendar, Title: title, Start: "2027-06-19", End: "2027-06-19"}
+	}
+	change := store.Change{AddEvents: []store.Event{event("e1", "own", "private hunch"), event("e2", "shared", "dentist")}}
+	if err := s.Store.Apply(change, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	w := do(h, "GET", "/calendar.ics", "")
+	body := w.Body.String()
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/calendar") || !strings.Contains(body, "SUMMARY:dentist") || strings.Contains(body, "hunch") {
+		t.Fatal(w.Code, body)
+	}
+}
+
 func TestRefusals(t *testing.T) {
 	_, h := setup(t, &fake{}, 1000)
 	body := `{"content":"x"}`

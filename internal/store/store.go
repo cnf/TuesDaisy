@@ -58,6 +58,22 @@ CREATE TABLE IF NOT EXISTS notes (
 	replaced_by   TEXT NOT NULL DEFAULT '',
 	retire_reason TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS events (
+	n             INTEGER PRIMARY KEY,
+	id            TEXT NOT NULL UNIQUE,
+	uid           TEXT NOT NULL,
+	calendar      TEXT NOT NULL CHECK (calendar IN ('own', 'shared')),
+	title         TEXT NOT NULL,
+	location      TEXT NOT NULL DEFAULT '',
+	starts        TEXT NOT NULL,
+	ends          TEXT NOT NULL,
+	tentative     INTEGER NOT NULL DEFAULT 0,
+	created       INTEGER NOT NULL,
+	source        TEXT NOT NULL DEFAULT '',
+	reason        TEXT NOT NULL DEFAULT '',
+	retired       INTEGER NOT NULL DEFAULT 0,
+	retire_reason TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS cleanups (
 	n       INTEGER PRIMARY KEY,
 	id      TEXT NOT NULL UNIQUE,
@@ -115,7 +131,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 3")
+	_, err := db.Exec("PRAGMA user_version = 4")
 	return err
 }
 

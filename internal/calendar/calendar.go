@@ -1,0 +1,332 @@
+// Package calendar reads iCalendar feeds and writes one.
+package calendar
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/emersion/go-ical"
+	"github.com/teambition/rrule-go"
+
+	"funes/internal/store"
+)
+
+const (
+	maxFeed     = 20 << 20
+	fetchLimit  = 30 * time.Second
+	staleAfter  = 2 * time.Hour
+	maxTitle    = 200
+	dateValue   = "20060102"
+	emptyOutput = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//assistant//EN\r\nX-WR-CALNAME:Assistant\r\nEND:VCALENDAR\r\n"
+)
+
+// Event is one occurrence. End is exclusive.
+type Event struct {
+	ID        string // empty for entries from a feed, which are read-only
+	Calendar  string // "own", "shared", or "" for a feed
+	Title     string
+	Location  string
+	Start     time.Time
+	End       time.Time
+	AllDay    bool
+	Tentative bool
+}
+
+// Overlaps reports whether the event falls partly within [from, to).
+func (e Event) Overlaps(from, to time.Time) bool {
+	return e.Start.Before(to) && (e.End.After(from) || !e.Start.Before(from))
+}
+
+// Sort orders events by start.
+func Sort(events []Event) {
+	slices.SortStableFunc(events, func(a, b Event) int { return a.Start.Compare(b.Start) })
+}
+
+// FromStored converts one of our own events.
+func FromStored(s store.Event, loc *time.Location) (Event, error) {
+	e := Event{ID: s.UID, Calendar: s.Calendar, Title: s.Title, Location: s.Location, Tentative: s.Tentative, AllDay: len(s.Start) == len(time.DateOnly)}
+	layout := time.RFC3339
+	if e.AllDay {
+		layout = time.DateOnly
+	}
+	start, err := time.ParseInLocation(layout, s.Start, loc)
+	if err != nil {
+		return e, err
+	}
+	end, err := time.ParseInLocation(layout, s.End, loc)
+	if err != nil {
+		return e, err
+	}
+	if e.AllDay {
+		end = end.AddDate(0, 0, 1)
+	}
+	e.Start, e.End = start.In(loc), end.In(loc)
+	return e, nil
+}
+
+// Encode writes events as an iCalendar file that others can subscribe to.
+func Encode(events []Event, now time.Time) ([]byte, error) {
+	// The library refuses a calendar without events.
+	if len(events) == 0 {
+		return []byte(emptyOutput), nil
+	}
+	cal := ical.NewCalendar()
+	cal.Props.SetText(ical.PropVersion, "2.0")
+	cal.Props.SetText(ical.PropProductID, "-//assistant//EN")
+	cal.Props.SetText("X-WR-CALNAME", "Assistant")
+	for _, e := range events {
+		out := ical.NewEvent()
+		out.Props.SetText(ical.PropUID, e.ID+"@assistant")
+		out.Props.SetDateTime(ical.PropDateTimeStamp, now.UTC())
+		if e.AllDay {
+			for name, t := range map[string]time.Time{ical.PropDateTimeStart: e.Start, ical.PropDateTimeEnd: e.End} {
+				prop := ical.NewProp(name)
+				prop.SetValueType(ical.ValueDate)
+				prop.Value = t.Format(dateValue)
+				out.Props.Set(prop)
+			}
+		} else {
+			out.Props.SetDateTime(ical.PropDateTimeStart, e.Start.UTC())
+			out.Props.SetDateTime(ical.PropDateTimeEnd, e.End.UTC())
+		}
+		out.Props.SetText(ical.PropSummary, e.Title)
+		if e.Location != "" {
+			out.Props.SetText(ical.PropLocation, e.Location)
+		}
+		if e.Tentative {
+			out.SetStatus(ical.EventTentative)
+		}
+		cal.Children = append(cal.Children, out.Component)
+	}
+	var buf bytes.Buffer
+	err := ical.NewEncoder(&buf).Encode(cal)
+	return buf.Bytes(), err
+}
+
+type feed struct {
+	url  string
+	cal  *ical.Calendar // last good copy
+	read time.Time
+}
+
+// Feeds are the user's calendars, read through private links. The links are
+// secrets and never appear in errors. A nil Feeds has none.
+type Feeds struct {
+	mu    sync.Mutex
+	feeds []feed
+}
+
+// NewFeeds takes links separated by commas or spaces. It returns nil for none.
+func NewFeeds(links string) *Feeds {
+	f := &Feeds{}
+	for _, link := range strings.Fields(strings.ReplaceAll(links, ",", " ")) {
+		if rest, ok := strings.CutPrefix(link, "webcal://"); ok {
+			link = "https://" + rest
+		}
+		f.feeds = append(f.feeds, feed{url: link})
+	}
+	if len(f.feeds) == 0 {
+		return nil
+	}
+	return f
+}
+
+// Refresh reads every feed. A feed that fails keeps its last good copy.
+func (f *Feeds) Refresh(ctx context.Context, now time.Time) error {
+	if f == nil {
+		return nil
+	}
+	var failed []error
+	for i := range f.feeds { // the list and its links never change
+		cal, err := fetch(ctx, f.feeds[i].url)
+		if err != nil {
+			failed = append(failed, fmt.Errorf("calendar %d: %w", i+1, err))
+			continue
+		}
+		f.mu.Lock()
+		f.feeds[i].cal, f.feeds[i].read = cal, now
+		f.mu.Unlock()
+	}
+	return errors.Join(failed...)
+}
+
+func fetch(ctx context.Context, link string) (cal *ical.Calendar, err error) {
+	ctx, cancel := context.WithTimeout(ctx, fetchLimit)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	if err != nil {
+		return nil, errors.New("not a valid link")
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		// A url.Error repeats the link.
+		var withURL *url.Error
+		if errors.As(err, &withURL) {
+			err = withURL.Err
+		}
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, res.Body.Close()) }()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("server answered %s", res.Status)
+	}
+	return ical.NewDecoder(io.LimitReader(res.Body, maxFeed)).Decode()
+}
+
+// Problem says why the feeds cannot be trusted right now, or "".
+func (f *Feeds) Problem(now time.Time) string {
+	if f == nil {
+		return ""
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, one := range f.feeds {
+		if one.cal == nil {
+			return "Some of the user's calendars could not be read, so do not assume they are free."
+		}
+		if now.Sub(one.read) > staleAfter {
+			return "The user's calendars were last read " + one.read.Local().Format("2006-01-02 15:04") + " and may be out of date."
+		}
+	}
+	return ""
+}
+
+// Events returns the occurrences within [from, to), in from's time zone.
+func (f *Feeds) Events(from, to time.Time) []Event {
+	if f == nil {
+		return nil
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []Event
+	for _, one := range f.feeds {
+		if one.cal != nil {
+			out = append(out, expand(one.cal, from, to)...)
+		}
+	}
+	Sort(out)
+	return out
+}
+
+// parseTime reads a date or time property. Unknown zone names count as local.
+func parseTime(prop ical.Prop, value string, loc *time.Location) (time.Time, error) {
+	prop.Value = value
+	if zone := prop.Params.Get(ical.PropTimezoneID); zone != "" {
+		if _, err := time.LoadLocation(zone); err != nil {
+			params := ical.Params{}
+			for name, v := range prop.Params {
+				if name != ical.PropTimezoneID {
+					params[name] = v
+				}
+			}
+			prop.Params = params
+		}
+	}
+	return prop.DateTime(loc)
+}
+
+// plain keeps text from outside to one short line that cannot pose as markup.
+func plain(event ical.Event, name string) string {
+	text, err := event.Props.Text(name)
+	if err != nil {
+		return ""
+	}
+	text = strings.Join(strings.Fields(strings.NewReplacer("<", "(", ">", ")").Replace(text)), " ")
+	if runes := []rune(text); len(runes) > maxTitle {
+		text = string(runes[:maxTitle])
+	}
+	return text
+}
+
+// expand lists the occurrences in a feed within [from, to).
+func expand(cal *ical.Calendar, from, to time.Time) []Event {
+	loc := from.Location()
+	// Occurrences that were moved or edited are listed separately.
+	replaced := map[string]bool{}
+	key := func(uid string, t time.Time) string { return fmt.Sprintf("%s@%d", uid, t.Unix()) }
+	events := cal.Events()
+	for _, event := range events {
+		if prop := event.Props.Get(ical.PropRecurrenceID); prop != nil {
+			if t, err := parseTime(*prop, prop.Value, loc); err == nil {
+				replaced[key(plain(event, ical.PropUID), t)] = true
+			}
+		}
+	}
+	var out []Event
+	for _, event := range events {
+		startProp := event.Props.Get(ical.PropDateTimeStart)
+		if startProp == nil {
+			continue
+		}
+		if status, err := event.Status(); err == nil && status == ical.EventCancelled {
+			continue
+		}
+		start, err := parseTime(*startProp, startProp.Value, loc)
+		if err != nil {
+			continue
+		}
+		e := Event{
+			Title: plain(event, ical.PropSummary), Location: plain(event, ical.PropLocation),
+			AllDay: len(startProp.Value) == len(dateValue),
+		}
+		status, _ := event.Status()
+		e.Tentative = status == ical.EventTentative
+
+		var length time.Duration
+		if prop := event.Props.Get(ical.PropDateTimeEnd); prop != nil {
+			if end, err := parseTime(*prop, prop.Value, loc); err == nil {
+				length = end.Sub(start)
+			}
+		} else if prop := event.Props.Get(ical.PropDuration); prop != nil {
+			length, _ = prop.Duration()
+		}
+		// Whole days are counted as dates, as a day can last 23 or 25 hours.
+		days := max(1, int((length+12*time.Hour)/(24*time.Hour)))
+		add := func(at time.Time) {
+			one := e
+			one.Start, one.End = at.In(loc), at.Add(max(length, 0)).In(loc)
+			if one.AllDay {
+				one.End = one.Start.AddDate(0, 0, days)
+			}
+			if one.Overlaps(from, to) {
+				out = append(out, one)
+			}
+		}
+
+		rule, err := event.Props.RecurrenceRule()
+		if err != nil || rule == nil || event.Props.Get(ical.PropRecurrenceID) != nil || rule.Freq > rrule.HOURLY {
+			add(start)
+			continue
+		}
+		rule.Dtstart = start
+		repeat, err := rrule.NewRRule(*rule)
+		if err != nil {
+			add(start)
+			continue
+		}
+		skip := map[int64]bool{}
+		for _, prop := range event.Props[ical.PropExceptionDates] {
+			for value := range strings.SplitSeq(prop.Value, ",") {
+				if t, err := parseTime(prop, value, loc); err == nil {
+					skip[t.Unix()] = true
+				}
+			}
+		}
+		uid := plain(event, ical.PropUID)
+		for _, at := range repeat.Between(from.Add(-max(length, 0)-48*time.Hour), to, true) {
+			if !skip[at.Unix()] && !replaced[key(uid, at)] {
+				add(at)
+			}
+		}
+	}
+	return out
+}
