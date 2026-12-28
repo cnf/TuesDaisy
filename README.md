@@ -62,7 +62,7 @@ log. Keep it to localhost and the tailnet.
 | `FUNES_DATA` | `~/.local/share/funes` | database and forget journal |
 | `FUNES_BACKUP_DIR` | `$FUNES_DATA/backups` | ideally on another machine |
 | `FUNES_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
-| `FUNES_BRAVE_API_KEY` | none | enables web search |
+| `FUNES_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
 | `FUNES_FIRECRAWL_URL` | none | enables reading pages |
 | `FUNES_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
 
