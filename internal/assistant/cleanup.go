@@ -99,7 +99,7 @@ func plan(v verdicts, notes []store.Note, events []store.Event, sources map[stri
 	for _, n := range notes {
 		byID[n.ID] = n
 	}
-	c := store.Change{Until: map[string]string{}, Cleanup: &store.Cleanup{ID: store.NewID("c"), At: created}}
+	c := store.Change{Cleanup: &store.Cleanup{ID: store.NewID("c"), At: created}}
 	add := func(kind string, in verdict, source string) (string, bool) {
 		note, err := cleanNote(kind, in.Text, in.Until)
 		if err != nil {
@@ -128,13 +128,14 @@ func plan(v verdicts, notes []store.Note, events []store.Event, sources map[stri
 		if in.Text == "" && in.Until == "" {
 			continue
 		}
-		if in.Text == "" || in.Text == old.Text {
-			// Only the lifetime moved: no new version.
-			if checked, err := cleanNote(old.Kind, old.Text, in.Until); err == nil && checked.Until != old.Until {
-				c.Until[old.ID] = checked.Until
-				c.Cleanup.Changed++
+		if in.Text == "" {
+			in.Text = old.Text
+		}
+		// A new end date is a new version too, so that the history shows it.
+		if in.Text == old.Text {
+			if checked, err := cleanNote(old.Kind, old.Text, in.Until); err != nil || checked.Until == old.Until {
+				continue
 			}
-			continue
 		}
 		source, ok := sources[in.Source]
 		if !ok {

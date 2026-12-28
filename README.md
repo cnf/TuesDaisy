@@ -17,6 +17,8 @@ Phase 5: reminders, checks and notifications.
   (not stored in the log).
 - Every model request carries `X-Session-Id: funes-YYYY-MM-DD` (the day ends at
   04:00). Each reply shows the model the API says it came from.
+- **Memory** on the page lists what is in view, what left it in the last two
+  weeks, and what each cleanup added, changed and dropped, with its reason.
 - A backup is made before each cleanup. Changed and dropped notes are kept.
 - Say "that's wrong" to correct a note. Say "forget that" to erase for good: a
   note goes with the message it came from and the reply to it.
@@ -118,6 +120,7 @@ Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
 | `GET /api/search?q=words` | messages with all words (prefixes match) |
 | `POST /api/backup` | back up now |
 | `POST /api/cleanup` | tidy now |
+| `GET /api/memory` | the Memory view's data |
 | `GET /api/notes` | all notes, retired ones included, with reasons |
 | `GET /calendar.ics` | the shared calendar |
 | `GET /api/events` | own and shared events, old versions included |

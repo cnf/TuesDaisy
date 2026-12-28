@@ -437,7 +437,7 @@ func TestCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := f.notes(t)
-	if len(after) != 2 || after[0].ID != notes[0].ID || after[0].Until != "2027-07-15" || after[1].Text != "Better date." {
+	if len(after) != 2 || after[0].Text != notes[0].Text || after[0].Until != "2027-07-15" || after[1].Text != "Better date." {
 		t.Fatalf("%+v", after)
 	}
 }

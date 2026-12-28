@@ -44,7 +44,6 @@ type Retirement struct{ ID, ReplacedBy, Reason string }
 type Change struct {
 	Add    []Note
 	Retire []Retirement
-	Until  map[string]string // note ID to new end date
 	// AddEvents and RetireEvents do the same for calendar entries.
 	AddEvents    []Event
 	RetireEvents []Retirement
@@ -129,11 +128,6 @@ func (s *Store) Apply(c Change, now time.Time) error {
 		}
 		for _, e := range c.AddEvents {
 			if _, err := putEvent(tx, e); err != nil {
-				return err
-			}
-		}
-		for id, until := range c.Until {
-			if _, err := tx.Exec("UPDATE notes SET until = ? WHERE id = ?", until, id); err != nil {
 				return err
 			}
 		}

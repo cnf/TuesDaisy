@@ -303,6 +303,78 @@ $("notify").addEventListener("click", async () => {
   }
 });
 
+const stampOf = (at) => `${day(new Date(at))} ${clock(new Date(at))}`;
+
+function heading(line) {
+  const li = document.createElement("li");
+  li.className = "day";
+  li.textContent = line;
+  return li;
+}
+
+// memoryItem shows one note or event, with a way back to where it came from.
+function memoryItem(text, details, source) {
+  const li = document.createElement("li");
+  li.className = "fetched";
+  const main = document.createElement("span");
+  main.textContent = text;
+  const more = document.createElement("span");
+  more.className = "address";
+  more.textContent = details.filter(Boolean).join(" · ");
+  li.append(main, more);
+  if (source) {
+    const from = document.createElement("button");
+    from.type = "button";
+    from.className = "time";
+    from.textContent = "show message";
+    from.addEventListener("click", () => showMessage(source).catch((err) => (statusLine.textContent = err.message)));
+    li.append(from);
+  }
+  return li;
+}
+
+function memoryItems(memory) {
+  const out = [];
+  for (const [title, notes] of [["Facts", memory.facts], ["Open matters", memory.open]]) {
+    out.push(heading(`${title} (${notes.length})`));
+    for (const n of notes) {
+      const until = n.until ? `until ${n.until}` : "no end date";
+      out.push(memoryItem(n.text, [`noted ${day(new Date(n.created_at))}`, until, n.reason], n.source));
+    }
+  }
+  if (memory.gone.length) {
+    out.push(heading("Gone lately"));
+    for (const i of memory.gone) out.push(memoryItem(i.text, [i.why, i.until && `until ${i.until}`], i.source));
+  }
+  out.push(heading(memory.cleanups.length ? "Cleanups, newest first" : "No cleanup has run yet"));
+  for (const c of memory.cleanups) {
+    const from = c.from ? ` from ${stampOf(c.from)}` : "";
+    out.push(heading(`${stampOf(c.at)} · ${c.cause} · covered talk${from} to ${stampOf(c.through)}`));
+    const verdicts = [["Added", c.added], ["Changed", c.changed], ["Dropped", c.removed]];
+    for (const [verb, items] of verdicts) {
+      for (const i of items) {
+        const details = [i.was && `was: ${i.was}`, i.until && `until ${i.until}`, i.why && `why: ${i.why}`];
+        out.push(memoryItem(`${verb}: ${i.text}`, details, i.source));
+      }
+    }
+    if (verdicts.every(([, items]) => !items.length)) out.push(memoryItem("Nothing changed", []));
+  }
+  return out;
+}
+
+$("memory").addEventListener("click", async () => {
+  try {
+    const memory = await api("api/memory");
+    $("notify").hidden = true;
+    $("found").textContent = "What is remembered. To change it, say so in the chat.";
+    $("hits").replaceChildren(...memoryItems(memory));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+});
+
 $("close").addEventListener("click", closeSearch);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeSearch();

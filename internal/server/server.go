@@ -52,6 +52,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("POST /api/backup", s.backup)
 	mux.HandleFunc("GET /api/notes", s.notes)
+	mux.HandleFunc("GET /api/memory", s.memory)
 	mux.HandleFunc("GET /api/timers", s.timers)
 	mux.HandleFunc("DELETE /api/timers/{id}", s.cancelTimer)
 	mux.HandleFunc("GET /api/push", s.pushKey)
@@ -169,6 +170,15 @@ func (s *Server) calendar(w http.ResponseWriter, _ *http.Request) {
 	if _, err := w.Write(data); err != nil {
 		log.Printf("write calendar: %v", err)
 	}
+}
+
+func (s *Server) memory(w http.ResponseWriter, _ *http.Request) {
+	memory, err := s.Assistant.Memory()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, memory)
 }
 
 func (s *Server) timers(w http.ResponseWriter, _ *http.Request) {
