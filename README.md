@@ -3,6 +3,7 @@
 A personal assistant with one ongoing conversation. Phase 1: chat, web page, log,
 search, backup and restore. Phase 2: memory and cleanup. Phase 3: calendars.
 Phase 4: web lookup and a context gauge.
+Phase 5: reminders, checks and notifications.
 
 ## How it remembers
 
@@ -45,6 +46,34 @@ The assistant sees today and the coming week, and can look further.
 Replies are shown as Markdown. HTML in them stays text, images become links, and
 a link whose text does not name its host gets the host added.
 
+## Timers
+
+- **Reminder:** sends you a message at a time. **Check:** the assistant runs
+  again then, looks things up, and tells you the outcome.
+- Every timer shows in the chat where it was set and under **Timers**, where you
+  can cancel it. A check may set one follow-up, at most three in a row.
+- A check runs unattended, so like a turn that read the web it cannot change
+  notes, events or other timers, erase, or write to your calendar.
+- A timer missed while Funes was not running fires at the next start.
+
+## Notifications
+
+Browsers only allow them over HTTPS. On the machine running Funes:
+
+    tailscale serve --bg 8484
+
+(enable HTTPS certificates for your tailnet first). Open the `https://...ts.net`
+address it prints on each device, then **Timers** -> **Notify this device**. On an
+iPhone, add the page to the home screen first.
+
+If something else already uses that address, mount Funes under a path (iPhones
+did not accept another HTTPS port):
+
+    tailscale serve --bg --set-path=/funes 8484
+
+Open it **with the trailing slash** (`https://.../funes/`): without it the page
+shows, but its buttons do nothing.
+
 ## Run
 
     devenv shell
@@ -67,6 +96,7 @@ log. Keep it to localhost and the tailnet.
 | `FUNES_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
 | `FUNES_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
 | `FUNES_FIRECRAWL_URL` | none | enables reading pages |
+| `FUNES_PUSH_CONTACT` | a placeholder | your address, for push services |
 | `FUNES_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
 
 ## Backups
@@ -91,5 +121,7 @@ Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
 | `GET /api/notes` | all notes, retired ones included, with reasons |
 | `GET /calendar.ics` | the shared calendar |
 | `GET /api/events` | own and shared events, old versions included |
+| `GET /api/timers` | all timers |
+| `DELETE /api/timers/ID` | cancel a pending one |
 | `GET /api/fetches` | pages fetched, newest first |
 | `GET /api/cleanups` | what each cleanup added, changed and removed |

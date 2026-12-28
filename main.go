@@ -21,6 +21,7 @@ import (
 	"funes/internal/assistant"
 	"funes/internal/calendar"
 	"funes/internal/model"
+	"funes/internal/push"
 	"funes/internal/server"
 	"funes/internal/store"
 	"funes/internal/web"
@@ -141,7 +142,17 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
 		Calendars: calendar.NewFeeds(os.Getenv("FUNES_CALENDAR_URL")),
 		Web:       &web.Client{BraveKey: env("FUNES_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("FUNES_FIRECRAWL_URL")}}
-	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst}).Handler()
+	sender, err := push.New(filepath.Join(filepath.Dir(arch.Journal), "push-keys.json"),
+		env("FUNES_PUSH_CONTACT", "assistant@example.com"), db)
+	if err != nil {
+		return err
+	}
+	asst.Notify = func(ctx context.Context, text string) {
+		if err := sender.Send(ctx, "Funes", text); err != nil {
+			log.Printf("notify: %v", err)
+		}
+	}
+	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Push: sender}).Handler()
 	if err != nil {
 		return err
 	}
@@ -163,6 +174,7 @@ func serve(db *store.Store, arch *archive.Archive) error {
 		}()
 	}
 
+	asst.Timers(ctx)
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for {

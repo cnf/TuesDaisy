@@ -33,7 +33,7 @@ var tools = []json.RawMessage{
 			`"until":{"type":"string","description":"last day it matters, yyyy-mm-dd; omit if no foreseeable end"},"replaces":{"type":"string","description":"note id"}`, `"text","kind"`),
 	tool("drop_note", "Take a note out of view because it is wrong, finished or cancelled. The log keeps the history.",
 		`"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
-	tool("forget", "Permanently erase, only when the user asks for it. Takes note ids, event ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
+	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event and timer ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
 		`"items":{"type":"array","items":{"type":"string"}}`, `"items"`),
 	tool("calendar_add", "Put a dated thing in a calendar. Times are local: yyyy-mm-dd for all day, else yyyy-mm-dd HH:MM.",
 		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day"},`+
@@ -45,6 +45,8 @@ var tools = []json.RawMessage{
 	tool("calendar_cancel", "Remove an event that is off.", `"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
 	tool("calendar_list", "Look up all calendars between two dates, both included.",
 		`"from":{"type":"string","description":"yyyy-mm-dd"},"to":{"type":"string","description":"yyyy-mm-dd"}`, `"from","to"`),
+	scheduleTool,
+	cancelTool,
 }
 
 // input holds the arguments of any tool.
@@ -66,6 +68,8 @@ type input struct {
 	From      string   `json:"from"`
 	To        string   `json:"to"`
 	URL       string   `json:"url"`
+	At        string   `json:"at"`
+	InMinutes int      `json:"in_minutes"`
 }
 
 // turn is the state of one exchange.
@@ -75,6 +79,12 @@ type turn struct {
 	erased  int
 	fetched int
 	readWeb bool // outside text has been shown to the model
+	// unattended marks a check the model runs on its own, depth how many such
+	// checks led to it.
+	unattended bool
+	depth      int
+	followed   bool   // a timer has been set in this turn
+	due        string // ID of the timer being run
 }
 
 func (t *turn) ref(id string) string {
@@ -123,8 +133,8 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	now := a.Now()
 	// A web page must not get to change what is remembered or planned. Adding
 	// an event stays possible, for looking up a date and putting it down.
-	if t.readWeb && slices.Contains([]string{"remember", "drop_note", "forget", "calendar_change", "calendar_cancel"}, name) {
-		return "", errors.New("not possible after reading the web; tell the user to ask again in a new message")
+	if t.readWeb && slices.Contains([]string{"remember", "drop_note", "forget", "calendar_change", "calendar_cancel", "cancel_timer"}, name) {
+		return "", errors.New("not possible in a check or after reading the web; tell the user to ask again in a new message")
 	}
 	switch name {
 	case "web_search":
@@ -162,6 +172,10 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.cancelEvent(in)
 	case "calendar_list":
 		return a.listEvents(in)
+	case "schedule":
+		return a.schedule(t, in)
+	case "cancel_timer":
+		return "cancelled", a.Cancel(in.ID)
 	}
 	return "", fmt.Errorf("no tool %q", name)
 }
@@ -174,7 +188,7 @@ func (a *Assistant) search(t *turn, query string) (string, error) {
 	}
 	var b strings.Builder
 	for _, m := range hits {
-		if m.ID == t.current {
+		if m.ID == t.current && !t.unattended {
 			continue
 		}
 		content := []rune(m.Content)
@@ -225,6 +239,8 @@ func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, 
 			forgot.Notes++
 		case strings.HasPrefix(id, "e"):
 			forgot.Events++
+		case strings.HasPrefix(id, "t"):
+			forgot.Timers++
 		case strings.HasPrefix(id, "u"):
 			// Listed pages go with their message.
 		default:

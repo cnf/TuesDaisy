@@ -16,6 +16,7 @@ import (
 	"funes/internal/archive"
 	"funes/internal/assistant"
 	"funes/internal/calendar"
+	"funes/internal/push"
 	"funes/internal/store"
 )
 
@@ -29,11 +30,12 @@ const (
 	maxRequestBody = 1 << 20
 )
 
-// Server handles requests. All fields are required.
+// Server handles requests. All fields but Push are required.
 type Server struct {
 	Store     *store.Store
 	Archive   *archive.Archive
 	Assistant *assistant.Assistant
+	Push      *push.Sender
 }
 
 // Handler returns the routes.
@@ -50,6 +52,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("POST /api/backup", s.backup)
 	mux.HandleFunc("GET /api/notes", s.notes)
+	mux.HandleFunc("GET /api/timers", s.timers)
+	mux.HandleFunc("DELETE /api/timers/{id}", s.cancelTimer)
+	mux.HandleFunc("GET /api/push", s.pushKey)
+	mux.HandleFunc("POST /api/push", s.subscribe)
 	mux.HandleFunc("GET /api/fetches", s.fetches)
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /calendar.ics", s.calendar)
@@ -103,13 +109,18 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 			facts = append(facts, noted{n.ID, n.Text, n.Created})
 		}
 	}
+	timers, err := s.Store.Triggers()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
 	// Fill reads the store only, so it does not wait for a running exchange.
 	fill, err := s.Assistant.Fill()
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "more": len(messages) == pageSize, "noted": facts, "fill": fill})
+	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "more": len(messages) == pageSize, "noted": facts, "fill": fill, "timers": timers})
 }
 
 func (s *Server) notes(w http.ResponseWriter, _ *http.Request) {
@@ -158,6 +169,64 @@ func (s *Server) calendar(w http.ResponseWriter, _ *http.Request) {
 	if _, err := w.Write(data); err != nil {
 		log.Printf("write calendar: %v", err)
 	}
+}
+
+func (s *Server) timers(w http.ResponseWriter, _ *http.Request) {
+	timers, err := s.Store.Triggers()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"timers": timers})
+}
+
+func (s *Server) cancelTimer(w http.ResponseWriter, r *http.Request) {
+	switch err := s.Assistant.Cancel(r.PathValue("id")); {
+	case errors.Is(err, assistant.ErrNoTimer):
+		fail(w, http.StatusNotFound, err)
+	case err != nil:
+		fail(w, http.StatusInternalServerError, err)
+	default:
+		reply(w, http.StatusOK, map[string]string{})
+	}
+}
+
+func (s *Server) pushKey(w http.ResponseWriter, _ *http.Request) {
+	if s.Push == nil {
+		fail(w, http.StatusNotFound, errors.New("notifications are not set up"))
+		return
+	}
+	reply(w, http.StatusOK, map[string]string{"key": s.Push.PublicKey()})
+}
+
+// subscribe takes a browser's PushSubscription.
+func (s *Server) subscribe(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Endpoint string `json:"endpoint"`
+		Keys     struct {
+			P256dh string `json:"p256dh"`
+			Auth   string `json:"auth"`
+		} `json:"keys"`
+	}
+	if s.Push == nil {
+		fail(w, http.StatusNotFound, errors.New("notifications are not set up"))
+		return
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody)).Decode(&in); err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	device := store.Subscription{Endpoint: in.Endpoint, P256dh: in.Keys.P256dh, Auth: in.Keys.Auth}
+	if err := s.Push.Subscribe(device); err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := s.Push.SendTo(r.Context(), "Funes", "Notifications are on for this device.", device); err != nil {
+		log.Print(err)
+		fail(w, http.StatusBadGateway, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]string{})
 }
 
 func (s *Server) fetches(w http.ResponseWriter, _ *http.Request) {

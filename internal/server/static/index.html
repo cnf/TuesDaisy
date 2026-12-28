@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Funes</title>
 <link rel="stylesheet" href="app.css">
+<link rel="manifest" href="manifest.webmanifest">
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -13,6 +14,7 @@
   <h1>Funes</h1>
   <meter id="gauge" min="0" max="1" low="0.5" high="0.8" optimum="0" value="0" aria-label="How full the context is"></meter>
   <button id="links" type="button">Links</button>
+  <button id="timers" type="button">Timers</button>
   <form id="search" role="search">
     <input id="query" type="search" placeholder="Search the log" aria-label="Search the log">
   </form>
@@ -22,7 +24,7 @@
   <ol id="log"></ol>
 </main>
 <section id="results" hidden>
-  <div class="bar"><span id="found"></span><button id="close" type="button">Close</button></div>
+  <div class="bar"><span id="found"></span><button id="notify" type="button" hidden>Notify this device</button><button id="close" type="button">Close</button></div>
   <ol id="hits"></ol>
 </section>
 <p id="status" role="status"></p>

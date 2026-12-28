@@ -5,6 +5,7 @@ const scroller = $("scroll"), input = $("input"), sendButton = $("send"), status
 
 let messages = [];
 let noted = []; // facts the assistant holds
+let timers = [];
 let pending = null; // text on its way to the server
 let hasMore = false;
 let drawn = "";
@@ -45,22 +46,31 @@ function bubble(m, stamp) {
   return li;
 }
 
-function remembered(n) {
+function aside(line) {
   const li = document.createElement("li");
   li.className = "noted";
-  li.textContent = `Remembered: ${n.text}`;
+  li.textContent = line;
   return li;
 }
 
+function timerText(t, due) {
+  const at = new Date(due);
+  const what = t.kind === "check" ? "Check" : "Reminder";
+  const state = t.status === "pending" ? "" : ` (${t.status})`;
+  return `⏰ ${what} ${day(at)} ${clock(at)}: ${t.text}${state}`;
+}
+
 function draw({ stick = false } = {}) {
-  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), pending, hasMore]);
+  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), pending, hasMore]);
   if (key === drawn) return;
   drawn = key;
   const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
   const items = [];
   let last = "";
   const since = messages.length ? new Date(messages[0].at) : null;
-  const shown = messages.concat(noted.filter((n) => since && new Date(n.at) >= since));
+  // Every timer shows where it was set, so none is set unseen.
+  const asides = noted.concat(timers.map((t) => ({ ...t, timer: t.at, at: t.created_at })));
+  const shown = messages.concat(asides.filter((n) => since && new Date(n.at) >= since));
   shown.sort((a, b) => new Date(a.at) - new Date(b.at));
   for (const m of shown) {
     const at = new Date(m.at);
@@ -71,7 +81,7 @@ function draw({ stick = false } = {}) {
       li.textContent = last;
       items.push(li);
     }
-    items.push(m.role ? bubble(m, label(clock(at), m)) : remembered(m));
+    items.push(m.role ? bubble(m, label(clock(at), m)) : aside(m.timer ? timerText(m, m.timer) : `Remembered: ${m.text}`));
   }
   if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
   $("log").replaceChildren(...items);
@@ -89,6 +99,9 @@ async function refresh(options) {
   if (!older.length) hasMore = body.more;
   messages = older.concat(latest);
   noted = body.noted;
+  timers = body.timers;
+  const waiting = timers.filter((t) => t.status === "pending").length;
+  $("timers").textContent = waiting ? `Timers (${waiting})` : "Timers";
   $("gauge").value = body.fill;
   $("gauge").title = `${Math.round(body.fill * 100)}% full; tidied up when full`;
   draw(options);
@@ -129,10 +142,10 @@ $("compose").addEventListener("submit", async (event) => {
       body: JSON.stringify({ content }),
     });
     pending = null;
-    const forgot = body.forgot.messages + body.forgot.notes + body.forgot.events;
+    const forgot = body.forgot.messages + body.forgot.notes + body.forgot.events + body.forgot.timers;
     if (forgot) messages = []; // drop erased items from older pages too
     statusLine.textContent = forgot
-      ? `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes and ${body.forgot.events} events.`
+      ? `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events and ${body.forgot.timers} timers.`
       : "";
     await refresh({ stick: true }).catch(() => {
       messages.push(body.user, body.reply);
@@ -141,7 +154,7 @@ $("compose").addEventListener("submit", async (event) => {
   } catch (err) {
     pending = null;
     const gone = err.body?.forgot;
-    if (gone && gone.messages + gone.notes + gone.events) messages = [];
+    if (gone && gone.messages + gone.notes + gone.events + gone.timers) messages = [];
     statusLine.textContent = `No reply: ${err.message}`;
     await refresh({ stick: true }).catch(() => draw());
     // Give the text back only if the server never logged it.
@@ -160,6 +173,7 @@ input.addEventListener("keydown", (event) => {
 });
 
 function closeSearch() {
+  $("notify").hidden = true;
   $("results").hidden = true;
   scroller.hidden = false;
 }
@@ -168,6 +182,7 @@ $("search").addEventListener("submit", async (event) => {
   event.preventDefault();
   const q = $("query").value.trim();
   if (!q) return closeSearch();
+  $("notify").hidden = true;
   try {
     const { messages: hits } = await api(`api/search?q=${encodeURIComponent(q)}`);
     $("found").textContent = hits.length ? `${hits.length} found, newest first` : "Nothing found";
@@ -209,6 +224,7 @@ function fetched(f) {
 
 $("links").addEventListener("click", async () => {
   try {
+    $("notify").hidden = true;
     const { fetches } = await api("api/fetches");
     $("found").textContent = fetches.length ? "Pages fetched, newest first" : "No pages fetched yet";
     $("hits").replaceChildren(...fetches.map(fetched));
@@ -216,6 +232,74 @@ $("links").addEventListener("click", async () => {
     $("results").hidden = false;
   } catch (err) {
     statusLine.textContent = err.message;
+  }
+});
+
+function timerItem(t) {
+  const li = document.createElement("li");
+  li.className = "fetched";
+  const text = document.createElement("span");
+  text.textContent = timerText(t, t.at);
+  const set = document.createElement("span");
+  set.className = "address";
+  const made = new Date(t.created_at);
+  set.textContent = `set ${day(made)} ${clock(made)}${t.depth ? ", by the assistant's own check" : ""}`;
+  li.append(text, set);
+  if (t.status === "pending") {
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", async () => {
+      try {
+        await api(`api/timers/${encodeURIComponent(t.id)}`, { method: "DELETE" });
+      } catch (err) {
+        statusLine.textContent = err.message;
+      }
+      await showTimers();
+      await refresh().catch(() => {});
+    });
+    li.append(cancel);
+  }
+  return li;
+}
+
+async function showTimers() {
+  try {
+    const { timers: all } = await api("api/timers");
+    const waiting = all.filter((t) => t.status === "pending").sort((a, b) => new Date(a.at) - new Date(b.at));
+    const past = all.filter((t) => t.status !== "pending").reverse().slice(0, 50);
+    $("found").textContent = waiting.length ? `${waiting.length} waiting` : "No timers waiting";
+    $("hits").replaceChildren(...waiting.concat(past).map(timerItem));
+    $("notify").hidden = false;
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("timers").addEventListener("click", showTimers);
+
+// Browsers allow this only over HTTPS, and only from a click.
+$("notify").addEventListener("click", async () => {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      throw new Error("needs HTTPS (see the README), and on iPhone the page added to the home screen");
+    }
+    if ((await Notification.requestPermission()) !== "granted") throw new Error("permission was not given");
+    const { key } = await api("api/push");
+    const bytes = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    await navigator.serviceWorker.register("sw.js");
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+    await api("api/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(subscription),
+    });
+    statusLine.textContent = "Notifications are on for this device.";
+  } catch (err) {
+    statusLine.textContent = `No notifications: ${err.message}`;
   }
 });
 

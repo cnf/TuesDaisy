@@ -174,7 +174,7 @@ func (a *Assistant) addEvent(t *turn, in input) (string, error) {
 	}
 	// What a web page suggests stays out of the calendar the user relies on.
 	if t.readWeb && e.Calendar == "shared" {
-		return "", errors.New("after reading the web only your own calendar can be added to; offer to add it to theirs in their next message")
+		return "", errors.New("in a check or after reading the web only your own calendar can be added to; offer to add it to theirs in their next message")
 	}
 	e.ID = store.NewID("e")
 	e.UID, e.Created, e.Source = e.ID, now.UTC().Truncate(time.Millisecond), t.current

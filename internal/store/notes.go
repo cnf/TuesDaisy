@@ -57,6 +57,7 @@ type Snapshot struct {
 	Notes    []Note
 	Events   []Event
 	Fetches  []Fetch
+	Triggers []Trigger
 	Cleanups []Cleanup
 }
 
@@ -212,6 +213,9 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Fetches, err = s.Fetches(); err != nil {
 		return out, err
 	}
+	if out.Triggers, err = s.Triggers(); err != nil {
+		return out, err
+	}
 	out.Cleanups, err = s.Cleanups()
 	return out, err
 }
@@ -223,7 +227,7 @@ func (s *Store) Load(snap Snapshot) error {
 	newest := s.last
 	err := s.transaction(func(tx *sql.Tx) error {
 		var n int
-		if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events)").Scan(&n); err != nil {
+		if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers)").Scan(&n); err != nil {
 			return err
 		}
 		if n > 0 {
@@ -248,6 +252,11 @@ func (s *Store) Load(snap Snapshot) error {
 		for _, f := range snap.Fetches {
 			if _, err := putFetch(tx, f); err != nil {
 				return fmt.Errorf("fetch %s: %w", f.ID, err)
+			}
+		}
+		for _, t := range snap.Triggers {
+			if _, err := putTrigger(tx, t); err != nil {
+				return fmt.Errorf("timer %s: %w", t.ID, err)
 			}
 		}
 		// Cleanups of an empty store have no meaning; replace them.
@@ -279,6 +288,10 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	triggers, err := s.Triggers()
+	if err != nil {
+		return nil, err
+	}
 	// Versions of one note or event form a group.
 	type item struct{ id, source, group string }
 	var items []item
@@ -296,6 +309,9 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	for _, e := range events {
 		items = append(items, item{e.ID, e.Source, e.UID})
 	}
+	for _, t := range triggers {
+		items = append(items, item{t.ID, t.Source, t.ID})
+	}
 	asked, found := map[string]bool{}, map[string]bool{}
 	for _, id := range ids {
 		asked[id] = true
@@ -312,6 +328,12 @@ func (s *Store) Related(ids []string) ([]string, error) {
 		}
 		if it.source != "" && asked[it.source] {
 			erase[it.group] = true
+		}
+	}
+	// What a timer sent repeats its text.
+	for _, t := range triggers {
+		if t.Result != "" && asked[t.Result] {
+			erase[t.ID] = true
 		}
 	}
 	for _, it := range items {
@@ -336,6 +358,16 @@ func (s *Store) Related(ids []string) ([]string, error) {
 			found[reply[0].ID] = true
 		}
 	}
+	for _, t := range triggers {
+		if !found[t.ID] || t.Result == "" {
+			continue
+		}
+		if ok, err := s.has(t.Result); err != nil {
+			return nil, err
+		} else if ok {
+			found[t.Result] = true
+		}
+	}
 	// The list of fetched pages follows its messages.
 	fetches, err := s.Fetches()
 	if err != nil {
@@ -355,12 +387,12 @@ func (s *Store) has(id string) (bool, error) {
 	return n > 0, err
 }
 
-// Delete removes messages, notes, events and fetches and scrubs them from the database files.
+// Delete removes messages, notes, events, fetches and timers and scrubs them from the database files.
 func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

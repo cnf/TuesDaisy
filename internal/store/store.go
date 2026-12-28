@@ -83,6 +83,25 @@ CREATE TABLE IF NOT EXISTS fetches (
 	at      INTEGER NOT NULL,
 	error   TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS triggers (
+	n        INTEGER PRIMARY KEY,
+	id       TEXT NOT NULL UNIQUE,
+	kind     TEXT NOT NULL CHECK (kind IN ('remind', 'check')),
+	text     TEXT NOT NULL,
+	at       INTEGER NOT NULL,
+	created  INTEGER NOT NULL,
+	source   TEXT NOT NULL DEFAULT '',
+	depth    INTEGER NOT NULL DEFAULT 0,
+	status   TEXT NOT NULL CHECK (status IN ('pending', 'done', 'cancelled', 'failed')),
+	finished INTEGER NOT NULL DEFAULT 0,
+	result   TEXT NOT NULL DEFAULT '',
+	attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS subscriptions (
+	endpoint TEXT PRIMARY KEY,
+	p256dh   TEXT NOT NULL,
+	auth     TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS cleanups (
 	n       INTEGER PRIMARY KEY,
 	id      TEXT NOT NULL UNIQUE,
@@ -140,7 +159,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 5")
+	_, err := db.Exec("PRAGMA user_version = 6")
 	return err
 }
 
@@ -244,9 +263,10 @@ func (s *Store) Since(t time.Time) ([]Message, error) {
 	return s.query("SELECT "+columns+" FROM messages m WHERE m.at > ? ORDER BY m.at, m.id", millis(t))
 }
 
-// Next returns the message following the one with this ID, if any.
+// Next returns the message following the one with this ID, if any. Messages sent
+// by timers are skipped, as they answer nothing.
 func (s *Store) Next(id string) ([]Message, error) {
-	return s.query("SELECT "+columns+" FROM messages m WHERE (m.at, m.id) > (SELECT at, id FROM messages WHERE id = ?) ORDER BY m.at, m.id LIMIT 1", id)
+	return s.query("SELECT "+columns+" FROM messages m WHERE (m.at, m.id) > (SELECT at, id FROM messages WHERE id = ?) AND m.id NOT IN (SELECT result FROM triggers) ORDER BY m.at, m.id LIMIT 1", id)
 }
 
 // Count returns the number of messages.
