@@ -1,0 +1,145 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"funes/internal/archive"
+	"funes/internal/model"
+	"funes/internal/store"
+)
+
+type fake struct {
+	err  error
+	seen []model.Message
+}
+
+func (f *fake) Reply(_ context.Context, m []model.Message) (string, error) {
+	f.seen = m
+	return "answer", f.err
+}
+
+func setup(t *testing.T, f *fake, chars int) (*Server, http.Handler) {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "data.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	arch := &archive.Archive{Store: db, Dir: filepath.Join(dir, "backups"), Journal: filepath.Join(dir, "forget.jsonl")}
+	s := &Server{Store: db, Archive: arch, Model: f, ContextChars: chars}
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, h
+}
+
+func do(h http.Handler, method, path, body string, headers ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, "http://localhost:8484"+path, strings.NewReader(body))
+	for i := 0; i+1 < len(headers); i += 2 {
+		if headers[i] == "Host" {
+			r.Host = headers[i+1]
+		}
+		r.Header.Set(headers[i], headers[i+1])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func search(t *testing.T, h http.Handler, q string) []store.Message {
+	t.Helper()
+	var out struct{ Messages []store.Message }
+	if err := json.Unmarshal(do(h, "GET", "/api/search?q="+q, "").Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.Messages
+}
+
+func TestSendSearchForget(t *testing.T) {
+	f := &fake{}
+	_, h := setup(t, f, 1000)
+	if w := do(h, "POST", "/api/messages", `{"content":"Café in Lisbon"}`); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	last := f.seen[len(f.seen)-1]
+	if f.seen[0].Role != "system" || last.Role != "user" || !strings.HasSuffix(last.Content, "] Café in Lisbon") {
+		t.Fatalf("sent to model: %+v", f.seen)
+	}
+	hits := search(t, h, "cafe+lisb")
+	if len(hits) != 1 {
+		t.Fatalf("search: %+v", hits)
+	}
+	for _, q := range []string{"%22", "AND", "a+OR+(", "*", "-x", ""} {
+		if w := do(h, "GET", "/api/search?q="+q, ""); w.Code != 200 {
+			t.Errorf("q=%s: %d %s", q, w.Code, w.Body)
+		}
+	}
+	if w := do(h, "DELETE", "/api/messages/"+hits[0].ID, ""); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if len(search(t, h, "lisbon")) != 0 {
+		t.Fatal("still found")
+	}
+	if w := do(h, "DELETE", "/api/messages/"+hits[0].ID, ""); w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+}
+
+func TestModelFailureKeepsUserMessage(t *testing.T) {
+	s, h := setup(t, &fake{err: errors.New("upstream down")}, 1000)
+	w := do(h, "POST", "/api/messages", `{"content":"hello"}`)
+	if w.Code != 502 || !strings.Contains(w.Body.String(), "upstream down") {
+		t.Fatal(w.Code, w.Body)
+	}
+	if n, _ := s.Store.Count(); n != 1 {
+		t.Fatal("messages:", n)
+	}
+}
+
+func TestWindow(t *testing.T) {
+	f := &fake{}
+	_, h := setup(t, f, 20)
+	for _, text := range []string{"first message", "second message", strings.Repeat("x", 100)} {
+		do(h, "POST", "/api/messages", `{"content":"`+text+`"}`)
+	}
+	// Over budget, the latest message still goes in, alone.
+	if len(f.seen) != 2 || !strings.Contains(f.seen[1].Content, "xxx") {
+		t.Fatalf("%+v", f.seen)
+	}
+	do(h, "POST", "/api/messages", `{"content":"hi"}`)
+	if len(f.seen) != 2 || f.seen[1].Role != "user" {
+		t.Fatalf("window must start with a user turn: %+v", f.seen)
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	_, h := setup(t, &fake{}, 1000)
+	body := `{"content":"x"}`
+	for name, c := range map[string]struct {
+		headers []string
+		want    int
+	}{
+		"cross origin":  {[]string{"Origin", "http://evil.example"}, 403},
+		"cross site":    {[]string{"Sec-Fetch-Site", "cross-site"}, 403},
+		"rebound host":  {[]string{"Host", "evil.example:8484"}, 403},
+		"tailscale ip":  {[]string{"Host", "100.91.100.100:8484", "Origin", "http://100.91.100.100:8484"}, 200},
+		"magicdns name": {[]string{"Host", "laptop.tail1234.ts.net:8484"}, 200},
+		"short name":    {[]string{"Host", "laptop:8484"}, 200},
+	} {
+		if got := do(h, "POST", "/api/messages", body, c.headers...).Code; got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
+	}
+	if w := do(h, "POST", "/api/messages", `{"content":"  "}`); w.Code != 400 {
+		t.Error("empty:", w.Code)
+	}
+}

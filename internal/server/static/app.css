@@ -1,0 +1,35 @@
+:root {
+  --bg: #fff; --text: #1d1f23; --muted: #6b7280; --mine: #dce8ff; --theirs: #f0f1f3; --line: #d8dade;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15171a; --text: #e6e7e9; --muted: #969ca6; --mine: #23395f; --theirs: #23262b; --line: #353941; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; height: 100dvh; max-width: 46rem; margin: 0 auto;
+  background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif;
+}
+header, .bar { display: flex; gap: .75rem; align-items: center; padding: .5rem .75rem; border-bottom: 1px solid var(--line); }
+h1 { font-size: 1.05rem; margin: 0; }
+header form { flex: 1; display: flex; justify-content: flex-end; }
+input, textarea, button {
+  font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: .6rem; padding: .45rem .7rem;
+}
+button { cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+#query { width: min(18rem, 100%); }
+main, #results { flex: 1; min-height: 0; overflow-y: auto; }
+#results { display: flex; flex-direction: column; }
+.bar { justify-content: space-between; color: var(--muted); }
+#older { display: block; margin: .75rem auto 0; }
+ol { list-style: none; margin: 0; padding: .75rem; display: flex; flex-direction: column; gap: .5rem; }
+li.message { max-width: 85%; padding: .5rem .75rem; border-radius: .9rem; background: var(--theirs); align-self: flex-start; }
+li.message.user { background: var(--mine); align-self: flex-end; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.time { display: block; color: var(--muted); font-size: .75rem; }
+li.day { align-self: center; color: var(--muted); font-size: .8rem; padding-top: .5rem; }
+#status { margin: 0; padding: 0 .75rem; color: var(--muted); font-size: .9rem; }
+#compose { display: flex; gap: .5rem; align-items: flex-end; padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+#input { flex: 1; resize: none; max-height: 30dvh; field-sizing: content; }

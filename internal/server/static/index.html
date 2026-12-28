@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>Funes</title>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Funes</h1>
+  <form id="search" role="search">
+    <input id="query" type="search" placeholder="Search the log" aria-label="Search the log">
+  </form>
+</header>
+<main id="scroll">
+  <button id="older" type="button" hidden>Load older</button>
+  <ol id="log"></ol>
+</main>
+<section id="results" hidden>
+  <div class="bar"><span id="found"></span><button id="close" type="button">Close</button></div>
+  <ol id="hits"></ol>
+</section>
+<p id="status" role="status"></p>
+<form id="compose">
+  <textarea id="input" rows="1" placeholder="Message" aria-label="Message"></textarea>
+  <button id="send">Send</button>
+</form>
+</body>
+</html>

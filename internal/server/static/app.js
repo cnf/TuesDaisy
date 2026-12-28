@@ -1,0 +1,160 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const scroller = $("scroll"), input = $("input"), sendButton = $("send"), statusLine = $("status");
+
+let messages = [];
+let pending = null; // text on its way to the server
+let hasMore = false;
+let drawn = "";
+
+const pad = (n) => String(n).padStart(2, "0");
+const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body) {
+    throw Object.assign(new Error(body?.error || `HTTP ${response.status}`), { body });
+  }
+  return body;
+}
+
+// All message text goes in through textContent, never as HTML.
+function bubble(m, stamp) {
+  const li = document.createElement("li");
+  li.className = `message ${m.role}`;
+  const text = document.createElement("div");
+  text.className = "text";
+  text.textContent = m.content;
+  const time = document.createElement("span");
+  time.className = "time";
+  time.textContent = stamp;
+  li.append(text, time);
+  return li;
+}
+
+function draw({ stick = false } = {}) {
+  const key = JSON.stringify([messages.map((m) => m.id), pending, hasMore]);
+  if (key === drawn) return;
+  drawn = key;
+  const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  const items = [];
+  let last = "";
+  for (const m of messages) {
+    const at = new Date(m.at);
+    if (day(at) !== last) {
+      last = day(at);
+      const li = document.createElement("li");
+      li.className = "day";
+      li.textContent = last;
+      items.push(li);
+    }
+    items.push(bubble(m, clock(at)));
+  }
+  if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
+  $("log").replaceChildren(...items);
+  $("older").hidden = !hasMore;
+  if (stick || atBottom) scroller.scrollTop = scroller.scrollHeight;
+}
+
+// refresh picks up what other devices said, and what was forgotten.
+async function refresh(options) {
+  const body = await api("api/messages");
+  const latest = body.messages;
+  // Keep older pages only if they still join up with the newest one.
+  const join = latest.length ? messages.findIndex((m) => m.id === latest[0].id) : -1;
+  const older = join > 0 ? messages.slice(0, join) : [];
+  if (!older.length) hasMore = body.more;
+  messages = older.concat(latest);
+  draw(options);
+}
+
+$("older").addEventListener("click", async () => {
+  try {
+    const body = await api(`api/messages?before=${encodeURIComponent(messages[0].id)}`);
+    const fromBottom = scroller.scrollHeight - scroller.scrollTop;
+    messages = body.messages.concat(messages);
+    hasMore = body.more;
+    draw();
+    scroller.scrollTop = scroller.scrollHeight - fromBottom;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+});
+
+$("compose").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const content = input.value;
+  if (!content.trim() || sendButton.disabled) return;
+  closeSearch();
+  sendButton.disabled = true;
+  pending = content;
+  const known = new Set(messages.map((m) => m.id));
+  input.value = "";
+  statusLine.textContent = "Thinking…";
+  draw({ stick: true });
+  try {
+    const body = await api("api/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+    });
+    pending = null;
+    // A poll that was already under way may have delivered these.
+    messages = messages.filter((m) => m.id !== body.user.id && m.id !== body.reply.id);
+    messages.push(body.user, body.reply);
+    statusLine.textContent = "";
+    draw({ stick: true });
+  } catch (err) {
+    pending = null;
+    statusLine.textContent = `No reply: ${err.message}`;
+    await refresh({ stick: true }).catch(() => draw());
+    // Give the text back only if the server never logged it.
+    if (!err.body?.user && !messages.some((m) => !known.has(m.id) && m.role === "user" && m.content === content)) input.value = content;
+  } finally {
+    sendButton.disabled = false;
+  }
+});
+
+// Enter sends with a keyboard; on a touch screen it stays a newline.
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && matchMedia("(pointer: fine)").matches) {
+    event.preventDefault();
+    $("compose").requestSubmit();
+  }
+});
+
+function closeSearch() {
+  $("results").hidden = true;
+  scroller.hidden = false;
+}
+
+$("search").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const q = $("query").value.trim();
+  if (!q) return closeSearch();
+  try {
+    const { messages: hits } = await api(`api/search?q=${encodeURIComponent(q)}`);
+    $("found").textContent = hits.length ? `${hits.length} found, newest first` : "Nothing found";
+    $("hits").replaceChildren(...hits.map((m) => bubble(m, `${day(new Date(m.at))} ${clock(new Date(m.at))}`)));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+});
+
+$("close").addEventListener("click", closeSearch);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeSearch();
+});
+
+function poll() {
+  if (pending === null && !document.hidden) refresh().catch(() => {});
+}
+document.addEventListener("visibilitychange", poll);
+setInterval(poll, 10000);
+
+refresh({ stick: true }).catch((err) => (statusLine.textContent = err.message));
