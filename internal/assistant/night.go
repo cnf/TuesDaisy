@@ -62,7 +62,7 @@ func (a *Assistant) night(now time.Time) (night, error) {
 	}
 	var times []time.Time
 	for _, m := range messages {
-		if m.Role == "user" {
+		if m.Role == "user" && !m.At.After(now) {
 			times = append(times, m.At)
 		}
 	}

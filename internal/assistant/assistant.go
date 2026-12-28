@@ -18,7 +18,7 @@ import (
 
 const core = "You are the user's personal assistant, in one continuous conversation that spans days. " +
 	"Each user message starts with [time sent | reference]; never put such stamps or references in your replies. " +
-	"You see your notes and the recent messages only. Older talk is in the log: search it before saying you don't know " +
+	"You see your notes (kept current by the context blocks the app adds) and the recent messages only. Older talk is in the log: search it before saying you don't know " +
 	"something the user may have told you, and before guessing. " +
 	"Save lasting facts, and how the user wants you to behave, when they state them; correct or drop a note as soon as it is wrong. " +
 	"A nightly tidy-up catches the rest, so don't note small talk. " +
@@ -221,13 +221,60 @@ func renderNotes(notes []store.Note) string {
 
 const stamp = "Mon 2006-01-02 15:04"
 
+// dayStart is when the user's current day began.
+func dayStart(now time.Time) time.Time {
+	y, m, d := now.Add(-4 * time.Hour).Date()
+	return time.Date(y, m, d, 4, 0, 0, 0, now.Location())
+}
+
+// split divides the notes into what held when the day began and what changed
+// since. The first part goes in the system prompt, which then stays the same all
+// day: a router that pins on it keeps the conversation where it is.
+func split(notes []store.Note, now time.Time) (morning, added []store.Note, gone []string) {
+	start, today := dayStart(now), Today(now)
+	for _, n := range notes {
+		if n.Until != "" && n.Until < today {
+			continue
+		}
+		switch {
+		case n.Created.Before(start):
+			if n.Retired.IsZero() || !n.Retired.Before(start) {
+				morning = append(morning, n)
+			}
+			if !n.Retired.IsZero() && !n.Retired.Before(start) {
+				gone = append(gone, n.ID)
+			}
+		case n.Retired.IsZero():
+			added = append(added, n)
+		}
+	}
+	return morning, added, gone
+}
+
+// since renders what changed during the day, or "" if nothing did.
+func since(added []store.Note, gone []string) string {
+	var b strings.Builder
+	if len(added) > 0 {
+		b.WriteString("Notes added today:\n")
+		for _, n := range added {
+			noteLine(&b, n)
+		}
+	}
+	if len(gone) > 0 {
+		fmt.Fprintf(&b, "No longer valid, ignore: %s\n", strings.Join(gone, ", "))
+	}
+	return b.String()
+}
+
 // prompt builds the request for one exchange.
 func (a *Assistant) prompt(now time.Time) ([]model.Message, *turn, error) {
-	notes, err := a.Store.Active(Today(now))
+	notes, err := a.Store.Notes()
 	if err != nil {
 		return nil, nil, err
 	}
-	night, err := a.night(now)
+	morning, added, gone := split(notes, now)
+	// Judged from before today, so that it does not move during the day.
+	night, err := a.night(dayStart(now))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -235,16 +282,30 @@ func (a *Assistant) prompt(now time.Time) ([]model.Message, *turn, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	system := fmt.Sprintf("%s\n\nAssume the user sleeps from about %s to %s. Their day ends then, not at midnight.\n\nYour notes:\n%s",
-		core, clock(night.start), clock(night.start+night.length), renderNotes(notes))
+	system := fmt.Sprintf("%s\n\nAssume the user sleeps from about %s to %s. Their day ends then, not at midnight.\n\nYour notes as of this morning:\n%s",
+		core, clock(night.start), clock(night.start+night.length), renderNotes(morning))
 	out := []model.Message{{Role: "system", Content: system}}
 	t := &turn{refs: map[string]string{}}
-	for _, m := range recent {
+	extra := since(added, gone)
+	for i, m := range recent {
 		content := m.Content
 		if m.Role == "user" {
 			content = "[" + m.At.Local().Format(stamp) + " | " + t.ref(m.ID) + "] " + content
 		}
+		// Only in what is sent, never in the log.
+		if i == lastUser(recent) && extra != "" {
+			content = "<context added by the app, not written by the user>\n" + extra + "</context>\n" + content
+		}
 		out = append(out, model.Message{Role: m.Role, Content: content})
 	}
 	return out, t, nil
+}
+
+func lastUser(messages []store.Message) int {
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role == "user" {
+			return i
+		}
+	}
+	return -1
 }

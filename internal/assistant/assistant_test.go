@@ -127,8 +127,8 @@ func TestRememberReplaceDrop(t *testing.T) {
 	}
 	f.chat.then(call("remember", args(`{"text":"Works from home on Thursdays.","kind":"fact","replaces":%q}`, first[0].ID)), say("Updated."))
 	f.send(t, "it is Thursday now")
-	if sys := f.chat.seen[2].Messages[0].Content; !strings.Contains(sys, "Fridays") || !strings.Contains(sys, first[0].ID) {
-		t.Fatal("note not in the prompt:", sys)
+	if got := last(f.chat.seen[2]); !strings.Contains(got, "Fridays") || !strings.Contains(got, first[0].ID) {
+		t.Fatal("note not in the prompt:", got)
 	}
 	second := f.notes(t)
 	if len(second) != 1 || !strings.Contains(second[0].Text, "Thursdays") {
@@ -155,6 +155,40 @@ func TestReplyKeepsTheModelThatWroteIt(t *testing.T) {
 	all, err := f.Store.All()
 	if err != nil || all[0].Model != "" || all[1].Model != "second" {
 		t.Fatal(all, err)
+	}
+}
+
+func TestSystemPromptHoldsStillForADay(t *testing.T) {
+	f := setup(t)
+	system := func() string { return f.chat.seen[len(f.chat.seen)-1].Messages[0].Content }
+	newest := func() string { return last(f.chat.seen[len(f.chat.seen)-1]) }
+	f.chat.then(call("remember", args(`{"text":"Likes tea.","kind":"fact"}`)), say("ok"))
+	f.send(t, "I like tea")
+	tea := f.notes(t)[0]
+
+	f.now = time.Date(2027, 6, 8, 9, 0, 0, 0, time.Local)
+	f.send(t, "morning")
+	morning := system()
+	if !strings.Contains(morning, "Likes tea.") || strings.Contains(newest(), "<context") {
+		t.Fatal(morning, newest())
+	}
+	f.chat.then(call("remember", args(`{"text":"Likes coffee.","kind":"fact","replaces":%q}`, tea.ID)), say("ok"))
+	f.send(t, "coffee now")
+	f.send(t, "and")
+	if system() != morning {
+		t.Fatal("system prompt changed during the day:", system())
+	}
+	if got := newest(); !strings.Contains(got, "Likes coffee.") || !strings.Contains(got, "ignore: "+tea.ID) || !strings.HasSuffix(got, "] and") {
+		t.Fatal(got)
+	}
+	if strings.Contains(f.texts(t), "<context") {
+		t.Fatal("context block reached the log")
+	}
+
+	f.now = time.Date(2027, 6, 9, 9, 0, 0, 0, time.Local)
+	f.send(t, "next day")
+	if !strings.Contains(system(), "Likes coffee.") || strings.Contains(system(), "Likes tea.") || strings.Contains(newest(), "<context") {
+		t.Fatal(system(), newest())
 	}
 }
 
