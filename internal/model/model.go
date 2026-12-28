@@ -21,6 +21,9 @@ type Message struct {
 	// Raw is the reply as received. It is sent back unchanged, because some
 	// providers need their own extra fields returned with tool calls.
 	Raw json.RawMessage `json:"-"`
+	// Model is the model a reply says it came from; a router may pick another
+	// one than was asked for.
+	Model string `json:"-"`
 }
 
 // MarshalJSON sends Raw when there is one.
@@ -57,6 +60,8 @@ type Client struct {
 	URL   string // API base, ending in /v1
 	Model string
 	Key   string
+	// Session, if set, gives the X-Session-Id of each request.
+	Session func() string
 }
 
 // Reply returns the model's next turn: text or tool calls.
@@ -77,6 +82,9 @@ func (c *Client) Reply(ctx context.Context, r Request) (out Message, err error) 
 		return out, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if c.Session != nil {
+		req.Header.Set("X-Session-Id", c.Session())
+	}
 	if c.Key != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Key)
 	}
@@ -93,6 +101,7 @@ func (c *Client) Reply(ctx context.Context, r Request) (out Message, err error) 
 		return out, fmt.Errorf("model returned %s: %.300s", res.Status, data)
 	}
 	var parsed struct {
+		Model   string `json:"model"`
 		Choices []struct {
 			Message json.RawMessage `json:"message"`
 		} `json:"choices"`
@@ -106,7 +115,7 @@ func (c *Client) Reply(ctx context.Context, r Request) (out Message, err error) 
 	if err := json.Unmarshal(parsed.Choices[0].Message, &out); err != nil {
 		return out, fmt.Errorf("model reply: %w", err)
 	}
-	out.Raw = parsed.Choices[0].Message
+	out.Raw, out.Model = parsed.Choices[0].Message, parsed.Model
 	if out.Content == "" && len(out.ToolCalls) == 0 {
 		return out, ErrEmpty
 	}

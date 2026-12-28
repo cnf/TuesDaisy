@@ -10,6 +10,8 @@ search, backup and restore. Phase 2: memory and cleanup.
 - **Night cleanup:** during your usual night, after an hour of quiet. The night is
   learned from the last 14 days (23:00-07:00 until then). Notes expire at 04:00.
 - **Size cleanup:** when the uncovered log passes `FUNES_CONTEXT_CHARS`.
+- Every model request carries `X-Session-Id: funes-YYYY-MM-DD` (the day ends at
+  04:00). Each reply shows the model the API says it came from.
 - A backup is made before each cleanup. Changed and dropped notes are kept.
 - Say "that's wrong" to correct a note. Say "forget that" to erase for good: a
   note goes with the message it came from and the reply to it.

@@ -22,6 +22,8 @@ async function api(path, options) {
   return body;
 }
 
+const label = (time, m) => (m.model ? `${time} · ${m.model}` : time);
+
 // All message text goes in through textContent, never as HTML.
 function bubble(m, stamp) {
   const li = document.createElement("li");
@@ -62,7 +64,7 @@ function draw({ stick = false } = {}) {
       li.textContent = last;
       items.push(li);
     }
-    items.push(m.role ? bubble(m, clock(at)) : remembered(m));
+    items.push(m.role ? bubble(m, label(clock(at), m)) : remembered(m));
   }
   if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
   $("log").replaceChildren(...items);
@@ -156,7 +158,7 @@ $("search").addEventListener("submit", async (event) => {
   try {
     const { messages: hits } = await api(`api/search?q=${encodeURIComponent(q)}`);
     $("found").textContent = hits.length ? `${hits.length} found, newest first` : "Nothing found";
-    $("hits").replaceChildren(...hits.map((m) => bubble(m, `${day(new Date(m.at))} ${clock(new Date(m.at))}`)));
+    $("hits").replaceChildren(...hits.map((m) => bubble(m, label(`${day(new Date(m.at))} ${clock(new Date(m.at))}`, m))));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {

@@ -141,6 +141,23 @@ func TestRememberReplaceDrop(t *testing.T) {
 	}
 }
 
+func TestReplyKeepsTheModelThatWroteIt(t *testing.T) {
+	f := setup(t)
+	by := func(model_ string, step func(model.Request) (model.Message, error)) func(model.Request) (model.Message, error) {
+		return func(r model.Request) (model.Message, error) {
+			m, err := step(r)
+			m.Model = model_
+			return m, err
+		}
+	}
+	f.chat.then(by("first", call("search_log", args(`{"query":"x"}`))), by("second", say("done")))
+	f.send(t, "hi")
+	all, err := f.Store.All()
+	if err != nil || all[0].Model != "" || all[1].Model != "second" {
+		t.Fatal(all, err)
+	}
+}
+
 func TestToolErrorsGoBackToTheModel(t *testing.T) {
 	f := setup(t)
 	f.chat.then(

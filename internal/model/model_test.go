@@ -35,6 +35,20 @@ func TestToolCallIsSentBackUnchanged(t *testing.T) {
 	}
 }
 
+func TestSessionHeaderAndReportedModel(t *testing.T) {
+	var session string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session = r.Header.Get("X-Session-Id")
+		_, _ = io.WriteString(w, `{"model":"served","choices":[{"message":{"role":"assistant","content":"hi"}}]}`)
+	}))
+	defer srv.Close()
+	c := &Client{URL: srv.URL, Model: "asked", Session: func() string { return "s-1" }}
+	m, err := c.Reply(context.Background(), Request{})
+	if err != nil || m.Model != "served" || session != "s-1" {
+		t.Fatal(m.Model, session, err)
+	}
+}
+
 func TestEmptyReply(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":""}}]}`)

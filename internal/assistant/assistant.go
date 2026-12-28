@@ -87,18 +87,19 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 	// A phone that locks its screen drops the connection; finish the reply anyway.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), replyTimeout)
 	defer cancel()
-	var text, said string // said: text that came along with tool calls
+	// said: text that came along with tool calls, and the model that wrote it
+	var text, by, said, saidBy string
 	for round := 1; text == ""; round++ {
 		m, err := a.Chat.Reply(ctx, model.Request{Messages: messages, Tools: tools, NoTools: round == maxRounds})
 		if errors.Is(err, model.ErrEmpty) && said != "" {
-			text = said
+			text, by = said, saidBy
 			break
 		}
 		if err != nil {
 			return out, err
 		}
 		if len(m.ToolCalls) == 0 {
-			text = m.Content
+			text, by = m.Content, m.Model
 			break
 		}
 		if round == maxRounds {
@@ -106,7 +107,7 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 		}
 		messages = append(messages, m)
 		if m.Content != "" {
-			said = m.Content
+			said, saidBy = m.Content, m.Model
 		}
 		for _, call := range m.ToolCalls {
 			result, err := a.run(turn, call.Function.Name, call.Function.Arguments, &out.Forgot)
@@ -116,7 +117,7 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 			messages = append(messages, model.Message{Role: "tool", ToolCallID: call.ID, Content: result})
 		}
 	}
-	answer, err := a.Store.Append("assistant", text, a.Now())
+	answer, err := a.Store.AppendReply(text, by, a.Now())
 	if err != nil {
 		return out, err
 	}

@@ -22,6 +22,7 @@ type Message struct {
 	Role    string    `json:"role"`
 	Content string    `json:"content"`
 	At      time.Time `json:"at"`
+	Model   string    `json:"model,omitempty"` // who wrote a reply, as reported
 }
 
 const schema = `
@@ -30,7 +31,8 @@ CREATE TABLE IF NOT EXISTS messages (
 	id      TEXT NOT NULL UNIQUE,
 	role    TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
 	content TEXT NOT NULL,
-	at      INTEGER NOT NULL
+	at      INTEGER NOT NULL,
+	model   TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS messages_at ON messages (at, id);
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5 (
@@ -66,10 +68,9 @@ CREATE TABLE IF NOT EXISTS cleanups (
 	changed INTEGER NOT NULL,
 	removed INTEGER NOT NULL
 );
-PRAGMA user_version = 2;
 `
 
-const columns = "m.id, m.role, m.content, m.at"
+const columns = "m.id, m.role, m.content, m.at, m.model"
 
 // Store is the log database.
 type Store struct {
@@ -94,10 +95,28 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, errors.Join(fmt.Errorf("open %s: %w", path, err), db.Close())
 	}
+	if err := migrate(db); err != nil {
+		return nil, errors.Join(fmt.Errorf("upgrade %s: %w", path, err), db.Close())
+	}
 	if err := db.QueryRow("SELECT COALESCE(MAX(at), 0) FROM messages").Scan(&s.last); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
 	return s, nil
+}
+
+// migrate adds what older databases lack.
+func migrate(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name = 'model'").Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		if _, err := db.Exec("ALTER TABLE messages ADD COLUMN model TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	_, err := db.Exec("PRAGMA user_version = 3")
+	return err
 }
 
 // Close closes the database.
@@ -105,6 +124,15 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // Append adds a new message at time now.
 func (s *Store) Append(role, content string, now time.Time) (Message, error) {
+	return s.append(Message{Role: role, Content: content}, now)
+}
+
+// AppendReply adds the assistant's answer and the model that gave it.
+func (s *Store) AppendReply(content, model string, now time.Time) (Message, error) {
+	return s.append(Message{Role: "assistant", Content: content, Model: model}, now)
+}
+
+func (s *Store) append(m Message, now time.Time) (Message, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ms := max(now.UnixMilli(), s.last+1)
@@ -114,7 +142,7 @@ func (s *Store) Append(role, content string, now time.Time) (Message, error) {
 	}
 	// Random IDs are never reused, so a forget journal entry cannot hit a
 	// later message after a restore.
-	m := Message{ID: fmt.Sprintf("%012x%s", ms, hex.EncodeToString(random[:])), Role: role, Content: content, At: time.UnixMilli(ms).UTC()}
+	m.ID, m.At = fmt.Sprintf("%012x%s", ms, hex.EncodeToString(random[:])), time.UnixMilli(ms).UTC()
 	if _, err := s.put(m); err != nil {
 		return Message{}, err
 	}
@@ -149,8 +177,8 @@ func inserted(res sql.Result, err error) (bool, error) {
 }
 
 func putMessage(x execer, m Message) (bool, error) {
-	return inserted(x.Exec("INSERT INTO messages (id, role, content, at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		m.ID, m.Role, m.Content, m.At.UnixMilli()))
+	return inserted(x.Exec("INSERT INTO messages (id, role, content, at, model) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		m.ID, m.Role, m.Content, m.At.UnixMilli(), m.Model))
 }
 
 // Recent returns up to limit messages, oldest first: the newest ones, or those
@@ -213,7 +241,7 @@ func (s *Store) query(q string, args ...any) (out []Message, err error) {
 	for rows.Next() {
 		var m Message
 		var ms int64
-		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &ms); err != nil {
+		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &ms, &m.Model); err != nil {
 			return nil, err
 		}
 		m.At = time.UnixMilli(ms).UTC()

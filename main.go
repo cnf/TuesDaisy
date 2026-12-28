@@ -124,7 +124,9 @@ func run(args []string) (err error) {
 }
 
 func serve(db *store.Store, arch *archive.Archive) error {
-	client := &model.Client{URL: os.Getenv("FUNES_MODEL_URL"), Model: os.Getenv("FUNES_MODEL"), Key: os.Getenv("FUNES_API_KEY")}
+	client := &model.Client{URL: os.Getenv("FUNES_MODEL_URL"), Model: os.Getenv("FUNES_MODEL"), Key: os.Getenv("FUNES_API_KEY"),
+		// One session per day of the user's, so a router can tell them apart.
+		Session: func() string { return "funes-" + assistant.Today(time.Now()) }}
 	if client.URL == "" || client.Model == "" {
 		return errors.New("set FUNES_MODEL_URL (ending in /v1) and FUNES_MODEL")
 	}
