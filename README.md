@@ -42,6 +42,9 @@ The assistant sees today and the coming week, and can look further.
   erase anything until your next message. It can still add to its own calendar.
 - **Links** lists every page fetched, with the message that led to it.
 
+Replies are shown as Markdown. HTML in them stays text, images become links, and
+a link whose text does not name its host gets the host added.
+
 ## Run
 
     devenv shell

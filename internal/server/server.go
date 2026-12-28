@@ -109,7 +109,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"messages": messages, "more": len(messages) == pageSize, "noted": facts, "fill": fill})
+	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "more": len(messages) == pageSize, "noted": facts, "fill": fill})
 }
 
 func (s *Server) notes(w http.ResponseWriter, _ *http.Request) {
@@ -193,7 +193,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"messages": messages})
+	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages)})
 }
 
 func (s *Server) send(w http.ResponseWriter, r *http.Request) {
@@ -209,7 +209,10 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := s.Assistant.Send(r.Context(), in.Content)
-	body := map[string]any{"user": out.User, "reply": out.Reply, "forgot": out.Forgot}
+	body := map[string]any{"user": out.User, "reply": nil, "forgot": out.Forgot}
+	if out.Reply != nil {
+		body["reply"] = show(*out.Reply)
+	}
 	status := http.StatusOK
 	if err != nil {
 		log.Printf("reply: %v", err)

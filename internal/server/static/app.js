@@ -24,14 +24,20 @@ async function api(path, options) {
 
 const label = (time, m) => (m.model ? `${time} · ${m.model}` : time);
 
-// All message text goes in through textContent, never as HTML.
+// The only HTML put in the page is what the server rendered from a reply;
+// everything else goes in through textContent.
 function bubble(m, stamp) {
   const li = document.createElement("li");
   li.className = `message ${m.role}`;
   li.dataset.id = m.id;
   const text = document.createElement("div");
-  text.className = "text";
-  text.textContent = m.content;
+  if (m.html) {
+    text.className = "text md";
+    text.innerHTML = m.html;
+  } else {
+    text.className = "text";
+    text.textContent = m.content;
+  }
   const time = document.createElement("span");
   time.className = "time";
   time.textContent = stamp;
