@@ -23,6 +23,7 @@ import (
 	"funes/internal/model"
 	"funes/internal/server"
 	"funes/internal/store"
+	"funes/internal/web"
 )
 
 const usage = `usage:
@@ -138,7 +139,8 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	tidy := *client
 	tidy.Model = env("FUNES_CLEANUP_MODEL", client.Model)
 	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
-		Calendars: calendar.NewFeeds(os.Getenv("FUNES_CALENDAR_URL"))}
+		Calendars: calendar.NewFeeds(os.Getenv("FUNES_CALENDAR_URL")),
+		Web:       &web.Client{BraveKey: os.Getenv("FUNES_BRAVE_API_KEY"), FirecrawlURL: os.Getenv("FUNES_FIRECRAWL_URL")}}
 	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst}).Handler()
 	if err != nil {
 		return err

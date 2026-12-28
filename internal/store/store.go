@@ -74,6 +74,15 @@ CREATE TABLE IF NOT EXISTS events (
 	retired       INTEGER NOT NULL DEFAULT 0,
 	retire_reason TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS fetches (
+	n       INTEGER PRIMARY KEY,
+	id      TEXT NOT NULL UNIQUE,
+	message TEXT NOT NULL,
+	url     TEXT NOT NULL,
+	title   TEXT NOT NULL DEFAULT '',
+	at      INTEGER NOT NULL,
+	error   TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS cleanups (
 	n       INTEGER PRIMARY KEY,
 	id      TEXT NOT NULL UNIQUE,
@@ -131,7 +140,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 4")
+	_, err := db.Exec("PRAGMA user_version = 5")
 	return err
 }
 

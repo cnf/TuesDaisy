@@ -2,6 +2,7 @@
 
 A personal assistant with one ongoing conversation. Phase 1: chat, web page, log,
 search, backup and restore. Phase 2: memory and cleanup. Phase 3: calendars.
+Phase 4: web lookup and a context gauge.
 
 ## How it remembers
 
@@ -31,6 +32,16 @@ search, backup and restore. Phase 2: memory and cleanup. Phase 3: calendars.
 
 The assistant sees today and the coming week, and can look further.
 
+## Web
+
+- Search goes to Brave (`FUNES_BRAVE_API_KEY`), pages are read through Firecrawl
+  (`FUNES_FIRECRAWL_URL`). Either works without the other.
+- It opens only addresses you wrote, search results, and pages it fetched before,
+  so a web page cannot make it build a link that carries your data out.
+- After reading the web it cannot change its notes, change or cancel events, or
+  erase anything until your next message. It can still add to its own calendar.
+- **Links** lists every page fetched, with the message that led to it.
+
 ## Run
 
     devenv shell
@@ -51,6 +62,8 @@ log. Keep it to localhost and the tailnet.
 | `FUNES_DATA` | `~/.local/share/funes` | database and forget journal |
 | `FUNES_BACKUP_DIR` | `$FUNES_DATA/backups` | ideally on another machine |
 | `FUNES_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
+| `FUNES_BRAVE_API_KEY` | none | enables web search |
+| `FUNES_FIRECRAWL_URL` | none | enables reading pages |
 | `FUNES_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
 
 ## Backups
@@ -75,4 +88,5 @@ Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
 | `GET /api/notes` | all notes, retired ones included, with reasons |
 | `GET /calendar.ics` | the shared calendar |
 | `GET /api/events` | own and shared events, old versions included |
+| `GET /api/fetches` | pages fetched, newest first |
 | `GET /api/cleanups` | what each cleanup added, changed and removed |

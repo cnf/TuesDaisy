@@ -28,6 +28,7 @@ const label = (time, m) => (m.model ? `${time} · ${m.model}` : time);
 function bubble(m, stamp) {
   const li = document.createElement("li");
   li.className = `message ${m.role}`;
+  li.dataset.id = m.id;
   const text = document.createElement("div");
   text.className = "text";
   text.textContent = m.content;
@@ -82,17 +83,23 @@ async function refresh(options) {
   if (!older.length) hasMore = body.more;
   messages = older.concat(latest);
   noted = body.noted;
+  $("gauge").value = body.fill;
+  $("gauge").title = `${Math.round(body.fill * 100)}% full; tidied up when full`;
   draw(options);
+}
+
+async function loadOlder() {
+  const body = await api(`api/messages?before=${encodeURIComponent(messages[0].id)}`);
+  const fromBottom = scroller.scrollHeight - scroller.scrollTop;
+  messages = body.messages.concat(messages);
+  hasMore = body.more;
+  draw();
+  scroller.scrollTop = scroller.scrollHeight - fromBottom;
 }
 
 $("older").addEventListener("click", async () => {
   try {
-    const body = await api(`api/messages?before=${encodeURIComponent(messages[0].id)}`);
-    const fromBottom = scroller.scrollHeight - scroller.scrollTop;
-    messages = body.messages.concat(messages);
-    hasMore = body.more;
-    draw();
-    scroller.scrollTop = scroller.scrollHeight - fromBottom;
+    await loadOlder();
   } catch (err) {
     statusLine.textContent = err.message;
   }
@@ -159,6 +166,46 @@ $("search").addEventListener("submit", async (event) => {
     const { messages: hits } = await api(`api/search?q=${encodeURIComponent(q)}`);
     $("found").textContent = hits.length ? `${hits.length} found, newest first` : "Nothing found";
     $("hits").replaceChildren(...hits.map((m) => bubble(m, label(`${day(new Date(m.at))} ${clock(new Date(m.at))}`, m))));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+});
+
+// showMessage goes to a message in the chat, loading older pages as needed.
+async function showMessage(id) {
+  closeSearch();
+  while (hasMore && !messages.some((m) => m.id === id)) await loadOlder();
+  [...$("log").children].find((li) => li.dataset.id === id)?.scrollIntoView({ block: "center" });
+}
+
+function fetched(f) {
+  const li = document.createElement("li");
+  li.className = "fetched";
+  const link = document.createElement("a");
+  link.href = /^https?:\/\//i.test(f.url) ? f.url : "#";
+  link.target = "_blank";
+  link.rel = "noreferrer noopener";
+  link.textContent = f.title || f.url;
+  const address = document.createElement("span");
+  address.className = "address";
+  address.textContent = f.error ? `${f.url} (failed: ${f.error})` : f.url;
+  const from = document.createElement("button");
+  from.type = "button";
+  from.className = "time";
+  const at = new Date(f.at);
+  from.textContent = `${day(at)} ${clock(at)} · ${f.message.slice(0, 80)}`;
+  from.addEventListener("click", () => showMessage(f.message_id).catch((err) => (statusLine.textContent = err.message)));
+  li.append(link, address, from);
+  return li;
+}
+
+$("links").addEventListener("click", async () => {
+  try {
+    const { fetches } = await api("api/fetches");
+    $("found").textContent = fetches.length ? "Pages fetched, newest first" : "No pages fetched yet";
+    $("hits").replaceChildren(...fetches.map(fetched));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {

@@ -30,6 +30,11 @@ li.message.user { background: var(--mine); align-self: flex-end; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .time { display: block; color: var(--muted); font-size: .75rem; }
 li.noted { align-self: center; max-width: 85%; color: var(--muted); font-size: .8rem; text-align: center; overflow-wrap: anywhere; }
+#gauge { width: 2.2rem; flex: none; }
+li.fetched { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+li.fetched a { color: inherit; }
+.address { color: var(--muted); font-size: .8rem; }
+li.fetched button { border: 0; padding: 0; text-align: left; }
 li.day { align-self: center; color: var(--muted); font-size: .8rem; padding-top: .5rem; }
 #status { margin: 0; padding: 0 .75rem; color: var(--muted); font-size: .9rem; }
 #compose { display: flex; gap: .5rem; align-items: flex-end; padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }

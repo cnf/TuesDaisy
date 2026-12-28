@@ -1,8 +1,9 @@
 // Package archive handles backups, restores and the forget journal.
 //
 // A backup is JSON Lines: a header, one line per record (message, note,
-// event or cleanup), and an end line with the record count. It does not mirror the
-// database schema. Version 1 (messages only) and 2 (no events) still restore.
+// event, fetch or cleanup), and an end line with the record count. It does not mirror the
+// database schema. Older versions, with fewer
+// record types, still restore.
 //
 // The forget journal lists the IDs of forgotten messages, notes and events (never their content).
 // It is kept next to the database and copied into the backup folder; both
@@ -29,7 +30,7 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 3
+	version     = 4
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"
@@ -54,6 +55,7 @@ type line struct {
 	Message   *store.Message `json:"message,omitempty"`
 	Note      *store.Note    `json:"note,omitempty"`
 	Event     *store.Event   `json:"event,omitempty"`
+	Fetch     *store.Fetch   `json:"fetch,omitempty"`
 	Cleanup   *store.Cleanup `json:"cleanup,omitempty"`
 }
 
@@ -214,6 +216,7 @@ func (a *Archive) Restore(path string) (store.Snapshot, error) {
 	snap.Messages = slices.DeleteFunc(snap.Messages, func(m store.Message) bool { return gone(m.ID) })
 	snap.Notes = slices.DeleteFunc(snap.Notes, func(n store.Note) bool { return gone(n.ID) })
 	snap.Events = slices.DeleteFunc(snap.Events, func(e store.Event) bool { return gone(e.ID) })
+	snap.Fetches = slices.DeleteFunc(snap.Fetches, func(f store.Fetch) bool { return gone(f.ID) || gone(f.MessageID) })
 	if err := a.Store.Load(snap); err != nil {
 		return store.Snapshot{}, err
 	}
@@ -240,6 +243,11 @@ func (a *Archive) RestoreOne(path, id string) (bool, error) {
 	for _, n := range snap.Notes {
 		if n.ID == id {
 			return a.Store.PutNote(n)
+		}
+	}
+	for _, f := range snap.Fetches {
+		if f.ID == id {
+			return a.Store.PutFetch(f)
 		}
 	}
 	for _, e := range snap.Events {
@@ -274,6 +282,9 @@ func encode(snap store.Snapshot, now time.Time) ([]byte, error) {
 	}
 	for i := range snap.Events {
 		lines = append(lines, line{Type: "event", Event: &snap.Events[i]})
+	}
+	for i := range snap.Fetches {
+		lines = append(lines, line{Type: "fetch", Fetch: &snap.Fetches[i]})
 	}
 	for i := range snap.Cleanups {
 		lines = append(lines, line{Type: "cleanup", Cleanup: &snap.Cleanups[i]})
@@ -335,6 +346,8 @@ func decode(data []byte) (snap store.Snapshot, err error) {
 			snap.Notes = append(snap.Notes, *l.Note)
 		case l.Type == "event" && l.Event != nil && l.Event.ID != "":
 			snap.Events = append(snap.Events, *l.Event)
+		case l.Type == "fetch" && l.Fetch != nil && l.Fetch.ID != "":
+			snap.Fetches = append(snap.Fetches, *l.Fetch)
 		case l.Type == "cleanup" && l.Cleanup != nil && l.Cleanup.ID != "":
 			snap.Cleanups = append(snap.Cleanups, *l.Cleanup)
 		case l.Type == "end" && l.Count != nil && *l.Count == count:
@@ -371,7 +384,7 @@ func verify(data []byte, want store.Snapshot) (err error) {
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || !slices.Equal(got.Cleanups, want.Cleanups) {
+	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || !slices.Equal(got.Fetches, want.Fetches) || !slices.Equal(got.Cleanups, want.Cleanups) {
 		return errors.New("restored data differs from the original")
 	}
 	return nil

@@ -15,6 +15,7 @@ import (
 	"funes/internal/calendar"
 	"funes/internal/model"
 	"funes/internal/store"
+	"funes/internal/web"
 )
 
 const core = "You are the user's personal assistant, in one continuous conversation that spans days. " +
@@ -32,7 +33,7 @@ const core = "You are the user's personal assistant, in one continuous conversat
 
 const (
 	maxContext   = 500
-	maxRounds    = 6
+	maxRounds    = 8
 	replyTimeout = 5 * time.Minute
 )
 
@@ -41,8 +42,8 @@ type Replier interface {
 	Reply(context.Context, model.Request) (model.Message, error)
 }
 
-// Assistant holds the conversation. Exported fields other than Calendars are
-// required.
+// Assistant holds the conversation. Exported fields other than Calendars and Web
+// are required.
 type Assistant struct {
 	Store        *store.Store
 	Archive      *archive.Archive
@@ -50,10 +51,12 @@ type Assistant struct {
 	ContextChars int // unprocessed log beyond this triggers a cleanup
 	Now          func() time.Time
 	Calendars    *calendar.Feeds // the user's own, read-only
+	Web          *web.Client
 
 	mu     sync.Mutex // one exchange or cleanup at a time
 	bg     sync.WaitGroup
-	failed time.Time // last failed cleanup, to space retries
+	failed time.Time       // last failed cleanup, to space retries
+	found  map[string]bool // addresses that searches have turned up
 }
 
 // Forgotten counts what was erased.
@@ -97,7 +100,7 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 	// said: text that came along with tool calls, and the model that wrote it
 	var text, by, said, saidBy string
 	for round := 1; text == ""; round++ {
-		m, err := a.Chat.Reply(ctx, model.Request{Messages: messages, Tools: tools, NoTools: round == maxRounds})
+		m, err := a.Chat.Reply(ctx, model.Request{Messages: messages, Tools: a.toolset(), NoTools: round == maxRounds})
 		if errors.Is(err, model.ErrEmpty) && said != "" {
 			text, by = said, saidBy
 			break
@@ -117,7 +120,7 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 			said, saidBy = m.Content, m.Model
 		}
 		for _, call := range m.ToolCalls {
-			result, err := a.run(turn, call.Function.Name, call.Function.Arguments, &out.Forgot)
+			result, err := a.run(ctx, turn, call.Function.Name, call.Function.Arguments, &out.Forgot)
 			if err != nil {
 				result = "error: " + err.Error()
 			}
@@ -142,6 +145,15 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 		})
 	}
 	return out, nil
+}
+
+// Fill is how close the log is to the next size cleanup, from 0 to 1.
+func (a *Assistant) Fill() (float64, error) {
+	pending, err := a.pending()
+	if err != nil {
+		return 0, err
+	}
+	return min(1, float64(size(pending))/float64(a.ContextChars)), nil
 }
 
 // Forget erases one message or note, and what is tied to it.
@@ -297,6 +309,9 @@ func (a *Assistant) prompt(now time.Time) ([]model.Message, *turn, error) {
 		core, clock(night.start), clock(night.start+night.length), renderNotes(morning))
 	if a.Calendars == nil {
 		system += "\nYou cannot see the user's own calendars."
+	}
+	if a.Web.CanSearch() || a.Web.CanFetch() {
+		system += "\nUse the web for things that are current or that you are unsure of, and give the address you relied on."
 	}
 	out := []model.Message{{Role: "system", Content: system}}
 	t := &turn{refs: map[string]string{}}

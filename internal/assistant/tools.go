@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,6 +65,7 @@ type input struct {
 	Tentative *bool    `json:"tentative"`
 	From      string   `json:"from"`
 	To        string   `json:"to"`
+	URL       string   `json:"url"`
 }
 
 // turn is the state of one exchange.
@@ -71,6 +73,8 @@ type turn struct {
 	current string            // ID of the message being answered
 	refs    map[string]string // short reference to message ID
 	erased  int
+	fetched int
+	readWeb bool // outside text has been shown to the model
 }
 
 func (t *turn) ref(id string) string {
@@ -111,13 +115,22 @@ func cleanNote(kind, text, until string) (store.Note, error) {
 	return store.Note{ID: store.NewID("n"), Kind: kind, Text: text, Until: until}, nil
 }
 
-func (a *Assistant) run(t *turn, name, arguments string, forgot *Forgotten) (string, error) {
+func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, forgot *Forgotten) (string, error) {
 	var in input
 	if err := json.Unmarshal([]byte(arguments), &in); err != nil {
 		return "", fmt.Errorf("arguments: %w", err)
 	}
 	now := a.Now()
+	// A web page must not get to change what is remembered or planned. Adding
+	// an event stays possible, for looking up a date and putting it down.
+	if t.readWeb && slices.Contains([]string{"remember", "drop_note", "forget", "calendar_change", "calendar_cancel"}, name) {
+		return "", errors.New("not possible after reading the web; tell the user to ask again in a new message")
+	}
 	switch name {
+	case "web_search":
+		return a.webSearch(ctx, t, in.Query)
+	case "fetch_page":
+		return a.fetch(ctx, t, in.URL)
 	case "search_log":
 		return a.search(t, in.Query)
 	case "remember":
@@ -212,6 +225,8 @@ func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, 
 			forgot.Notes++
 		case strings.HasPrefix(id, "e"):
 			forgot.Events++
+		case strings.HasPrefix(id, "u"):
+			// Listed pages go with their message.
 		default:
 			forgot.Messages++
 		}

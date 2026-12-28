@@ -56,6 +56,7 @@ type Snapshot struct {
 	Messages []Message
 	Notes    []Note
 	Events   []Event
+	Fetches  []Fetch
 	Cleanups []Cleanup
 }
 
@@ -208,6 +209,9 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Events, err = s.Events(); err != nil {
 		return out, err
 	}
+	if out.Fetches, err = s.Fetches(); err != nil {
+		return out, err
+	}
 	out.Cleanups, err = s.Cleanups()
 	return out, err
 }
@@ -239,6 +243,11 @@ func (s *Store) Load(snap Snapshot) error {
 		for _, e := range snap.Events {
 			if _, err := putEvent(tx, e); err != nil {
 				return fmt.Errorf("event %s: %w", e.ID, err)
+			}
+		}
+		for _, f := range snap.Fetches {
+			if _, err := putFetch(tx, f); err != nil {
+				return fmt.Errorf("fetch %s: %w", f.ID, err)
 			}
 		}
 		// Cleanups of an empty store have no meaning; replace them.
@@ -327,6 +336,16 @@ func (s *Store) Related(ids []string) ([]string, error) {
 			found[reply[0].ID] = true
 		}
 	}
+	// The list of fetched pages follows its messages.
+	fetches, err := s.Fetches()
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range fetches {
+		if asked[f.ID] || found[f.MessageID] {
+			found[f.ID] = true
+		}
+	}
 	return slices.Sorted(maps.Keys(found)), nil
 }
 
@@ -336,12 +355,12 @@ func (s *Store) has(id string) (bool, error) {
 	return n > 0, err
 }
 
-// Delete removes messages, notes and events and scrubs them from the database files.
+// Delete removes messages, notes, events and fetches and scrubs them from the database files.
 func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

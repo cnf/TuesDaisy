@@ -25,6 +25,7 @@ var static embed.FS
 const (
 	pageSize       = 50
 	searchLimit    = 100
+	fetchLimit     = 200
 	maxRequestBody = 1 << 20
 )
 
@@ -49,6 +50,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("POST /api/backup", s.backup)
 	mux.HandleFunc("GET /api/notes", s.notes)
+	mux.HandleFunc("GET /api/fetches", s.fetches)
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /calendar.ics", s.calendar)
 	mux.HandleFunc("GET /api/cleanups", s.cleanups)
@@ -101,7 +103,13 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 			facts = append(facts, noted{n.ID, n.Text, n.Created})
 		}
 	}
-	reply(w, http.StatusOK, map[string]any{"messages": messages, "more": len(messages) == pageSize, "noted": facts})
+	// Fill reads the store only, so it does not wait for a running exchange.
+	fill, err := s.Assistant.Fill()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"messages": messages, "more": len(messages) == pageSize, "noted": facts, "fill": fill})
 }
 
 func (s *Server) notes(w http.ResponseWriter, _ *http.Request) {
@@ -150,6 +158,15 @@ func (s *Server) calendar(w http.ResponseWriter, _ *http.Request) {
 	if _, err := w.Write(data); err != nil {
 		log.Printf("write calendar: %v", err)
 	}
+}
+
+func (s *Server) fetches(w http.ResponseWriter, _ *http.Request) {
+	fetches, err := s.Store.FetchLog(fetchLimit)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"fetches": fetches})
 }
 
 func (s *Server) cleanups(w http.ResponseWriter, _ *http.Request) {
