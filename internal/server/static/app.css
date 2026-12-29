@@ -107,12 +107,13 @@ li.card.next { border-left: 4px solid var(--orange); margin-left: -1.1rem; paddi
 li.now { flex: none; display: flex; align-items: center; font-size: .82rem; font-weight: 700; }
 li.now span { background: var(--orange); color: var(--ink); border-radius: .5rem; padding: .05rem .5rem; }
 li.now::after { content: ""; flex: 1; border-top: 2px solid var(--orange); }
+li.later { flex: none; margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; font-weight: 600; }
 li.empty { color: var(--muted); padding: .6rem 0; }
 /* The weather: the sky is the card. */
 #sky { flex: none; display: grid; grid-template-columns: 4.7rem minmax(0, 1fr) auto; gap: 0 .8rem; align-items: center; padding: .8rem 1.1rem; background: var(--sky); color: var(--on-sky); line-height: 1.35; }
 #sky > svg { width: 4.7rem; height: 4.7rem; }
 #sky .degrees { font-size: 2.3rem; line-height: 1.1; font-weight: 700; }
-#sky small { font-size: .9rem; font-weight: 400; }
+#sky small { font-size: .9rem; font-weight: 400; white-space: nowrap; }
 #sky .when { grid-column: 1 / -1; grid-row: 2; color: inherit; margin-top: .3rem; font-size: .8rem; }
 #sky { --sky: #cdd6de; --on-sky: #0d1620; --cloud: #f4f6f8; --drop: #005f9f; --moon: #f4f4f2; }
 #sky.w-rain { --sky: #bccddb; }
@@ -136,7 +137,7 @@ li.empty { color: var(--muted); padding: .6rem 0; }
   body > #status { grid-row: 3; }
   body > #compose { grid-row: 4; }
   nav { order: 0; flex-basis: auto; margin: 0; }
-  body > #cards { grid-column: 1; grid-row: 1 / -1; min-height: 0; display: flex; margin: 1.2rem 0 1.2rem 1.2rem; border-radius: .9rem; }
+  body > #cards { grid-column: 1; grid-row: 1 / -1; min-height: 0; display: flex; margin: 1.2rem 0 calc(.6rem + env(safe-area-inset-bottom)) 1.2rem; border-radius: .9rem; }
   #strip { display: none; }
   #leaf, #strip[aria-expanded="true"] + #leaf { display: flex; flex: 1; min-width: 0; max-height: none; }
   #today { display: block; }

@@ -190,6 +190,7 @@ func (a *Assistant) showCard(t *turn, in input) (string, error) {
 		card.Event, card.At, shown = eventKey(e), e.Start.UTC(), eventCard(e).ID
 	} else {
 		card.Title, card.Text, card.Weather = cardText(in.Title), cardText(in.Text), in.weather()
+		card.Expires = weatherEnd(card)
 		if card.Title == "" || len([]rune(card.Title)) > maxCardTitle || len([]rune(card.Text)) > maxCardText {
 			return "", fmt.Errorf("a card has a title of at most %d characters and a text of at most %d", maxCardTitle, maxCardText)
 		}

@@ -192,15 +192,15 @@ function drawDate(now) {
 
 // slot splits a card's time in the hour it starts and the rest.
 function slot(c, now) {
-  if (!c.at || c.all_day) return ["", cardTime(c, now)];
+  if (!c.at) return ["", ""];
+  // The heading above it names the day, so the time is told as on that day.
+  if (c.all_day) return ["", cardTime(c, new Date(Math.max(now, new Date(c.at))))];
   const at = new Date(c.at), end = c.end ? new Date(c.end) : null;
   const minutes = Math.ceil((at - now) / 60000);
   const on = (d) => (day(d) === day(at) ? "" : `${day(d)} `);
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const rest = [
     minutes <= 0 && "now",
     minutes > 0 && minutes < 60 && `in ${minutes} min`,
-    minutes > 0 && day(at) !== day(now) && (day(at) === day(tomorrow) ? "tomorrow" : day(at)),
     end && `until ${on(end)}${clock(end)}`,
   ];
   return [clock(at), rest.filter(Boolean).join(", ")];
@@ -241,12 +241,38 @@ function cardItem(c, next) {
   return make("li", next ? "card next" : "card", make("time", "", c.hour), body, hideButton(c));
 }
 
+// dayName heads the cards of a later day.
+function dayName(on, now) {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return on === day(tomorrow) ? "Tomorrow" : word(new Date(`${on}T00:00`), { weekday: "long", day: "numeric", month: "long" });
+}
+
+// deckItems lists the cards by day, today's first, with a line for now.
+function deckItems(items, now) {
+  const today = day(now), next = items.find((c) => c.ahead);
+  const out = [];
+  for (const on of [...new Set([today, ...items.map((c) => c.on).sort()])]) {
+    if (on !== today) out.push(make("li", "later", dayName(on, now)));
+    out.push(...items.filter((c) => c.on === on).map((c) => cardItem(c, c === next)));
+  }
+  out.splice(items.filter((c) => c.passed).length, 0, nowLine);
+  if (!items.length) out.push(make("li", "empty", "Nothing coming up"));
+  return out;
+}
+
+// freshness fades the weather from two hours old; the server drops it at six.
+function freshness(asOf, now) {
+  const hours = (now - asOf) / 3600000;
+  return Math.round(Math.min(1, Math.max(0.4, 1 - (hours - 2) * 0.15)) * 20) / 20;
+}
+
 function drawSky(c) {
   $("sky").hidden = !c;
   if (!c) return;
   const w = c.weather;
   $("sky").className = `w-${w.sky}`;
-  const degrees = make("div", "degrees", `${w.temp}° `, make("small", "", `${w.high} / ${w.low}`));
+  $("sky").style.opacity = c.fresh;
+  const degrees = make("div", "degrees", `${w.temp}° `, make("small", "", `↑${w.high}° ↓${w.low}°`));
   $("sky").replaceChildren(skyIcon(w.sky), make("div", "", degrees, make("div", "", c.text || c.title)), small(c, [c.asOf]), hideButton(c));
 }
 
@@ -256,25 +282,36 @@ function drawStrip(first, weather, more, now) {
     ? make("span", "coming", make("b", "", first.title), make("span", "when", [first.time || first.text, more && `${more} more`].filter(Boolean).join(" · ")))
     : make("span", "coming", make("span", "when", "Nothing coming up"));
   $("strip").replaceChildren(leaf, next);
-  if (weather) $("strip").append(make("span", "chip", skyIcon(weather.weather.sky), `${weather.weather.temp}°`));
+  if (!weather) return;
+  const chip = make("span", "chip", skyIcon(weather.weather.sky), `${weather.weather.temp}°`);
+  chip.style.opacity = weather.fresh;
+  $("strip").append(chip);
 }
 
 const nowLine = make("li", "now", make("span", ""));
 let dealt = "";
 
+// written says when a card's text was written, and how fresh that is.
+function written(c, now) {
+  if (!c.as_of) return { asOf: "", fresh: 1 };
+  const as = new Date(c.as_of);
+  return { asOf: `as of ${day(as) === day(now) ? "" : `${day(as)} `}${clock(as)}`, fresh: freshness(as, now) };
+}
+
 function cardView(c, now) {
   const [hour, rest] = slot(c, now);
-  const as = c.as_of ? new Date(c.as_of) : null;
+  const at = c.at ? new Date(c.at) : null, timed = Boolean(at) && !c.all_day;
   return {
     id: c.id,
     title: ({ check: "⏰ Check: ", remind: "⏰ " }[c.kind] || "") + c.title + (c.tentative ? " (tentative)" : ""),
     time: cardTime(c, now), hour, rest,
-    ahead: Boolean(c.at) && !c.all_day && new Date(c.at) > now,
-    passed: Boolean(c.at) && !c.all_day && new Date(c.at) <= now,
+    on: day(at > now ? at : now),
+    ...written(c, now),
+    ahead: timed && at > now,
+    passed: timed && at <= now,
     location: c.location || "",
     text: c.text || "",
     url: /^https?:\/\//i.test(c.url || "") ? c.url : "",
-    asOf: as ? `as of ${day(as) === day(now) ? "" : `${day(as)} `}${clock(as)}` : "",
     weather: skies.includes(c.weather?.sky) ? c.weather : null,
   };
 }
@@ -289,11 +326,7 @@ function drawCards(cards) {
   // One sky is enough; a second weather card stays in the list.
   const weather = all.find((c) => c.weather);
   const items = all.filter((c) => c !== weather);
-  const next = items.find((c) => c.ahead);
-  const list = items.map((c) => cardItem(c, c === next));
-  list.splice(items.filter((c) => c.passed).length, 0, nowLine);
-  if (!items.length) list.push(make("li", "empty", "Nothing coming up"));
-  $("deck").replaceChildren(...list);
+  $("deck").replaceChildren(...deckItems(items, now));
   drawSky(weather);
   drawStrip(items[0], weather, items.length - 1, now);
 }

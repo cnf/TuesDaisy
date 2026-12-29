@@ -70,6 +70,7 @@ timers for entries like "every 3 hours", and tells you what matters.
 Appointments and timers of the next 24 hours, and what Daisy puts up herself, stay in
 view on a calendar leaf: beside the chat on a wide screen, as a strip above it on a phone
 (tap to open). The orange line is now, the orange edge marks what comes next.
+Later days have a heading of their own.
 
 - At most five: soonest first, then those without a time, then all-day events.
   Up to three can be Daisy's; appointments and timers need no model.
@@ -77,7 +78,8 @@ view on a calendar leaf: beside the chat on a wide screen, as a strip above it o
   it was written and an end she picks (three days at most). They do not refresh.
   Text from the web names its source.
 - **The weather** is drawn at the bottom of the leaf, if she knows the kind of weather, the
-  temperature, and the day's high and low. Otherwise it is a plain card.
+  temperature, and the day's high and low. It fades from two hours old and is gone
+  after six. Otherwise it is a plain card.
 - Ask about an appointment further off and she can put that up too. The card follows
   her own and the shared calendar; an entry of yours that moves loses it.
 - A card goes when the event ends or the timer fires. If the end is not known, it

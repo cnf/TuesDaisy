@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"tuesdaisy/internal/store"
 )
@@ -12,7 +13,11 @@ import (
 // skies are the kinds of weather that the page has a drawing for.
 var skies = []string{"sun", "partly", "cloud", "fog", "rain", "snow", "storm", "night"}
 
-const maxDegrees = 150 // either way, in any unit
+const (
+	maxDegrees = 150 // either way, in any unit
+	// weatherLasts is how long drawn weather stays up; the page fades it before that.
+	weatherLasts = 6 * time.Hour
+)
 
 func skyHelp() string {
 	return `"sky":{"type":"string","enum":["` + strings.Join(skies, `","`) + `"],"description":"for a weather card, with temp, high and low; it is then drawn, and text is your comment; night is a clear one"},` +
@@ -44,6 +49,14 @@ func (in input) plainNote(w store.Weather) string {
 		return ""
 	}
 	return "; shown as plain text, as drawing the weather takes a known sky, temp, high and low"
+}
+
+// weatherEnd is when a card goes, which is sooner if it is drawn weather.
+func weatherEnd(c store.Card) time.Time {
+	if last := c.Created.Add(weatherLasts); c.Weather.Sky != "" && c.Expires.After(last) {
+		return last
+	}
+	return c.Expires
 }
 
 func weatherText(w store.Weather) string {

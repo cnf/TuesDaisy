@@ -18,6 +18,10 @@ func TestWeatherCard(t *testing.T) {
 	if err != nil || len(cards) != 1 || cards[0].Weather != want || cards[0].Text != "Take the coat." {
 		t.Fatal(cards, err)
 	}
+	f.show(t, `{"title":"Weather","text":"Take the coat.","until":"2027-06-09 08:00","sky":"rain","temp":6.4,"high":8,"low":-2.6}`)
+	if cards, err := f.Cards(); err != nil || len(cards) != 1 || cards[0].Expires.Sub(cards[0].AsOf) != weatherLasts {
+		t.Fatal(cards, err)
+	}
 	f.send(t, "hi")
 	if l := last(f.chat.seen[len(f.chat.seen)-1]); !strings.Contains(l, "Weather (rain, 6°, high 8°, low -3°): Take the coat.") {
 		t.Fatal(l)
