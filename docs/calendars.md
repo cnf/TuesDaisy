@@ -33,6 +33,11 @@ Use no spaces. In Google Calendar the link is called "Secret address in iCal for
 the settings of the calendar. A link is a password: keep it out of the repository and the
 chat. They are read every 10 minutes and held in memory only.
 
+A flight in a TripIt link is shown as a ticket, with the local time at each airport, and
+the terminal and gate if TripIt has them. For that, turn on "Display individual plans
+within a trip" in TripIt's calendar feed settings. The link does not tell about delays,
+seats or booking codes.
+
 ## Repeating events and reminders
 
 Events in her own and the shared calendar can **repeat**, daily at most, and have a

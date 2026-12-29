@@ -85,6 +85,9 @@ func describe(e calendar.Event) string {
 
 func eventLine(b *strings.Builder, e calendar.Event) {
 	b.WriteString("- " + describe(e))
+	if e.Flight.Number != "" {
+		b.WriteString(" (" + e.Flight.String() + ")")
+	}
 	if e.ID == "" {
 		b.WriteString(" (" + strings.TrimSpace("user's calendar "+e.Feed) + ", read-only)\n")
 		return

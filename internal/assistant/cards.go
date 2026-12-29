@@ -41,7 +41,8 @@ type Card struct {
 	Tentative bool      `json:"tentative,omitempty"`
 	Expires   time.Time `json:"expires_at"`
 
-	Weather store.Weather `json:"weather,omitzero"`
+	Weather store.Weather   `json:"weather,omitzero"`
+	Flight  calendar.Flight `json:"flight,omitzero"`
 
 	own  string    // ID of the assistant's card behind it, if any
 	over time.Time // when what it stands for is over, if that is after Expires
@@ -51,7 +52,7 @@ type Card struct {
 var ErrNoCard = errors.New("no such card is up")
 
 func eventCard(e calendar.Event) Card {
-	c := Card{Kind: "event", Title: e.Title, Location: e.Location, At: e.Start, End: e.End, AllDay: e.AllDay, Tentative: e.Tentative, Expires: e.End}
+	c := Card{Kind: "event", Title: e.Title, Location: e.Location, At: e.Start, End: e.End, AllDay: e.AllDay, Tentative: e.Tentative, Expires: e.End, Flight: e.Flight}
 	if !e.End.After(e.Start) {
 		c.End, c.Expires = time.Time{}, e.Start.Add(openEnded)
 	}
