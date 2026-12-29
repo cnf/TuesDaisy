@@ -70,6 +70,8 @@ li.proposal .choice { margin-top: .6rem; }
 #gauge { width: 2.2rem; height: 2.2rem; flex: none; }
 #petals { fill: var(--petal); }
 li.fetched { display: flex; flex-direction: column; overflow-wrap: anywhere; background: var(--theirs); border-radius: .7rem; padding: .5rem .8rem; }
+li.fetched.past { background: none; color: var(--muted); font-size: .85rem; padding-block: .1rem; }
+li.noted.waiting { color: var(--text); }
 li.fetched a { color: inherit; }
 .address { color: var(--muted); font-size: .8rem; }
 li.fetched button.time { border: 0; padding: 0; background: none; text-align: left; }

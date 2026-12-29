@@ -47,9 +47,9 @@ function bubble(m, stamp) {
   return li;
 }
 
-function aside(line) {
+function aside(line, name = "noted") {
   const li = document.createElement("li");
-  li.className = "noted";
+  li.className = name;
   li.textContent = line;
   return li;
 }
@@ -58,7 +58,7 @@ function timerText(t, due) {
   const at = new Date(due);
   const what = t.kind === "check" ? "Check" : "Reminder";
   const state = t.status === "pending" ? "" : ` (${t.status})`;
-  return `⏰ ${what} ${day(at)} ${clock(at)}: ${t.text}${state}`;
+  return `${t.status === "pending" ? "⏰ " : ""}${what} ${day(at)} ${clock(at)}: ${t.text}${state}`;
 }
 
 function proposalState(p) {
@@ -132,7 +132,7 @@ function draw({ stick = false } = {}) {
       li.textContent = last;
       items.push(li);
     }
-    items.push(m.role ? bubble(m, label(clock(at), m)) : m.proposal ? proposalItem(m) : aside(m.timer ? timerText(m, m.timer) : `Remembered: ${m.text}`));
+    items.push(m.role ? bubble(m, label(clock(at), m)) : m.proposal ? proposalItem(m) : m.timer ? aside(timerText(m, m.timer), m.status === "pending" ? "noted waiting" : "noted") : aside(`Remembered: ${m.text}`));
   }
   if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
   $("log").replaceChildren(...items);
@@ -469,7 +469,7 @@ $("links").addEventListener("click", async () => {
 
 function timerItem(t) {
   const li = document.createElement("li");
-  li.className = "fetched";
+  li.className = t.status === "pending" ? "fetched" : "fetched past";
   const text = document.createElement("span");
   text.textContent = timerText(t, t.at);
   const set = document.createElement("span");
@@ -526,7 +526,7 @@ async function showTimers() {
     const past = all.filter((t) => t.status !== "pending").reverse().slice(0, 50);
     const count = waiting.length + reminders.length;
     $("found").textContent = count ? `${count} waiting` : "No timers waiting";
-    $("hits").replaceChildren(briefItem(brief), ...waiting.map(timerItem), ...reminders.map(reminderItem), ...past.map(timerItem));
+    $("hits").replaceChildren(briefItem(brief), ...waiting.map(timerItem), ...reminders.map(reminderItem), ...(past.length ? [heading("History")] : []), ...past.map(timerItem));
     $("notify").hidden = false;
     scroller.hidden = true;
     $("results").hidden = false;
