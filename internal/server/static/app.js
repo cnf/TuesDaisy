@@ -319,7 +319,8 @@ function fetched(f) {
   from.type = "button";
   from.className = "time";
   const at = new Date(f.at);
-  from.textContent = `${day(at)} ${clock(at)} · ${f.message.slice(0, 80)}`;
+  from.textContent = `${day(at)} ${clock(at)} · ${f.message.slice(0, 80) || "on its own"}`;
+  from.disabled = !f.message;
   from.addEventListener("click", () => showMessage(f.message_id).catch((err) => (statusLine.textContent = err.message)));
   li.append(link, address, from);
   return li;
@@ -346,7 +347,7 @@ function timerItem(t) {
   const set = document.createElement("span");
   set.className = "address";
   const made = new Date(t.created_at);
-  set.textContent = t.event ? "from the calendar" : `set ${day(made)} ${clock(made)}${t.depth ? ", by the assistant's own check" : ""}`;
+  set.textContent = t.event ? (t.event === "brief" ? "every day" : "from the calendar") : `set ${day(made)} ${clock(made)}${t.depth ? ", by the assistant's own check" : ""}`;
   li.append(text, set);
   if (t.status === "pending") {
     const cancel = document.createElement("button");
@@ -378,14 +379,26 @@ function reminderItem(r) {
   return li;
 }
 
+function briefItem(at) {
+  const li = document.createElement("li");
+  li.className = "fetched";
+  const text = document.createElement("span");
+  text.textContent = at ? `☀️ Morning brief ${stampOf(at)}` : "☀️ Morning brief: off";
+  const how = document.createElement("span");
+  how.className = "address";
+  how.textContent = `${at ? "every day; skipped if you write first" : ""}${at ? ". " : ""}Tell Daisy to change it.`;
+  li.append(text, how);
+  return li;
+}
+
 async function showTimers() {
   try {
-    const { timers: all, reminders } = await api("api/timers");
+    const { timers: all, reminders, brief_at: brief } = await api("api/timers");
     const waiting = all.filter((t) => t.status === "pending").sort((a, b) => new Date(a.at) - new Date(b.at));
     const past = all.filter((t) => t.status !== "pending").reverse().slice(0, 50);
     const count = waiting.length + reminders.length;
     $("found").textContent = count ? `${count} waiting` : "No timers waiting";
-    $("hits").replaceChildren(...waiting.map(timerItem), ...reminders.map(reminderItem), ...past.map(timerItem));
+    $("hits").replaceChildren(briefItem(brief), ...waiting.map(timerItem), ...reminders.map(reminderItem), ...past.map(timerItem));
     $("notify").hidden = false;
     scroller.hidden = true;
     $("results").hidden = false;
@@ -450,7 +463,8 @@ function memoryItem(text, details, source) {
 }
 
 function memoryItems(memory) {
-  const out = [];
+  const out = [heading("Settings")];
+  for (const s of memory.settings) out.push(memoryItem(`${s.name}: ${s.value}`, [s.about]));
   for (const [title, notes] of [["Facts", memory.facts], ["Open matters", memory.open]]) {
     out.push(heading(`${title} (${notes.length})`));
     for (const n of notes) {

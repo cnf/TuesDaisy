@@ -361,6 +361,18 @@ func (a *Assistant) cancelEvent(in input) (string, error) {
 	return done, a.Store.Apply(change, a.Now())
 }
 
+// withTimerHint reminds the model of timers that may have been set for an event.
+func (a *Assistant) withTimerHint(done string, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	waiting, err := a.Store.Waiting()
+	if len(waiting) > 0 {
+		done += "; if any of the timers were set for it, cancel or replace those too"
+	}
+	return done, err
+}
+
 func (a *Assistant) listEvents(in input) (string, error) {
 	loc := a.Now().Location()
 	_, from, _, err := when(in.From, loc)

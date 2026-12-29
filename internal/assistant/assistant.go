@@ -64,6 +64,9 @@ type Assistant struct {
 	bg     sync.WaitGroup
 	failed time.Time       // last failed cleanup, to space retries
 	found  map[string]bool // addresses that searches have turned up
+
+	briefTries int // failed attempts at the brief that is due
+	briefRetry time.Time
 }
 
 // Forgotten counts what was erased.
@@ -92,16 +95,20 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.Now()
+	dawn, err := a.dawn(now)
+	if err != nil {
+		return out, err
+	}
 	user, err := a.Store.Append("user", content, now)
 	if err != nil {
 		return out, err
 	}
 	out.User = &user
-	messages, turn, err := a.prompt(now, nil)
+	messages, turn, err := a.prompt(now, nil, dawn.text)
 	if err != nil {
 		return out, err
 	}
-	turn.current = user.ID
+	turn.current, turn.brief = user.ID, dawn.brief
 
 	// A phone that locks its screen drops the connection; finish the reply anyway.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), replyTimeout)
@@ -115,6 +122,9 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 		return out, err
 	}
 	out.Reply = &answer
+	if err := a.settle(dawn, turn); err != nil {
+		return out, err
+	}
 
 	pending, err := a.pending()
 	if err != nil {
@@ -270,7 +280,7 @@ func since(added []store.Note, gone []string) string {
 
 // prompt builds the request for one exchange: answering the newest message, or
 // running the check that is due.
-func (a *Assistant) prompt(now time.Time, due *store.Trigger) ([]model.Message, *turn, error) {
+func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]model.Message, *turn, error) {
 	notes, err := a.Store.Notes()
 	if err != nil {
 		return nil, nil, err
@@ -291,6 +301,11 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger) ([]model.Message, 
 	}
 	system := fmt.Sprintf("%s\n\nAssume the user sleeps from about %s to %s. Their day ends then, not at midnight.\n\nYour notes as of this morning:\n%s",
 		core, clock(night.start), clock(night.start+night.length), renderNotes(morning))
+	settings, changed, err := a.settingLines(now)
+	if err != nil {
+		return nil, nil, err
+	}
+	system += settings
 	if a.Calendars == nil {
 		system += "\nYou cannot see the user's own calendars."
 	}
@@ -311,7 +326,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger) ([]model.Message, 
 	if err != nil {
 		return nil, nil, err
 	}
-	extra := since(added, gone) + agenda + timerLines(waiting) + cardLines(cards)
+	extra := since(added, gone) + agenda + timerLines(waiting) + cardLines(cards) + changed + aside
 	for i, m := range recent {
 		content := m.Content
 		if m.Role == "user" {
@@ -324,8 +339,12 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger) ([]model.Message, 
 		out = append(out, model.Message{Role: m.Role, Content: content})
 	}
 	if due != nil {
+		task := "A check you set is due: " + due.Text
+		if due.Kind == briefKind {
+			task = due.Text
+		}
 		out = append(out, model.Message{Role: "user", Content: "<context added by the app, not written by the user>\n" + extra +
-			"It is now " + now.Format(stamp) + ". A check you set is due: " + due.Text +
+			"It is now " + now.Format(stamp) + ". " + task +
 			"\nCarry it out and tell the user the outcome. They have not written anything just now.\n</context>"})
 	}
 	return out, t, nil

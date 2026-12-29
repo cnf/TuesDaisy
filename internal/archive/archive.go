@@ -1,7 +1,7 @@
 // Package archive handles backups, restores and the forget journal.
 //
 // A backup is JSON Lines: a header, one line per record (message, note,
-// event, fetch, timer, card or cleanup), and an end line with the record count. It does not mirror the
+// event, fetch, timer, card, setting, waking or cleanup), and an end line with the record count. It does not mirror the
 // database schema. Older versions, with fewer
 // record types, still restore.
 //
@@ -30,7 +30,7 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 7
+	version     = 8
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"
@@ -58,6 +58,8 @@ type line struct {
 	Fetch     *store.Fetch   `json:"fetch,omitempty"`
 	Trigger   *store.Trigger `json:"timer,omitempty"`
 	Card      *store.Card    `json:"card,omitempty"`
+	Setting   *store.Setting `json:"setting,omitempty"`
+	Waking    *store.Waking  `json:"waking,omitempty"`
 	Cleanup   *store.Cleanup `json:"cleanup,omitempty"`
 }
 
@@ -221,6 +223,7 @@ func (a *Archive) Restore(path string) (store.Snapshot, error) {
 	snap.Fetches = slices.DeleteFunc(snap.Fetches, func(f store.Fetch) bool { return gone(f.ID) || gone(f.MessageID) })
 	snap.Triggers = slices.DeleteFunc(snap.Triggers, func(t store.Trigger) bool { return gone(t.ID) })
 	snap.Cards = slices.DeleteFunc(snap.Cards, func(c store.Card) bool { return gone(c.ID) || gone(c.Source) || gone(c.Event) })
+	snap.Wakings = slices.DeleteFunc(snap.Wakings, func(w store.Waking) bool { return gone(w.ID) || gone(w.Source) })
 	if err := a.Store.Load(snap); err != nil {
 		return store.Snapshot{}, err
 	}
@@ -306,6 +309,12 @@ func encode(snap store.Snapshot, now time.Time) ([]byte, error) {
 	for i := range snap.Cards {
 		lines = append(lines, line{Type: "card", Card: &snap.Cards[i]})
 	}
+	for i := range snap.Settings {
+		lines = append(lines, line{Type: "setting", Setting: &snap.Settings[i]})
+	}
+	for i := range snap.Wakings {
+		lines = append(lines, line{Type: "waking", Waking: &snap.Wakings[i]})
+	}
 	for i := range snap.Cleanups {
 		lines = append(lines, line{Type: "cleanup", Cleanup: &snap.Cleanups[i]})
 	}
@@ -372,6 +381,10 @@ func decode(data []byte) (snap store.Snapshot, err error) {
 			snap.Triggers = append(snap.Triggers, *l.Trigger)
 		case l.Type == "card" && l.Card != nil && l.Card.ID != "":
 			snap.Cards = append(snap.Cards, *l.Card)
+		case l.Type == "setting" && l.Setting != nil && l.Setting.Key != "":
+			snap.Settings = append(snap.Settings, *l.Setting)
+		case l.Type == "waking" && l.Waking != nil && l.Waking.ID != "":
+			snap.Wakings = append(snap.Wakings, *l.Waking)
 		case l.Type == "cleanup" && l.Cleanup != nil && l.Cleanup.ID != "":
 			snap.Cleanups = append(snap.Cleanups, *l.Cleanup)
 		case l.Type == "end" && l.Count != nil && *l.Count == count:
@@ -408,7 +421,7 @@ func verify(data []byte, want store.Snapshot) (err error) {
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || !slices.Equal(got.Fetches, want.Fetches) || !slices.Equal(got.Triggers, want.Triggers) || !slices.Equal(got.Cards, want.Cards) || !slices.Equal(got.Cleanups, want.Cleanups) {
+	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || !slices.Equal(got.Fetches, want.Fetches) || !slices.Equal(got.Triggers, want.Triggers) || !slices.Equal(got.Cards, want.Cards) || !slices.Equal(got.Settings, want.Settings) || !slices.Equal(got.Wakings, want.Wakings) || !slices.Equal(got.Cleanups, want.Cleanups) {
 		return errors.New("restored data differs from the original")
 	}
 	return nil
