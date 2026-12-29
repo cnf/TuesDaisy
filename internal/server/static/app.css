@@ -49,6 +49,8 @@ li.message { min-width: 0; }
 .md input { padding: 0; }
 .time { display: block; color: var(--muted); font-size: .75rem; }
 li.noted { align-self: center; max-width: 85%; color: var(--muted); font-size: .8rem; text-align: center; overflow-wrap: anywhere; }
+li.proposal { align-self: stretch; border: 1px solid var(--line); border-radius: .6rem; padding: .5rem .75rem; }
+.choice { display: flex; gap: .5rem; margin-top: .4rem; }
 #gauge { width: 2.2rem; flex: none; }
 li.fetched { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 li.fetched a { color: inherit; }

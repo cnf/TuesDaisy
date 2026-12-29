@@ -1,7 +1,7 @@
 // Package archive handles backups, restores and the forget journal.
 //
 // A backup is JSON Lines: a header, one line per record (message, note,
-// event, fetch, timer, card, setting, waking, signal or cleanup), and an end line with the record count. It does not mirror the
+// event, fetch, timer, card, setting, waking, signal, proposal or cleanup), and an end line with the record count. It does not mirror the
 // database schema. Older versions, with fewer
 // record types, still restore.
 //
@@ -30,7 +30,7 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 9
+	version     = 10
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"
@@ -47,21 +47,22 @@ var ErrForgotten = errors.New("that item was forgotten")
 var ErrNotFound = errors.New("no such item")
 
 type line struct {
-	Type      string         `json:"type"`
-	Format    string         `json:"format,omitempty"`
-	Version   int            `json:"version,omitempty"`
-	CreatedAt *time.Time     `json:"created_at,omitempty"`
-	Count     *int           `json:"count,omitempty"`
-	Message   *store.Message `json:"message,omitempty"`
-	Note      *store.Note    `json:"note,omitempty"`
-	Event     *store.Event   `json:"event,omitempty"`
-	Fetch     *store.Fetch   `json:"fetch,omitempty"`
-	Trigger   *store.Trigger `json:"timer,omitempty"`
-	Card      *store.Card    `json:"card,omitempty"`
-	Setting   *store.Setting `json:"setting,omitempty"`
-	Waking    *store.Waking  `json:"waking,omitempty"`
-	Signal    *store.Signal  `json:"signal,omitempty"`
-	Cleanup   *store.Cleanup `json:"cleanup,omitempty"`
+	Type      string          `json:"type"`
+	Format    string          `json:"format,omitempty"`
+	Version   int             `json:"version,omitempty"`
+	CreatedAt *time.Time      `json:"created_at,omitempty"`
+	Count     *int            `json:"count,omitempty"`
+	Message   *store.Message  `json:"message,omitempty"`
+	Note      *store.Note     `json:"note,omitempty"`
+	Event     *store.Event    `json:"event,omitempty"`
+	Fetch     *store.Fetch    `json:"fetch,omitempty"`
+	Trigger   *store.Trigger  `json:"timer,omitempty"`
+	Card      *store.Card     `json:"card,omitempty"`
+	Setting   *store.Setting  `json:"setting,omitempty"`
+	Waking    *store.Waking   `json:"waking,omitempty"`
+	Signal    *store.Signal   `json:"signal,omitempty"`
+	Proposal  *store.Proposal `json:"proposal,omitempty"`
+	Cleanup   *store.Cleanup  `json:"cleanup,omitempty"`
 }
 
 type forgotten struct {
@@ -226,6 +227,7 @@ func (a *Archive) Restore(path string) (store.Snapshot, error) {
 	snap.Cards = slices.DeleteFunc(snap.Cards, func(c store.Card) bool { return gone(c.ID) || gone(c.Source) || gone(c.Event) })
 	snap.Wakings = slices.DeleteFunc(snap.Wakings, func(w store.Waking) bool { return gone(w.ID) || gone(w.Source) })
 	snap.Signals = slices.DeleteFunc(snap.Signals, func(s store.Signal) bool { return gone(s.ID) })
+	snap.Proposals = slices.DeleteFunc(snap.Proposals, func(p store.Proposal) bool { return gone(p.ID) || gone(p.Source) })
 	if err := a.Store.Load(snap); err != nil {
 		return store.Snapshot{}, err
 	}
@@ -320,6 +322,9 @@ func encode(snap store.Snapshot, now time.Time) ([]byte, error) {
 	for i := range snap.Signals {
 		lines = append(lines, line{Type: "signal", Signal: &snap.Signals[i]})
 	}
+	for i := range snap.Proposals {
+		lines = append(lines, line{Type: "proposal", Proposal: &snap.Proposals[i]})
+	}
 	for i := range snap.Cleanups {
 		lines = append(lines, line{Type: "cleanup", Cleanup: &snap.Cleanups[i]})
 	}
@@ -405,7 +410,7 @@ func decode(data []byte) (snap store.Snapshot, err error) {
 	return snap, nil
 }
 
-// habit takes a setting, waking or signal, and reports whether the line was one.
+// habit takes a setting, waking, signal or proposal, and reports whether the line was one.
 func habit(l line, snap *store.Snapshot) bool {
 	switch {
 	case l.Type == "setting" && l.Setting != nil && l.Setting.Key != "":
@@ -414,6 +419,8 @@ func habit(l line, snap *store.Snapshot) bool {
 		snap.Wakings = append(snap.Wakings, *l.Waking)
 	case l.Type == "signal" && l.Signal != nil && l.Signal.ID != "":
 		snap.Signals = append(snap.Signals, *l.Signal)
+	case l.Type == "proposal" && l.Proposal != nil && l.Proposal.ID != "":
+		snap.Proposals = append(snap.Proposals, *l.Proposal)
 	default:
 		return false
 	}
@@ -424,6 +431,7 @@ func same(a, b store.Snapshot) bool {
 	return slices.Equal(a.Messages, b.Messages) && slices.Equal(a.Notes, b.Notes) && slices.Equal(a.Events, b.Events) &&
 		slices.Equal(a.Fetches, b.Fetches) && slices.Equal(a.Triggers, b.Triggers) && slices.Equal(a.Cards, b.Cards) &&
 		slices.Equal(a.Settings, b.Settings) && slices.Equal(a.Wakings, b.Wakings) && slices.Equal(a.Signals, b.Signals) &&
+		slices.Equal(a.Proposals, b.Proposals) &&
 		slices.Equal(a.Cleanups, b.Cleanups)
 }
 

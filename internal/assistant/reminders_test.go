@@ -87,7 +87,7 @@ func TestEventReminderLimits(t *testing.T) {
 		}
 	}
 	f.chat.then(call("web_search", args(`{"query":"q"}`)))
-	if got := f.do(t, "calendar_add", `{"title":"a","start":"2027-06-08 09:00","calendar":"own","repeat":"FREQ=DAILY"}`); !strings.Contains(got, "cannot repeat") {
+	if got := f.do(t, "calendar_add", `{"title":"a","start":"2027-06-08 09:00","calendar":"own","repeat":"FREQ=DAILY"}`); !strings.Contains(got, "Proposed as") {
 		t.Fatal(got)
 	}
 	if len(f.events(t)) != 0 {

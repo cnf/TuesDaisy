@@ -108,6 +108,7 @@ type turn struct {
 	followed   bool   // a timer has been set in this turn
 	due        string // ID of the timer being run
 	brief      bool   // the morning brief is part of this turn
+	proposed   int
 }
 
 func (t *turn) ref(id string) string {
@@ -153,10 +154,9 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	if err := json.Unmarshal([]byte(arguments), &in); err != nil {
 		return "", fmt.Errorf("arguments: %w", err)
 	}
-	now := a.Now()
-	// A web page must not get to change what is remembered or planned. Adding
-	// an event stays possible, for looking up a date and putting it down.
-	if t.readWeb && slices.Contains([]string{"remember", "drop_note", "forget", "calendar_change", "calendar_cancel", "cancel_timer", "change_setting", "sleep_status"}, name) {
+	// A web page must not get to do these. Changes to notes and events are
+	// proposed to the user instead, see alter.
+	if t.readWeb && slices.Contains([]string{"forget", "cancel_timer", "change_setting", "sleep_status"}, name) {
 		return "", errors.New("not possible in a check or after reading the web; tell the user to ask again in a new message")
 	}
 	switch name {
@@ -166,33 +166,10 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.fetch(ctx, t, in.URL)
 	case "search_log":
 		return a.search(t, in.Query)
-	case "remember":
-		note, err := cleanNote(in.Kind, in.Text, in.Until)
-		if err != nil {
-			return "", err
-		}
-		note.Created, note.Source = now.UTC().Truncate(time.Millisecond), t.current
-		change := store.Change{Add: []store.Note{note}}
-		if in.Replaces != "" {
-			if _, err := a.activeNote(in.Replaces); err != nil {
-				return "", err
-			}
-			change.Retire = []store.Retirement{{ID: in.Replaces, ReplacedBy: note.ID, Reason: "corrected in conversation"}}
-		}
-		return "noted as " + note.ID, a.Store.Apply(change, now)
-	case "drop_note":
-		if _, err := a.activeNote(in.ID); err != nil {
-			return "", err
-		}
-		return "dropped", a.Store.Apply(store.Change{Retire: []store.Retirement{{ID: in.ID, Reason: in.Reason}}}, now)
+	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel":
+		return a.alter(t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_add":
-		return a.addEvent(t, in)
-	case "calendar_change":
-		return a.withTimerHint(a.changeEvent(t, in))
-	case "calendar_cancel":
-		return a.withTimerHint(a.cancelEvent(in))
 	case "calendar_list":
 		return a.listEvents(in)
 	case "show_card":
@@ -274,8 +251,8 @@ func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, 
 			forgot.Timers++
 		case strings.HasPrefix(id, "k"):
 			forgot.Cards++
-		case strings.HasPrefix(id, "u"), strings.HasPrefix(id, "w"):
-			// Listed pages and wakings go with their message.
+		case strings.ContainsAny(id[:1], "uwsp"):
+			// Pages, wakings, signals and proposals are not worth a mention.
 		default:
 			forgot.Messages++
 		}

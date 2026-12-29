@@ -50,12 +50,27 @@ and the rest stays.
   (`TUESDAISY_FIRECRAWL_URL`). Either works without the other.
 - It opens only addresses you wrote, search results, and pages it fetched before,
   so a web page cannot make it build a link that carries your data out.
-- After reading the web it cannot change its notes, change or cancel events, or
-  erase anything until your next message. It can still add to its own calendar.
+- After reading the web, changes to its notes and to events need your tap, see
+  Approvals. It can still add plain events to its own calendar. Erasing, cancelling
+  timers and changing settings wait for your next message.
 - **Links** lists every page fetched, with the message that led to it.
 
 Replies are shown as Markdown. HTML in them stays text, images become links, and
 a link whose text does not name its host gets the host added.
+
+## Approvals
+
+A web page could talk the assistant into something, and nobody watches a check. So a
+change to notes or events that comes out of either is proposed first.
+
+- It shows in the chat and under **Approvals** with **Approve** and **Reject**. Only that
+  tap counts: saying yes in the chat does nothing.
+- What you see is written by the program, not the model, and is exactly what is done.
+- If the note or event changed in the meantime, nothing is done. After 24 hours it
+  expires.
+- **Approvals** keeps the record of what was asked and what became of it. Forgetting a
+  message, note or event takes along what was proposed about it.
+- What you ask for in the chat yourself is done at once, as before.
 
 ## Timers
 
@@ -63,8 +78,8 @@ a link whose text does not name its host gets the host added.
   again then, looks things up, and tells you the outcome.
 - Every timer shows in the chat where it was set and under **Timers**, where you
   can cancel it. A check may set one follow-up, at most three in a row.
-- A check runs unattended, so like a turn that read the web it cannot change
-  notes, events or other timers, erase, or write to your calendar.
+- A check runs unattended, so it has the limits of a turn that read the web: it can
+  propose changes to notes and events, and cannot erase or touch other timers.
 - A timer missed while Tuesdaisy was not running fires at the next start.
 
 ## Cards
@@ -231,5 +246,8 @@ Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |
 | `GET /api/signals` | 50 newest signals, such as asleep and awake |
+| `GET /api/proposals` | 100 newest proposals and what became of them |
+| `POST /api/proposals/ID/approve` | carry it out |
+| `POST /api/proposals/ID/reject` | close it |
 | `GET /api/fetches` | pages fetched, newest first |
 | `GET /api/cleanups` | what each cleanup added, changed and removed |

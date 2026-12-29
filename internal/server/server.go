@@ -28,6 +28,7 @@ const (
 	searchLimit    = 100
 	fetchLimit     = 200
 	signalLimit    = 50
+	proposalLimit  = 100
 	maxRequestBody = 1 << 20
 
 	// Repeating events are written out over this many days in the feed.
@@ -61,6 +62,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("DELETE /api/timers/{id}", s.cancelTimer)
 	mux.HandleFunc("GET /api/cards", s.cards)
 	mux.HandleFunc("GET /api/signals", s.signals)
+	mux.HandleFunc("GET /api/proposals", s.proposals)
+	mux.HandleFunc("POST /api/proposals/{id}/approve", s.decide(true))
+	mux.HandleFunc("POST /api/proposals/{id}/reject", s.decide(false))
 	mux.HandleFunc("DELETE /api/cards/{id}", s.hideCard)
 	mux.HandleFunc("GET /api/push", s.pushKey)
 	mux.HandleFunc("POST /api/push", s.subscribe)
@@ -145,13 +149,19 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
+	proposals, err := s.Assistant.Proposals()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
 	// Fill reads the store only, so it does not wait for a running exchange.
 	fill, err := s.Assistant.Fill()
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "more": len(messages) == pageSize, "noted": facts, "fill": fill, "timers": timers})
+	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "more": len(messages) == pageSize, "noted": facts, "fill": fill, "timers": timers,
+		"proposals": proposals[:min(len(proposals), proposalLimit)]})
 }
 
 func (s *Server) notes(w http.ResponseWriter, _ *http.Request) {
@@ -245,6 +255,31 @@ func (s *Server) cancelTimer(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 	default:
 		reply(w, http.StatusOK, map[string]string{})
+	}
+}
+
+func (s *Server) proposals(w http.ResponseWriter, _ *http.Request) {
+	proposals, err := s.Assistant.Proposals()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"proposals": proposals[:min(len(proposals), proposalLimit)]})
+}
+
+// decide takes the user's tap on a proposal.
+func (s *Server) decide(approve bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch err := s.Assistant.Decide(r.PathValue("id"), approve); {
+		case errors.Is(err, assistant.ErrNoProposal):
+			fail(w, http.StatusNotFound, err)
+		case errors.Is(err, assistant.ErrDecided), errors.Is(err, assistant.ErrOutdated):
+			fail(w, http.StatusConflict, err)
+		case err != nil:
+			fail(w, http.StatusInternalServerError, err)
+		default:
+			reply(w, http.StatusOK, map[string]string{})
+		}
 	}
 }
 

@@ -222,7 +222,8 @@ func (a *Assistant) check(ctx context.Context, due store.Trigger, now time.Time)
 	ctx, cancel := context.WithTimeout(ctx, replyTimeout)
 	defer cancel()
 	var forgot Forgotten
-	return a.converse(ctx, messages, t, &forgot)
+	text, by, err := a.converse(ctx, messages, t, &forgot)
+	return text + t.notice(), by, err
 }
 
 // converse lets the model use tools until it answers, and returns the answer

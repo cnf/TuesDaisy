@@ -1,0 +1,282 @@
+package assistant
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/store"
+)
+
+const (
+	proposalLasts = 24 * time.Hour
+	maxProposals  = 10 // waiting at once
+	expired       = "expired"
+)
+
+// Proposal is a change that Daisy would like to make, as the user sees it.
+type Proposal struct {
+	ID      string    `json:"id"`
+	Text    string    `json:"text"`
+	Status  string    `json:"status"`
+	Created time.Time `json:"created_at"`
+	Expires time.Time `json:"expires_at"`
+	Decided time.Time `json:"decided_at,omitzero"`
+	Source  string    `json:"source,omitempty"`
+}
+
+// Reasons why a proposal cannot be decided.
+var (
+	ErrNoProposal = errors.New("no such proposal")
+	ErrDecided    = errors.New("that proposal is no longer open")
+	ErrOutdated   = errors.New("not done: what it was about has changed since")
+)
+
+// alteration is a change to notes or events that is ready to be made.
+type alteration struct {
+	change store.Change
+	done   string // for the model, once made
+	text   string // for the user, if they have to agree. The code writes it, not the model.
+}
+
+// harmless reports whether a change may be made without the user, even if a web
+// page may have led to it: plain entries in the assistant's own calendar.
+func harmless(c store.Change) bool {
+	return len(c.Add)+len(c.Retire)+len(c.RetireEvents) == 0 &&
+		!slices.ContainsFunc(c.AddEvents, func(e store.Event) bool { return e.Calendar != "own" || e.Repeat != "" || e.Remind })
+}
+
+// alter changes notes or events, or proposes to.
+func (a *Assistant) alter(t *turn, name string, in input) (string, error) {
+	var plan alteration
+	var err error
+	hint := false
+	switch name {
+	case "remember":
+		plan, err = a.noteDown(t, in)
+	case "drop_note":
+		plan, err = a.dropNote(in)
+	case "calendar_add":
+		plan, err = a.addEvent(t, in)
+	case "calendar_change":
+		plan, err = a.changeEvent(t, in)
+		hint = true
+	case "calendar_cancel":
+		plan, err = a.cancelEvent(in)
+		hint = true
+	}
+	if err != nil {
+		return "", err
+	}
+	if t.readWeb && !harmless(plan.change) {
+		return a.propose(t, plan)
+	}
+	err = a.Store.Apply(plan.change, a.Now())
+	if hint {
+		return a.withTimerHint(plan.done, err)
+	}
+	return plan.done, err
+}
+
+func (a *Assistant) noteDown(t *turn, in input) (out alteration, err error) {
+	note, err := cleanNote(in.Kind, in.Text, in.Until)
+	if err != nil {
+		return out, err
+	}
+	note.Created, note.Source = a.Now().UTC().Truncate(time.Millisecond), t.current
+	out = alteration{change: store.Change{Add: []store.Note{note}}, done: "noted as " + note.ID, text: "Remember: " + noteText(note)}
+	if in.Replaces != "" {
+		old, err := a.activeNote(in.Replaces)
+		if err != nil {
+			return out, err
+		}
+		out.change.Retire = []store.Retirement{{ID: old.ID, ReplacedBy: note.ID, Reason: "corrected in conversation"}}
+		out.text = "Change the note: " + noteText(old) + "\nto: " + noteText(note)
+	}
+	return out, nil
+}
+
+func (a *Assistant) dropNote(in input) (alteration, error) {
+	old, err := a.activeNote(in.ID)
+	return alteration{change: store.Change{Retire: []store.Retirement{{ID: in.ID, Reason: in.Reason}}}, done: "dropped", text: "Drop the note: " + noteText(old)}, err
+}
+
+func noteText(n store.Note) string {
+	if n.Until != "" {
+		return n.Text + " (until " + n.Until + ")"
+	}
+	return n.Text
+}
+
+// eventDetail describes an event in full, for the user to agree to.
+func eventDetail(s store.Event, loc *time.Location) string {
+	e, err := calendar.FromStored(s, loc)
+	if err != nil {
+		return s.Title
+	}
+	text := describe(e)
+	if s.Repeat != "" {
+		text += ", repeats " + s.Repeat
+	}
+	if s.Remind {
+		text += fmt.Sprintf(", reminder %d min before", s.Lead)
+	}
+	if s.Calendar == "shared" {
+		return text + " (shared calendar)"
+	}
+	return text + " (Daisy's calendar)"
+}
+
+func changeText(occurrence string, from, to store.Event, loc *time.Location) string {
+	what := "Change: "
+	if occurrence != "" {
+		what = "Change on that date only: "
+	}
+	return what + eventDetail(from, loc) + "\nto: " + eventDetail(to, loc)
+}
+
+// propose puts a change to the user. Only a tap on the page carries it out;
+// nothing that is said in the chat does.
+func (a *Assistant) propose(t *turn, plan alteration) (string, error) {
+	all, err := a.Proposals()
+	if err != nil {
+		return "", err
+	}
+	now, waiting := a.Now(), 0
+	for _, p := range all {
+		if p.Status == store.Pending {
+			waiting++
+		}
+		if p.Text != plan.text {
+			continue
+		}
+		if p.Status == store.Pending {
+			return "already proposed as " + p.ID + "; it waits for the user's tap", nil
+		}
+		if p.Status == store.Rejected && now.Sub(p.Decided) < proposalLasts {
+			return "", errors.New("the user rejected exactly this; leave it unless they bring it up")
+		}
+	}
+	if waiting >= maxProposals {
+		return "", fmt.Errorf("%d proposals are waiting already; leave it for now", waiting)
+	}
+	data, err := json.Marshal(plan.change)
+	if err != nil {
+		return "", err
+	}
+	p := store.Proposal{ID: store.NewID("p"), Created: now.UTC().Truncate(time.Millisecond), Expires: now.Add(proposalLasts).UTC().Truncate(time.Millisecond),
+		Source: t.current, Text: plan.text, Change: string(data), Status: store.Pending}
+	if _, err := a.Store.PutProposal(p); err != nil {
+		return "", err
+	}
+	t.proposed++
+	return "not done yet: in a check or after reading the web this needs the user. Proposed as " + p.ID +
+		"; they see it with an Approve and a Reject button. Only that tap does it, so do not ask them to answer yes, and do not say it is done.", nil
+}
+
+// notice tells about proposals made while the user was not there.
+func (t *turn) notice() string {
+	switch t.proposed {
+	case 0:
+		return ""
+	case 1:
+		return "\n\n1 proposal waits for your tap."
+	}
+	return fmt.Sprintf("\n\n%d proposals wait for your tap.", t.proposed)
+}
+
+// Proposals returns all of them, newest first.
+func (a *Assistant) Proposals() ([]Proposal, error) {
+	stored, err := a.Store.Proposals()
+	if err != nil {
+		return nil, err
+	}
+	now, out := a.Now(), []Proposal{}
+	for _, p := range slices.Backward(stored) {
+		one := Proposal{ID: p.ID, Text: p.Text, Status: p.Status, Created: p.Created, Expires: p.Expires, Decided: p.Decided, Source: p.Source}
+		if p.Status == store.Pending && !now.Before(p.Expires) {
+			one.Status = expired
+		}
+		out = append(out, one)
+	}
+	return out, nil
+}
+
+// Decide carries out a proposal or closes it, on the user's own tap. No tool may
+// ever lead here. It does not wait for a running exchange.
+func (a *Assistant) Decide(id string, approve bool) error {
+	stored, err := a.Store.Proposals()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(stored, func(p store.Proposal) bool { return p.ID == id })
+	if i < 0 {
+		return ErrNoProposal
+	}
+	now, p := a.Now(), stored[i]
+	if p.Status != store.Pending || !now.Before(p.Expires) {
+		return ErrDecided
+	}
+	if !approve {
+		if ok, err := a.Store.Reject(id, now); err != nil || ok {
+			return err
+		}
+		return ErrDecided
+	}
+	change, err := p.Content()
+	if err != nil {
+		return err
+	}
+	// It takes effect now, which also keeps it out of this day's system prompt.
+	created := now.UTC().Truncate(time.Millisecond)
+	for i := range change.Add {
+		change.Add[i].Created = created
+	}
+	for i := range change.AddEvents {
+		change.AddEvents[i].Created = created
+	}
+	status, err := a.Store.Approve(id, change, now)
+	switch {
+	case err != nil:
+		return err
+	case status == store.Outdated:
+		return ErrOutdated
+	case status == "":
+		return ErrDecided
+	}
+	return nil
+}
+
+// proposalLines tells the model what waits and what was lately decided.
+func (a *Assistant) proposalLines(now time.Time) (string, error) {
+	all, err := a.Proposals()
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, p := range all {
+		closed := p.Decided
+		if p.Status == expired {
+			closed = p.Expires
+		}
+		if p.Status != store.Pending && now.Sub(closed) >= proposalLasts {
+			continue
+		}
+		status := p.Status
+		switch status {
+		case store.Pending:
+			status = "waits for the user's tap, not done"
+		case store.Outdated:
+			status = "not done, as it had changed"
+		}
+		fmt.Fprintf(&b, "- %s: %s\n", status, strings.ReplaceAll(p.Text, "\n", " "))
+	}
+	if b.Len() == 0 {
+		return "", nil
+	}
+	return "Your proposals:\n" + b.String(), nil
+}

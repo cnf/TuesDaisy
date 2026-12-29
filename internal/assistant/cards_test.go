@@ -109,7 +109,7 @@ func TestHiddenCardLeavesTheRest(t *testing.T) {
 		t.Fatal(got)
 	}
 	// Moving the appointment is news.
-	if _, err := f.changeEvent(&turn{}, input{ID: "e1", Start: "2027-06-07 16:00"}); err != nil {
+	if _, err := f.alter(&turn{}, "calendar_change", input{ID: "e1", Start: "2027-06-07 16:00"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.titles(t); got != "dentist" {
@@ -249,7 +249,7 @@ func TestCardForAnEventFurtherOff(t *testing.T) {
 	}
 	f.show(t, fmt.Sprintf(card, "dentist"))
 	// It follows the event.
-	if _, err := f.changeEvent(&turn{}, input{ID: "e1", Title: "dental surgeon", Start: "2027-06-21 09:00"}); err != nil {
+	if _, err := f.alter(&turn{}, "calendar_change", input{ID: "e1", Title: "dental surgeon", Start: "2027-06-21 09:00"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.titles(t); got != "dental surgeon" {

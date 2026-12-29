@@ -301,7 +301,11 @@ func (a *Assistant) standing(now time.Time, due *store.Trigger) (string, error) 
 		return "", err
 	}
 	signals, err := a.signalLines()
-	return agenda + timerLines(waiting) + cardLines(cards) + signals, err
+	if err != nil {
+		return "", err
+	}
+	proposals, err := a.proposalLines(now)
+	return agenda + timerLines(waiting) + cardLines(cards) + signals + proposals, err
 }
 
 // prompt builds the request for one exchange: answering the newest message, or
