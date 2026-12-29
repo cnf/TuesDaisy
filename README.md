@@ -31,7 +31,9 @@ Phase 5: reminders, checks and notifications.
   what you ask for in your calendar goes here too. Subscribe to
   `http://HOST:8484/calendar.ics` with a client that fetches on the device
   (Google's servers cannot reach a tailnet address).
-- **yours**: read-only, from the private `.ics` links in `TUESDAISY_CALENDAR_URL`
+- **yours**: read-only, as many as you like, from the private `.ics` links in
+  `TUESDAISY_CALENDAR_URL`, separated by commas. Put a name in front to let the
+  assistant tell them apart: `TripIt=https://...,Work=https://...` (no spaces)
   (Google: calendar settings, "Secret address in iCal format"). The link is a
   password: keep it out of the repo. Read every 10 minutes, held in memory only.
 
@@ -239,7 +241,7 @@ delete the log. Keep them to localhost, or to a tailnet you trust.
 | `TUESDAISY_TAILSCALE` | none | machine name on your tailnet; off if not set |
 | `TUESDAISY_DATA` | `~/.local/share/tuesdaisy` | database and forget journal |
 | `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
-| `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
+| `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links as `LINK` or `NAME=LINK`, comma separated |
 | `TUESDAISY_GOOGLE_CALENDAR` | none | ID of the Google calendar to write to |
 | `TUESDAISY_GOOGLE_KEY` | none | contents of the service account's JSON key |
 | `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
