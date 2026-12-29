@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "complexity",
+      "type": "max_cyclomatic_complexity",
+      "max_complexity": 15,
+      "include_paths": [
+        "*.go",
+        "**/*.go",
+        "internal/server/static/app.js"
+      ],
+      "exclude_paths": [
+        "*_test.go",
+        "**/*_test.go"
+      ],
+      "ratchet_file": "complexity.json",
+      "message": "Split the function. Do not raise a ceiling in complexity.json without asking."
+    },
+    {
+      "id": "only-store-uses-sql",
+      "type": "forbid_content",
+      "regex": "\"(database/sql|modernc\\.org/sqlite)\"",
+      "include_paths": [
+        "*.go",
+        "**/*.go"
+      ],
+      "exclude_paths": [
+        "internal/store/**",
+        ".devenv/**",
+        "build/**"
+      ],
+      "message": "Only internal/store talks to the database."
+    },
+    {
+      "id": "store-is-independent",
+      "type": "forbid_dependency",
+      "relations": [
+        "depends-on"
+      ],
+      "from_paths": [
+        "internal/store/**"
+      ],
+      "to_paths": [
+        "internal/**"
+      ],
+      "to_exclude_paths": [
+        "internal/store/**"
+      ],
+      "message": "internal/store imports no other internal package."
+    },
+    {
+      "id": "only-main-wires-server",
+      "type": "forbid_dependency",
+      "relations": [
+        "depends-on"
+      ],
+      "from_paths": [
+        "internal/**"
+      ],
+      "from_exclude_paths": [
+        "internal/server/**"
+      ],
+      "to_paths": [
+        "internal/server/**"
+      ],
+      "message": "Only main.go imports internal/server."
+    },
+    {
+      "id": "only-main-wires-tailnet",
+      "type": "forbid_dependency",
+      "relations": [
+        "depends-on"
+      ],
+      "from_paths": [
+        "internal/**"
+      ],
+      "from_exclude_paths": [
+        "internal/tailnet/**"
+      ],
+      "to_paths": [
+        "internal/tailnet/**"
+      ],
+      "message": "Only main.go imports internal/tailnet."
+    }
+  ]
+}

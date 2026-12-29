@@ -1,3 +1,4 @@
 build/
 .devenv*
 devenv.local.nix
+.warlock/
