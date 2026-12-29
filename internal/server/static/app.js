@@ -464,7 +464,7 @@ $("timers").addEventListener("click", showTimers);
 $("notify").addEventListener("click", async () => {
   try {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-      throw new Error("needs HTTPS (see the README), and on iPhone the page added to the home screen");
+      throw new Error("needs HTTPS (see Getting started in the docs), and on iPhone the page added to the home screen");
     }
     if ((await Notification.requestPermission()) !== "granted") throw new Error("permission was not given");
     const { key } = await api("api/push");

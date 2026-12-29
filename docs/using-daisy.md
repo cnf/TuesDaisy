@@ -1,0 +1,108 @@
+# Using Daisy
+
+Just talk to her. There is one conversation, and it goes on.
+
+The bar at the top has:
+
+- **the gauge**: how full her view of the conversation is. She tidies up when it is full.
+- **Links**: every web page she opened
+- **Timers**: the next brief, reminders and checks
+- **Memory**: what she knows, her settings, and what each cleanup did
+- **Approvals**: what she asked to change
+- **Search**: the whole log
+
+## Memory
+
+She sees her **notes**, which are dated sentences about lasting facts and open matters, and
+the recent messages. Everything older is in the log, which she can search.
+
+- **At night** she goes over the day and decides what to note, change or drop. This happens
+  during your usual night, after an hour of quiet. She learns that from the last 14 days,
+  and assumes 23:00 to 07:00 until then.
+- **When the gauge is full** she does the same for the older part.
+- Your day ends at 04:00, not at midnight.
+- A backup is made before each cleanup.
+
+To correct her, say "that's wrong". **Memory** shows what is in view, what left it in the
+last two weeks, and what each cleanup did and why.
+
+### Forgetting
+
+Say "forget that" to erase something for good. A note goes together with the message it
+came from and the reply to it. The same goes for timers, cards and proposals made from
+it. If you later restore an old backup, it stays forgotten.
+
+It does not reach what is outside Tuesdaisy: events in Google Calendar, and whatever your
+model provider keeps.
+
+## Timers
+
+- **Reminder:** sends you a message at a time. **Check:** the assistant runs
+  again then, looks things up, and tells you the outcome.
+- Every timer shows in the chat where it was set and under **Timers**, where you
+  can cancel it. A check may set one follow-up, at most three in a row.
+- A check runs unattended, so it has the limits of a turn that read the web: it can
+  propose changes to notes and events, and cannot erase or touch other timers.
+- A timer missed while Tuesdaisy was not running fires at the next start.
+
+Things that repeat belong in a [calendar](calendars.md), which can remind you too. For
+"every 3 hours", ask for a daily entry that says so: the morning brief sets the timers for
+that day.
+
+## Morning brief
+
+Every day at 10:00 she looks at your calendar, open matters and the weather, sets
+timers for entries like "every 3 hours", and tells you what matters.
+
+- Say "do my brief at 11:30 from now on" to change the time, or turn it off.
+- If you write in the four hours before it, after some sleep, the brief comes with that
+  reply instead.
+- Write in the six hours before it without having slept, and she asks whether you are
+  still up or already up, once a night. "Already up" gets you the brief at once, "still
+  up" leaves it for its time. Your answers are kept, to learn your sleep from later.
+- If Tuesdaisy was not running, it comes up to six hours late, then not at all.
+- If [Home Assistant](connections.md#home-assistant) tells when you get up, the brief comes
+  shortly after that.
+
+## Cards
+
+Appointments and timers of the next 24 hours, and what Daisy puts up herself, stay in
+view: in a column beside the chat on a wide screen, in a strip above it on a phone (tap
+to open).
+
+- At most five: soonest first, then those without a time, then all-day events.
+  Up to three can be Daisy's; appointments and timers need no model.
+- **Daisy's cards** hold an answer that stays useful, like the weather, with the time
+  it was written and an end she picks (three days at most). They do not refresh.
+  Text from the web names its source.
+- Ask about an appointment further off and she can put that up too. The card follows
+  her own and the shared calendar; an entry of yours that moves loses it.
+- A card goes when the event ends or the timer fires. If the end is not known, it
+  goes an hour after the start.
+- Forgetting a message or event takes the cards made from it.
+- × hides a card on every device. The event or timer itself stays, and an event that
+  moves shows again.
+
+## Approvals
+
+A web page could talk the assistant into something, and nobody watches a check. So a
+change to notes or events that comes out of either is proposed first.
+
+- It shows in the chat and under **Approvals** with **Approve** and **Reject**. Only that
+  tap counts: saying yes in the chat does nothing.
+- What you see is written by the program, not the model, and is exactly what is done.
+- If the note or event changed in the meantime, nothing is done. After 24 hours it
+  expires.
+- **Approvals** keeps the record of what was asked and what became of it. Forgetting a
+  message, note or event takes along what was proposed about it.
+- What you ask for in the chat yourself is done at once, except in your Google
+  calendar: every change there needs the tap.
+
+## Attitude and settings
+
+Daisy starts out optimistic, sometimes a bit sarcastic, with comebacks and some teasing.
+Tell her what you would rather have ("less teasing", "drier") and she keeps it, or ask
+for the default back. It is her tone only: it does not change facts or what she may do.
+
+Settings, such as this and the time of the brief, are kept in the database and its
+backups. **Memory** on the page lists them.
