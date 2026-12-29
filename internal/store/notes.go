@@ -231,70 +231,75 @@ func (s *Store) Load(snap Snapshot) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	newest := s.last
-	err := s.transaction(func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers)").Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			return fmt.Errorf("the database already holds %d items; a full restore needs an empty one", n)
-		}
-		for _, m := range snap.Messages {
-			if _, err := putMessage(tx, m); err != nil {
-				return fmt.Errorf("message %s: %w", m.ID, err)
-			}
-			newest = max(newest, m.At.UnixMilli())
-		}
-		for _, note := range snap.Notes {
-			if _, err := putNote(tx, note); err != nil {
-				return fmt.Errorf("note %s: %w", note.ID, err)
-			}
-		}
-		for _, e := range snap.Events {
-			if _, err := putEvent(tx, e); err != nil {
-				return fmt.Errorf("event %s: %w", e.ID, err)
-			}
-		}
-		for _, f := range snap.Fetches {
-			if _, err := putFetch(tx, f); err != nil {
-				return fmt.Errorf("fetch %s: %w", f.ID, err)
-			}
-		}
-		for _, t := range snap.Triggers {
-			if _, err := putTrigger(tx, t); err != nil {
-				return fmt.Errorf("timer %s: %w", t.ID, err)
-			}
-		}
-		for _, c := range snap.Cards {
-			if _, err := putCard(tx, c); err != nil {
-				return fmt.Errorf("card %s: %w", c.ID, err)
-			}
-		}
-		for _, one := range snap.Settings {
-			if err := putSetting(tx, one); err != nil {
-				return fmt.Errorf("setting %s: %w", one.Key, err)
-			}
-		}
-		for _, w := range snap.Wakings {
-			if _, err := putWaking(tx, w); err != nil {
-				return fmt.Errorf("waking %s: %w", w.ID, err)
-			}
-		}
-		// Cleanups of an empty store have no meaning; replace them.
-		if _, err := tx.Exec("DELETE FROM cleanups"); err != nil {
-			return err
-		}
-		for _, c := range snap.Cleanups {
-			if err := putCleanup(tx, c); err != nil {
-				return fmt.Errorf("cleanup %s: %w", c.ID, err)
-			}
-		}
-		return nil
-	})
+	for _, m := range snap.Messages {
+		newest = max(newest, m.At.UnixMilli())
+	}
+	err := s.transaction(func(tx *sql.Tx) error { return fill(tx, snap) })
 	if err == nil {
 		s.last = newest
 	}
 	return err
+}
+
+// fill writes a snapshot into an empty database.
+func fill(tx *sql.Tx, snap Snapshot) error {
+	var n int
+	if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers)").Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("the database already holds %d items; a full restore needs an empty one", n)
+	}
+	for _, m := range snap.Messages {
+		if _, err := putMessage(tx, m); err != nil {
+			return fmt.Errorf("message %s: %w", m.ID, err)
+		}
+	}
+	for _, note := range snap.Notes {
+		if _, err := putNote(tx, note); err != nil {
+			return fmt.Errorf("note %s: %w", note.ID, err)
+		}
+	}
+	for _, e := range snap.Events {
+		if _, err := putEvent(tx, e); err != nil {
+			return fmt.Errorf("event %s: %w", e.ID, err)
+		}
+	}
+	for _, f := range snap.Fetches {
+		if _, err := putFetch(tx, f); err != nil {
+			return fmt.Errorf("fetch %s: %w", f.ID, err)
+		}
+	}
+	for _, t := range snap.Triggers {
+		if _, err := putTrigger(tx, t); err != nil {
+			return fmt.Errorf("timer %s: %w", t.ID, err)
+		}
+	}
+	for _, c := range snap.Cards {
+		if _, err := putCard(tx, c); err != nil {
+			return fmt.Errorf("card %s: %w", c.ID, err)
+		}
+	}
+	for _, one := range snap.Settings {
+		if err := putSetting(tx, one); err != nil {
+			return fmt.Errorf("setting %s: %w", one.Key, err)
+		}
+	}
+	for _, w := range snap.Wakings {
+		if _, err := putWaking(tx, w); err != nil {
+			return fmt.Errorf("waking %s: %w", w.ID, err)
+		}
+	}
+	// Cleanups of an empty store have no meaning; replace them.
+	if _, err := tx.Exec("DELETE FROM cleanups"); err != nil {
+		return err
+	}
+	for _, c := range snap.Cleanups {
+		if err := putCleanup(tx, c); err != nil {
+			return fmt.Errorf("cleanup %s: %w", c.ID, err)
+		}
+	}
+	return nil
 }
 
 // Related expands IDs to everything that forgetting them must remove. A message
