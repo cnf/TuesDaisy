@@ -15,7 +15,7 @@ type Event struct {
 	Title    string `json:"title"`
 	Location string `json:"location,omitempty"`
 	// Start and End are yyyy-mm-dd for all-day events, End being the last day,
-	// and RFC 3339 otherwise.
+	// and RFC 3339 otherwise, End being the same as Start if it is not known.
 	Start        string    `json:"start"`
 	End          string    `json:"end"`
 	Tentative    bool      `json:"tentative,omitempty"`

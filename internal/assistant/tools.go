@@ -36,7 +36,7 @@ var tools = []json.RawMessage{
 	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event and timer ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
 		`"items":{"type":"array","items":{"type":"string"}}`, `"items"`),
 	tool("calendar_add", "Put a dated thing in a calendar. Times are local: yyyy-mm-dd for all day, else yyyy-mm-dd HH:MM.",
-		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day"},`+
+		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day; omit if the user gave none"},`+
 			`"location":{"type":"string"},"tentative":{"type":"boolean"},`+
 			`"calendar":{"type":"string","enum":["own","shared"],"description":"shared only if the user asked for it in their calendar"}`, `"title","start","calendar"`),
 	tool("calendar_change", "Change an event. Pass only what changes.",

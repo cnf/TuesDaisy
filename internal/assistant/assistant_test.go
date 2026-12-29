@@ -264,6 +264,19 @@ func TestCalendarTools(t *testing.T) {
 	}
 }
 
+func TestUnknownEndIsNotInvented(t *testing.T) {
+	f := setup(t)
+	f.chat.then(call("calendar_add", args(`{"title":"Dentist","start":"2027-06-09 09:00","calendar":"own"}`)), say("ok"))
+	f.send(t, "dentist wednesday at 9")
+	id := f.events(t)[0].UID
+	f.chat.then(call("calendar_change", args(`{"id":%q,"start":"2027-06-10 11:00"}`, id)), say("moved"))
+	f.send(t, "moved to thursday 11")
+	f.send(t, "when is it")
+	if got := last(f.chat.seen[len(f.chat.seen)-1]); !strings.Contains(got, "Thu 2027-06-10 11:00 (end not known): Dentist") {
+		t.Fatal(got)
+	}
+}
+
 func TestCleanupKeepsDatesInTheCalendar(t *testing.T) {
 	f := setup(t)
 	f.chat.then(call("calendar_add", args(`{"title":"Lisbon","start":"2027-07-01","calendar":"own"}`)), say("ok"))

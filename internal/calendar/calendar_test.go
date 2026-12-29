@@ -106,6 +106,17 @@ func TestEncodeRoundTrip(t *testing.T) {
 	}
 }
 
+func TestEncodeUnknownEnd(t *testing.T) {
+	e, err := FromStored(store.Event{UID: "e1", Title: "Dentist", Start: "2027-06-24T09:00:00+02:00", End: "2027-06-24T09:00:00+02:00"}, brussels(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := Encode([]Event{e}, time.Now())
+	if err != nil || !strings.Contains(string(data), "DTEND:20270624T080000Z") {
+		t.Fatal(string(data), err)
+	}
+}
+
 func TestFeeds(t *testing.T) {
 	status := http.StatusOK
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

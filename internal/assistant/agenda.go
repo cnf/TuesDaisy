@@ -59,6 +59,8 @@ func eventLine(b *strings.Builder, e calendar.Event) {
 			b.WriteString(" to " + e.End.Format(day+" 15:04"))
 		case e.End.After(e.Start):
 			b.WriteString("-" + e.End.Format("15:04"))
+		default:
+			b.WriteString(" (end not known)")
 		}
 		b.WriteString(": ")
 	}
@@ -137,9 +139,8 @@ func checkEvent(e store.Event, loc *time.Location) (store.Event, error) {
 	}
 	e.Start = start
 	if e.End == "" || e.End == "null" {
-		if e.End = start; !allDay {
-			e.End = from.Add(time.Hour).Format(time.RFC3339)
-		}
+		// For a timed event, ending at its start means the end is not known.
+		e.End = start
 		return e, nil
 	}
 	end, to, endAllDay, err := when(e.End, loc)

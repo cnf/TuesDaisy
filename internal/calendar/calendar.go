@@ -96,7 +96,12 @@ func Encode(events []Event, now time.Time) ([]byte, error) {
 			}
 		} else {
 			out.Props.SetDateTime(ical.PropDateTimeStart, e.Start.UTC())
-			out.Props.SetDateTime(ical.PropDateTimeEnd, e.End.UTC())
+			end := e.End
+			if !end.After(e.Start) {
+				// End not known; an hour keeps it visible in calendar apps.
+				end = e.Start.Add(time.Hour)
+			}
+			out.Props.SetDateTime(ical.PropDateTimeEnd, end.UTC())
 		}
 		out.Props.SetText(ical.PropSummary, e.Title)
 		if e.Location != "" {
