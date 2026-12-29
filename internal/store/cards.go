@@ -40,6 +40,15 @@ func (s *Store) ShowCard(id string) error {
 	return err
 }
 
+// Weather is what a card about the weather shows besides its text. Sky is empty
+// for any other card.
+type Weather struct {
+	Sky  string `json:"sky"`
+	Temp int    `json:"temp"`
+	High int    `json:"high"`
+	Low  int    `json:"low"`
+}
+
 // Card is a note the assistant put on screen for a while. With Event set it
 // stands for a calendar entry and holds none of its text.
 type Card struct {
@@ -52,11 +61,13 @@ type Card struct {
 	Created time.Time `json:"created_at"`
 	Expires time.Time `json:"expires_at"`
 	Source  string    `json:"source,omitempty"` // message it came from
+	Weather Weather   `json:"weather,omitzero"`
 }
 
 func putCard(x execer, c Card) (bool, error) {
-	return inserted(x.Exec("INSERT INTO cards (id, title, text, url, event, at, created, expires, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		c.ID, c.Title, c.Text, c.URL, c.Event, millis(c.At), millis(c.Created), millis(c.Expires), c.Source))
+	return inserted(x.Exec("INSERT INTO cards (id, title, text, url, event, at, created, expires, source, sky, temp, high, low) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		c.ID, c.Title, c.Text, c.URL, c.Event, millis(c.At), millis(c.Created), millis(c.Expires), c.Source,
+		c.Weather.Sky, c.Weather.Temp, c.Weather.High, c.Weather.Low))
 }
 
 // PutCard inserts an existing card (restore). It reports false if present.
@@ -86,7 +97,7 @@ func (s *Store) RemoveCard(id string) error {
 
 // Cards returns the assistant's cards, oldest first, expired ones included.
 func (s *Store) Cards() (out []Card, err error) {
-	rows, err := s.db.Query("SELECT id, title, text, url, event, at, created, expires, source FROM cards ORDER BY created, n")
+	rows, err := s.db.Query("SELECT id, title, text, url, event, at, created, expires, source, sky, temp, high, low FROM cards ORDER BY created, n")
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +106,8 @@ func (s *Store) Cards() (out []Card, err error) {
 	for rows.Next() {
 		var c Card
 		var at, created, expires int64
-		if err := rows.Scan(&c.ID, &c.Title, &c.Text, &c.URL, &c.Event, &at, &created, &expires, &c.Source); err != nil {
+		if err := rows.Scan(&c.ID, &c.Title, &c.Text, &c.URL, &c.Event, &at, &created, &expires, &c.Source,
+			&c.Weather.Sky, &c.Weather.Temp, &c.Weather.High, &c.Weather.Low); err != nil {
 			return nil, err
 		}
 		c.At, c.Created, c.Expires = fromMillis(at), fromMillis(created), fromMillis(expires)

@@ -54,6 +54,7 @@ var tools = []json.RawMessage{
 			`"until":{"type":"string","description":"when it stops being useful, usually within hours; local yyyy-mm-dd HH:MM"},`+
 			`"at":{"type":"string","description":"the time it is about, such as a departure; yyyy-mm-dd HH:MM; omit if none"},`+
 			`"url":{"type":"string","description":"where it came from; needed if it is from the web"},`+
+			skyHelp()+
 			`"event_start":{"type":"string","description":"start of an event in any calendar, as listed"},"replaces":{"type":"string","description":"card id"}`, `"title","until"`),
 	tool("remove_card", "Take one of your cards off the screen.", `"id":{"type":"string"}`, `"id"`),
 	tool("change_setting", "Change one of your settings, only when the user asks for it. "+settingsHelp(), `"key":{"type":"string"},"value":{"type":"string"}`, `"key","value"`),
@@ -90,6 +91,10 @@ type input struct {
 	Key          string   `json:"key"`
 	Value        string   `json:"value"`
 	Status       string   `json:"status"`
+	Sky          string   `json:"sky"`
+	Temp         *float64 `json:"temp"`
+	High         *float64 `json:"high"`
+	Low          *float64 `json:"low"`
 	InMinutes    int      `json:"in_minutes"`
 }
 
