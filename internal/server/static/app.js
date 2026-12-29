@@ -82,18 +82,20 @@ async function decide(id, verb) {
 // proposalItem shows a change exactly as it would be made.
 function proposalItem(p) {
   const li = document.createElement("li");
-  li.className = "proposal";
-  const text = document.createElement("div");
-  text.className = "text";
-  text.textContent = p.text;
+  li.className = `proposal ${p.status}`;
+  // The part before the first colon says what kind of change it is.
+  const colon = p.text.indexOf(": ");
+  const kind = make("div", "kind", colon < 0 ? "Daisy asks" : p.text.slice(0, colon));
+  const text = make("div", "text", colon < 0 ? p.text : p.text.slice(colon + 2));
   const state = document.createElement("div");
   state.className = "address";
   state.textContent = proposalState(p);
-  li.append(text, state);
+  li.append(kind, text, state);
   if (p.status !== "pending") return li;
   const buttons = [["Approve", "approve"], ["Reject", "reject"]].map(([label, verb]) => {
     const button = document.createElement("button");
     button.type = "button";
+    button.className = verb;
     button.textContent = label;
     button.addEventListener("click", () => {
       for (const b of buttons) b.disabled = true;
@@ -162,70 +164,142 @@ function keepBottom(change) {
   if (atBottom) scroller.scrollTop = scroller.scrollHeight;
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+const skies = ["sun", "partly", "cloud", "fog", "rain", "snow", "storm", "night"]; // drawn in index.html
+
+function make(tag, name, ...children) {
+  const e = document.createElement(tag);
+  e.className = name;
+  e.append(...children);
+  return e;
+}
+
+function skyIcon(sky) {
+  const svg = document.createElementNS(SVG, "svg"), use = document.createElementNS(SVG, "use");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", `#sky-${sky}`);
+  svg.append(use);
+  return svg;
+}
+
+const word = (d, options) => d.toLocaleDateString("en", options);
+
+function drawDate(now) {
+  $("weekday").textContent = word(now, { weekday: "long" });
+  $("date").textContent = now.getDate();
+  $("month").textContent = word(now, { month: "long", year: "numeric" });
+}
+
+// slot splits a card's time in the hour it starts and the rest.
+function slot(c, now) {
+  if (!c.at || c.all_day) return ["", cardTime(c, now)];
+  const at = new Date(c.at), end = c.end ? new Date(c.end) : null;
+  const minutes = Math.ceil((at - now) / 60000);
+  const on = (d) => (day(d) === day(at) ? "" : `${day(d)} `);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const rest = [
+    minutes <= 0 && "now",
+    minutes > 0 && minutes < 60 && `in ${minutes} min`,
+    minutes > 0 && day(at) !== day(now) && (day(at) === day(tomorrow) ? "tomorrow" : day(at)),
+    end && `until ${on(end)}${clock(end)}`,
+  ];
+  return [clock(at), rest.filter(Boolean).join(", ")];
+}
+
+function hideButton(c) {
+  const hide = make("button", "hide", "×");
+  hide.type = "button";
+  hide.title = "Hide this card";
+  hide.setAttribute("aria-label", `Hide card: ${c.title}`);
+  hide.addEventListener("click", async () => {
+    try {
+      await api(`api/cards/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+    } catch (err) {
+      statusLine.textContent = err.message;
+    }
+    await refreshCards();
+  });
+  return hide;
+}
+
+// small is the line with details, and the source as a link.
+function small(c, parts) {
+  const line = make("div", "when", parts.filter(Boolean).join(" · "));
+  if (!c.url) return line;
+  const link = make("a", "", new URL(c.url).host);
+  link.href = c.url;
+  link.target = "_blank";
+  link.rel = "noreferrer noopener";
+  line.append(" · ", link);
+  return line;
+}
+
+function cardItem(c, next) {
+  const body = make("div", "body", make("div", "title", c.title));
+  if (c.text) body.append(make("div", "title", c.text));
+  body.append(small(c, [c.rest, c.location, c.asOf]));
+  return make("li", next ? "card next" : "card", make("time", "", c.hour), body, hideButton(c));
+}
+
+function drawSky(c) {
+  $("sky").hidden = !c;
+  if (!c) return;
+  const w = c.weather;
+  $("sky").className = `w-${w.sky}`;
+  const degrees = make("div", "degrees", `${w.temp}° `, make("small", "", `${w.high} / ${w.low}`));
+  $("sky").replaceChildren(skyIcon(w.sky), make("div", "", degrees, make("div", "", c.text || c.title)), small(c, [c.asOf]), hideButton(c));
+}
+
+function drawStrip(first, weather, more, now) {
+  const leaf = make("span", "mini", make("i", "", word(now, { weekday: "short" })), String(now.getDate()));
+  const next = first
+    ? make("span", "coming", make("b", "", first.title), make("span", "when", [first.time || first.text, more && `${more} more`].filter(Boolean).join(" · ")))
+    : make("span", "coming", make("span", "when", "Nothing coming up"));
+  $("strip").replaceChildren(leaf, next);
+  if (weather) $("strip").append(make("span", "chip", skyIcon(weather.weather.sky), `${weather.weather.temp}°`));
+}
+
+const nowLine = make("li", "now", make("span", ""));
 let dealt = "";
 
-function drawCards(cards) {
-  const now = new Date();
-  const items = cards.map((c) => ({
+function cardView(c, now) {
+  const [hour, rest] = slot(c, now);
+  const as = c.as_of ? new Date(c.as_of) : null;
+  return {
     id: c.id,
-    title: (c.kind === "event" || c.kind === "note" ? "" : c.kind === "check" ? "⏰ Check: " : "⏰ ") + c.title + (c.tentative ? " (tentative)" : ""),
-    time: cardTime(c, now),
+    title: ({ check: "⏰ Check: ", remind: "⏰ " }[c.kind] || "") + c.title + (c.tentative ? " (tentative)" : ""),
+    time: cardTime(c, now), hour, rest,
+    ahead: Boolean(c.at) && !c.all_day && new Date(c.at) > now,
+    passed: Boolean(c.at) && !c.all_day && new Date(c.at) <= now,
     location: c.location || "",
     text: c.text || "",
     url: /^https?:\/\//i.test(c.url || "") ? c.url : "",
-    asOf: c.as_of ? `as of ${day(new Date(c.as_of)) === day(now) ? "" : `${day(new Date(c.as_of))} `}${clock(new Date(c.as_of))}` : "",
-  }));
-  const key = JSON.stringify(items);
+    asOf: as ? `as of ${day(as) === day(now) ? "" : `${day(as)} `}${clock(as)}` : "",
+    weather: skies.includes(c.weather?.sky) ? c.weather : null,
+  };
+}
+
+function drawCards(cards) {
+  const now = new Date();
+  nowLine.children[0].textContent = clock(now);
+  const all = cards.map((c) => cardView(c, now));
+  const key = JSON.stringify([day(now), all]);
   if (key === dealt) return; // keeps the focus and scroll position
   dealt = key;
-  $("cards").hidden = !items.length;
-  if (!items.length) {
-    $("strip").setAttribute("aria-expanded", "false");
-    $("deck").replaceChildren();
-    return;
-  }
-  const more = items.length > 1 ? `+${items.length - 1} · ` : "";
-  $("strip").textContent = more + [items[0].time, items[0].title, items[0].text].filter(Boolean).join(" · ");
-  $("deck").replaceChildren(...items.map((c) => {
-    const li = document.createElement("li");
-    li.className = "card";
-    const title = document.createElement("div");
-    title.className = "title";
-    title.textContent = c.title;
-    const when = document.createElement("div");
-    when.className = "when";
-    when.textContent = [c.time, c.location, c.asOf].filter(Boolean).join(" · ");
-    const hide = document.createElement("button");
-    hide.type = "button";
-    hide.textContent = "×";
-    hide.title = "Hide this card";
-    hide.setAttribute("aria-label", `Hide card: ${c.title}`);
-    hide.addEventListener("click", async () => {
-      try {
-        await api(`api/cards/${encodeURIComponent(c.id)}`, { method: "DELETE" });
-      } catch (err) {
-        statusLine.textContent = err.message;
-      }
-      await refreshCards();
-    });
-    if (c.url) {
-      const link = document.createElement("a");
-      link.href = c.url;
-      link.target = "_blank";
-      link.rel = "noreferrer noopener";
-      link.textContent = new URL(c.url).host;
-      when.append(" · ", link);
-    }
-    const text = document.createElement("div");
-    text.className = "title";
-    text.textContent = c.text;
-    text.hidden = !c.text;
-    li.append(title, text, when, hide);
-    return li;
-  }));
+  // One sky is enough; a second weather card stays in the list.
+  const weather = all.find((c) => c.weather);
+  const items = all.filter((c) => c !== weather);
+  const next = items.find((c) => c.ahead);
+  const list = items.map((c) => cardItem(c, c === next));
+  list.splice(items.filter((c) => c.passed).length, 0, nowLine);
+  if (!items.length) list.push(make("li", "empty", "Nothing coming up"));
+  $("deck").replaceChildren(...list);
+  drawSky(weather);
+  drawStrip(items[0], weather, items.length - 1, now);
 }
 
 async function refreshCards() {
+  drawDate(new Date());
   try {
     const { cards } = await api("api/cards");
     keepBottom(() => drawCards(cards));
@@ -253,11 +327,14 @@ async function refresh(options) {
   timers = body.timers;
   proposals = body.proposals;
   const open = proposals.filter((p) => p.status === "pending").length;
-  $("approvals").textContent = open ? `Approvals (${open})` : "Approvals";
+  $("approvals").replaceChildren("Approvals", ...(open ? [make("span", "badge", String(open))] : []));
   const waiting = timers.filter((t) => t.status === "pending").length;
   $("timers").textContent = waiting ? `Timers (${waiting})` : "Timers";
-  $("gauge").value = body.fill;
-  $("gauge").title = `${Math.round(body.fill * 100)}% full; tidied up when full`;
+  // She loses her petals as she fills up, and has them back after tidying.
+  const left = 10 - Math.round(body.fill * 10);
+  [...$("petals").children].forEach((petal, i) => petal.toggleAttribute("hidden", i >= left));
+  $("full").textContent = `${Math.round(body.fill * 100)}% full; tidied up when full`;
+  $("gauge").setAttribute("aria-label", $("full").textContent);
   draw(options);
 }
 

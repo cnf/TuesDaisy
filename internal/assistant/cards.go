@@ -41,6 +41,8 @@ type Card struct {
 	Tentative bool      `json:"tentative,omitempty"`
 	Expires   time.Time `json:"expires_at"`
 
+	Weather store.Weather `json:"weather,omitzero"`
+
 	own  string    // ID of the assistant's card behind it, if any
 	over time.Time // when what it stands for is over, if that is after Expires
 }
@@ -121,7 +123,7 @@ func (a *Assistant) ownCards(now time.Time) ([]Card, error) {
 	}
 	var out []Card
 	for _, s := range stored {
-		c := Card{ID: s.ID, Kind: "note", Title: s.Title, Text: s.Text, URL: s.URL, AsOf: s.Created, At: s.At, Expires: s.Expires}
+		c := Card{ID: s.ID, Kind: "note", Title: s.Title, Text: s.Text, URL: s.URL, AsOf: s.Created, At: s.At, Expires: s.Expires, Weather: s.Weather}
 		if s.Event != "" {
 			e, err := a.eventFor(s, now.Location())
 			if err != nil {
@@ -152,7 +154,7 @@ func cardLines(cards []Card) string {
 	var b strings.Builder
 	b.WriteString("Your cards on screen:\n")
 	for _, c := range cards {
-		fmt.Fprintf(&b, "- [%s] %s", c.own, c.Title)
+		fmt.Fprintf(&b, "- [%s] %s%s", c.own, c.Title, weatherText(c.Weather))
 		if c.Text != "" {
 			b.WriteString(": " + c.Text)
 		}
@@ -187,7 +189,7 @@ func (a *Assistant) showCard(t *turn, in input) (string, error) {
 		}
 		card.Event, card.At, shown = eventKey(e), e.Start.UTC(), eventCard(e).ID
 	} else {
-		card.Title, card.Text = cardText(in.Title), cardText(in.Text)
+		card.Title, card.Text, card.Weather = cardText(in.Title), cardText(in.Text), in.weather()
 		if card.Title == "" || len([]rune(card.Title)) > maxCardTitle || len([]rune(card.Text)) > maxCardText {
 			return "", fmt.Errorf("a card has a title of at most %d characters and a text of at most %d", maxCardTitle, maxCardText)
 		}
@@ -227,7 +229,7 @@ func (a *Assistant) showCard(t *turn, in input) (string, error) {
 	if err := a.Store.SetCard(card, replaces, now); err != nil {
 		return "", err
 	}
-	return "on screen as " + card.ID, a.Store.ShowCard(shown)
+	return "on screen as " + card.ID + in.plainNote(card.Weather), a.Store.ShowCard(shown)
 }
 
 // findEvent finds the event that starts at start, by title if there are more.

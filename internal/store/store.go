@@ -117,7 +117,11 @@ CREATE TABLE IF NOT EXISTS cards (
 	at      INTEGER NOT NULL,
 	created INTEGER NOT NULL,
 	expires INTEGER NOT NULL,
-	source  TEXT NOT NULL
+	source  TEXT NOT NULL,
+	sky     TEXT NOT NULL DEFAULT '',
+	temp    INTEGER NOT NULL DEFAULT 0,
+	high    INTEGER NOT NULL DEFAULT 0,
+	low     INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS settings (
 	key     TEXT PRIMARY KEY,
@@ -214,6 +218,10 @@ func migrate(db *sql.DB) error {
 		{"events", "remind", "INTEGER NOT NULL DEFAULT 0"},
 		{"events", "lead", "INTEGER NOT NULL DEFAULT 0"},
 		{"triggers", "event", "TEXT NOT NULL DEFAULT ''"},
+		{"cards", "sky", "TEXT NOT NULL DEFAULT ''"},
+		{"cards", "temp", "INTEGER NOT NULL DEFAULT 0"},
+		{"cards", "high", "INTEGER NOT NULL DEFAULT 0"},
+		{"cards", "low", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		var n int
 		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", c.table, c.column).Scan(&n); err != nil {
@@ -226,7 +234,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 10")
+	_, err := db.Exec("PRAGMA user_version = 11")
 	return err
 }
 

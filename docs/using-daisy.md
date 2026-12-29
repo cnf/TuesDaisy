@@ -4,7 +4,8 @@ Just talk to her. There is one conversation, and it goes on.
 
 The bar at the top has:
 
-- **the gauge**: how full her view of the conversation is. She tidies up when it is full.
+- **the daisy**: how full her view of the conversation is. She loses petals as it fills up,
+  and gets them back when she tidies up.
 - **Links**: every web page she opened
 - **Timers**: the next brief, reminders and checks
 - **Memory**: what she knows, her settings, and what each cleanup did
@@ -19,7 +20,7 @@ the recent messages. Everything older is in the log, which she can search.
 - **At night** she goes over the day and decides what to note, change or drop. This happens
   during your usual night, after an hour of quiet. She learns that from the last 14 days,
   and assumes 23:00 to 07:00 until then.
-- **When the gauge is full** she does the same for the older part.
+- **When the daisy is bare** she does the same for the older part.
 - Your day ends at 04:00, not at midnight.
 - A backup is made before each cleanup.
 
@@ -67,14 +68,16 @@ timers for entries like "every 3 hours", and tells you what matters.
 ## Cards
 
 Appointments and timers of the next 24 hours, and what Daisy puts up herself, stay in
-view: in a column beside the chat on a wide screen, in a strip above it on a phone (tap
-to open).
+view on a calendar leaf: beside the chat on a wide screen, as a strip above it on a phone
+(tap to open). The orange line is now, the orange edge marks what comes next.
 
 - At most five: soonest first, then those without a time, then all-day events.
   Up to three can be Daisy's; appointments and timers need no model.
 - **Daisy's cards** hold an answer that stays useful, like the weather, with the time
   it was written and an end she picks (three days at most). They do not refresh.
   Text from the web names its source.
+- **The weather** is drawn at the bottom of the leaf, if she knows the kind of weather, the
+  temperature, and the day's high and low. Otherwise it is a plain card.
 - Ask about an appointment further off and she can put that up too. The card follows
   her own and the shared calendar; an entry of yours that moves loses it.
 - A card goes when the event ends or the timer fires. If the end is not known, it
