@@ -89,8 +89,94 @@ function draw({ stick = false } = {}) {
   if (stick || atBottom) scroller.scrollTop = scroller.scrollHeight;
 }
 
+// cardTime says when a card's event is, as seen from now.
+function cardTime(c, now) {
+  const at = new Date(c.at), end = c.end ? new Date(c.end) : null;
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const on = (d) => (day(d) === day(now) ? "" : day(d) === day(tomorrow) ? "tomorrow " : `${day(d)} `);
+  if (c.all_day) {
+    const last = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+    const until = day(last) > day(at) && day(last) > day(now) ? `, until ${on(last).trim()}` : "";
+    return (at > now ? on(at) : "") + "all day" + until;
+  }
+  if (at <= now) return end ? `now, until ${on(end)}${clock(end)}` : `since ${clock(at)}`;
+  const minutes = Math.ceil((at - now) / 60000);
+  if (minutes < 60) return `${clock(at)}, in ${minutes} min`;
+  return on(at) + clock(at) + (end ? `-${on(end) === on(at) ? "" : on(end)}${clock(end)}` : "");
+}
+
+// keepBottom keeps the newest message in view when the cards change the chat's size.
+function keepBottom(change) {
+  const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  change();
+  if (atBottom) scroller.scrollTop = scroller.scrollHeight;
+}
+
+let dealt = "";
+
+function drawCards(cards) {
+  const now = new Date();
+  const items = cards.map((c) => ({
+    id: c.id,
+    title: (c.kind === "event" ? "" : c.kind === "check" ? "⏰ Check: " : "⏰ ") + c.title + (c.tentative ? " (tentative)" : ""),
+    time: cardTime(c, now),
+    location: c.location || "",
+  }));
+  const key = JSON.stringify(items);
+  if (key === dealt) return; // keeps the focus and scroll position
+  dealt = key;
+  $("cards").hidden = !items.length;
+  if (!items.length) {
+    $("strip").setAttribute("aria-expanded", "false");
+    $("deck").replaceChildren();
+    return;
+  }
+  const more = items.length > 1 ? `+${items.length - 1} · ` : "";
+  $("strip").textContent = `${more}${items[0].time} · ${items[0].title}`;
+  $("deck").replaceChildren(...items.map((c) => {
+    const li = document.createElement("li");
+    li.className = "card";
+    const title = document.createElement("div");
+    title.className = "title";
+    title.textContent = c.title;
+    const when = document.createElement("div");
+    when.className = "when";
+    when.textContent = [c.time, c.location].filter(Boolean).join(" · ");
+    const hide = document.createElement("button");
+    hide.type = "button";
+    hide.textContent = "×";
+    hide.title = "Hide this card";
+    hide.setAttribute("aria-label", `Hide card: ${c.title}`);
+    hide.addEventListener("click", async () => {
+      try {
+        await api(`api/cards/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+      } catch (err) {
+        statusLine.textContent = err.message;
+      }
+      await refreshCards();
+    });
+    li.append(title, when, hide);
+    return li;
+  }));
+}
+
+async function refreshCards() {
+  try {
+    const { cards } = await api("api/cards");
+    keepBottom(() => drawCards(cards));
+  } catch {
+    // The chat reports connection trouble; the next poll tries again.
+  }
+}
+
+$("strip").addEventListener("click", () => {
+  const open = $("strip").getAttribute("aria-expanded") === "true";
+  keepBottom(() => $("strip").setAttribute("aria-expanded", String(!open)));
+});
+
 // refresh picks up what other devices said, and what was forgotten.
 async function refresh(options) {
+  refreshCards();
   const body = await api("api/messages");
   const latest = body.messages;
   // Keep older pages only if they still join up with the newest one.

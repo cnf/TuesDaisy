@@ -55,6 +55,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/memory", s.memory)
 	mux.HandleFunc("GET /api/timers", s.timers)
 	mux.HandleFunc("DELETE /api/timers/{id}", s.cancelTimer)
+	mux.HandleFunc("GET /api/cards", s.cards)
+	mux.HandleFunc("DELETE /api/cards/{id}", s.hideCard)
 	mux.HandleFunc("GET /api/push", s.pushKey)
 	mux.HandleFunc("POST /api/push", s.subscribe)
 	mux.HandleFunc("GET /api/fetches", s.fetches)
@@ -216,6 +218,26 @@ func (s *Server) timers(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) cancelTimer(w http.ResponseWriter, r *http.Request) {
 	switch err := s.Assistant.Cancel(r.PathValue("id")); {
 	case errors.Is(err, assistant.ErrNoTimer):
+		fail(w, http.StatusNotFound, err)
+	case err != nil:
+		fail(w, http.StatusInternalServerError, err)
+	default:
+		reply(w, http.StatusOK, map[string]string{})
+	}
+}
+
+func (s *Server) cards(w http.ResponseWriter, _ *http.Request) {
+	cards, err := s.Assistant.Cards()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"cards": cards})
+}
+
+func (s *Server) hideCard(w http.ResponseWriter, r *http.Request) {
+	switch err := s.Assistant.HideCard(r.PathValue("id")); {
+	case errors.Is(err, assistant.ErrNoCard):
 		fail(w, http.StatusNotFound, err)
 	case err != nil:
 		fail(w, http.StatusInternalServerError, err)

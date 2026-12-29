@@ -58,6 +58,17 @@ a link whose text does not name its host gets the host added.
   notes, events or other timers, erase, or write to your calendar.
 - A timer missed while Tuesdaisy was not running fires at the next start.
 
+## Cards
+
+Appointments and timers of the next 24 hours stay in view: in a column beside the
+chat on a wide screen, in a strip above it on a phone (tap to open).
+
+- At most five, soonest first, all-day events last. No model is involved.
+- A card goes when the event ends or the timer fires. If the end is not known, it
+  goes an hour after the start.
+- × hides a card on every device. The event or timer itself stays, and an event that
+  moves shows again.
+
 ## Tailscale
 
 Optional. Set `TUESDAISY_TAILSCALE=daisy` and Tuesdaisy joins your tailnet as a
@@ -148,5 +159,7 @@ Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
 | `GET /api/events` | own and shared events, old versions included |
 | `GET /api/timers` | all timers |
 | `DELETE /api/timers/ID` | cancel a pending one |
+| `GET /api/cards` | the cards to show now, in order |
+| `DELETE /api/cards/ID` | hide a card |
 | `GET /api/fetches` | pages fetched, newest first |
 | `GET /api/cleanups` | what each cleanup added, changed and removed |

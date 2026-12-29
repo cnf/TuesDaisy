@@ -22,6 +22,10 @@
     <input id="query" type="search" placeholder="Search the log" aria-label="Search the log">
   </form>
 </header>
+<aside id="cards" aria-label="Coming up" hidden>
+  <button id="strip" type="button" aria-expanded="false" aria-controls="deck"></button>
+  <ol id="deck"></ol>
+</aside>
 <main id="scroll">
   <button id="older" type="button" hidden>Load older</button>
   <ol id="log"></ol>

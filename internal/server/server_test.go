@@ -184,3 +184,22 @@ func TestLocalOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestCards(t *testing.T) {
+	s, h := setup(t, &fake{}, 1000)
+	if got := strings.TrimSpace(do(h, "GET", "/api/cards", "").Body.String()); got != `{"cards":[]}` {
+		t.Fatal(got)
+	}
+	now := time.Now()
+	if _, err := s.Store.PutTrigger(store.Trigger{ID: "t1", Kind: "remind", Text: "laundry", At: now.Add(time.Hour), Created: now, Status: store.Pending}); err != nil {
+		t.Fatal(err)
+	}
+	if got := do(h, "GET", "/api/cards", "").Body.String(); !strings.Contains(got, `"title":"laundry"`) || strings.Contains(got, `"end"`) {
+		t.Fatal(got)
+	}
+	for _, want := range []int{200, 404} {
+		if w := do(h, "DELETE", "/api/cards/t1", ""); w.Code != want {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+}
