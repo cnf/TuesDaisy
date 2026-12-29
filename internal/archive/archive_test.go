@@ -145,7 +145,7 @@ func TestDamagedBackupRestoresNothing(t *testing.T) {
 	for name, bad := range map[string]string{
 		"no end line":    strings.Join(lines[:3], ""),
 		"record missing": lines[0] + lines[1] + lines[3],
-		"newer version":  strings.Replace(string(data), `"version":7`, `"version":8`, 1),
+		"newer version":  strings.Replace(string(data), `"version":8`, `"version":9`, 1),
 		"cut mid-line":   string(data[:len(data)-20]),
 	} {
 		b := open(t, t.TempDir())
@@ -246,6 +246,12 @@ func TestNotesAndCleanupsRoundTrip(t *testing.T) {
 	if _, err := a.Store.PutTrigger(timer); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.Store.SetSetting("brief_time", "11:30", "10:00", start, start); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.PutWaking(store.Waking{ID: "w1", At: at, Status: "still_up", Source: m.ID}); err != nil {
+		t.Fatal(err)
+	}
 	b := open(t, t.TempDir())
 	if _, err := b.Restore(backup(t, a, start)); err != nil {
 		t.Fatal(err)
@@ -255,7 +261,7 @@ func TestNotesAndCleanupsRoundTrip(t *testing.T) {
 	}
 	want, _ := a.Store.Snapshot()
 	got, _ := b.Store.Snapshot()
-	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || len(got.Events) != 1 || !slices.Equal(got.Cleanups, want.Cleanups) || len(got.Notes) != 2 {
+	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || len(got.Events) != 1 || !slices.Equal(got.Cleanups, want.Cleanups) || !slices.Equal(got.Settings, want.Settings) || len(got.Settings) != 1 || !slices.Equal(got.Wakings, want.Wakings) || len(got.Wakings) != 1 || len(got.Notes) != 2 {
 		t.Fatalf("%+v", got)
 	}
 }

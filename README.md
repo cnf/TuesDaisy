@@ -85,6 +85,21 @@ chat on a wide screen, in a strip above it on a phone (tap to open).
 - × hides a card on every device. The event or timer itself stays, and an event that
   moves shows again.
 
+## Morning brief
+
+Every day at 10:00 Daisy looks at your calendar, open matters and the weather, sets
+timers for entries like "every 3 hours", and tells you what matters.
+
+- Say "do my brief at 11:30 from now on" to change the time, or turn it off.
+- If you write in the four hours before it, after some sleep, the brief comes with that
+  reply instead.
+- Write in the six hours before it without having slept, and she asks whether you are
+  still up or already up, once a night. "Already up" gets you the brief at once, "still
+  up" leaves it for its time. Your answers are kept, to learn your sleep from later.
+- If Tuesdaisy was not running, it comes up to six hours late, then not at all.
+
+Settings are kept in the database and its backups. **Memory** on the page lists them.
+
 ## Tailscale
 
 Optional. Set `TUESDAISY_TAILSCALE=daisy` and Tuesdaisy joins your tailnet as a

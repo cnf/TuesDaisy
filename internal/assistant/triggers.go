@@ -70,7 +70,7 @@ func (a *Assistant) schedule(t *turn, in input) (string, error) {
 	if t.unattended {
 		depth = t.depth + 1
 	}
-	if t.unattended && t.followed {
+	if t.unattended && t.followed && !t.brief {
 		return "", errors.New("one follow-up per check")
 	}
 	if depth > maxDepth {
@@ -84,7 +84,11 @@ func (a *Assistant) schedule(t *turn, in input) (string, error) {
 		return "", fmt.Errorf("there are already %d timers; cancel some first", maxWaiting)
 	}
 	// A check that is retried must not set its follow-up twice.
-	if t.unattended && slices.ContainsFunc(waiting, func(o store.Trigger) bool { return o.ID != t.due && o.Kind == in.Kind && o.Text == text }) {
+	if t.unattended && slices.ContainsFunc(waiting, func(o store.Trigger) bool {
+		return o.ID != t.due && o.Kind == in.Kind && o.Text == text &&
+			// The brief may set the same thing for several times of the day.
+			(!t.brief || o.At.Equal(at.UTC().Truncate(time.Millisecond)))
+	}) {
 		return "that is already set", nil
 	}
 	trigger := store.Trigger{ID: store.NewID("t"), Kind: in.Kind, Text: text, At: at.UTC().Truncate(time.Millisecond),
@@ -135,6 +139,9 @@ func (a *Assistant) Timers(ctx context.Context) {
 func (a *Assistant) RunDue(ctx context.Context) {
 	if err := a.remind(ctx); err != nil {
 		log.Printf("reminders: %v", err)
+	}
+	if err := a.runBrief(ctx); err != nil {
+		log.Printf("morning brief: %v", err)
 	}
 	ran := map[string]bool{}
 	for ctx.Err() == nil {
@@ -207,7 +214,7 @@ func (a *Assistant) runNext(ctx context.Context, ran map[string]bool) (*store.Me
 // check has the model carry out a timer on its own. Nobody is watching, so it
 // gets no more rights than a turn that has read the web.
 func (a *Assistant) check(ctx context.Context, due store.Trigger, now time.Time) (string, string, error) {
-	messages, t, err := a.prompt(now, &due)
+	messages, t, err := a.prompt(now, &due, "")
 	if err != nil {
 		return "", "", err
 	}

@@ -19,6 +19,7 @@ type Memory struct {
 	Open     []store.Note `json:"open"`
 	Gone     []Item       `json:"gone"` // left view other than by a cleanup
 	Cleanups []Tidying    `json:"cleanups"`
+	Settings []Setting    `json:"settings"`
 }
 
 // Item is one note or event in that account.
@@ -55,6 +56,9 @@ func (a *Assistant) Memory() (Memory, error) {
 	out := Memory{Facts: []store.Note{}, Open: []store.Note{}, Gone: []Item{}, Cleanups: []Tidying{}}
 	notes, err := a.Store.Notes()
 	if err != nil {
+		return out, err
+	}
+	if out.Settings, err = a.Settings(); err != nil {
 		return out, err
 	}
 	events, err := a.Store.Events()

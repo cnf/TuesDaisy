@@ -227,7 +227,12 @@ func (s *Server) timers(w http.ResponseWriter, _ *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"timers": timers, "reminders": reminders})
+	brief, err := s.Assistant.NextBrief()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"timers": timers, "reminders": reminders, "brief_at": brief})
 }
 
 func (s *Server) cancelTimer(w http.ResponseWriter, r *http.Request) {

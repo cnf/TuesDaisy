@@ -58,6 +58,8 @@ type Snapshot struct {
 	Fetches  []Fetch
 	Triggers []Trigger
 	Cards    []Card
+	Settings []Setting
+	Wakings  []Waking
 	Cleanups []Cleanup
 }
 
@@ -214,6 +216,12 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Cards, err = s.Cards(); err != nil {
 		return out, err
 	}
+	if out.Settings, err = s.Settings(); err != nil {
+		return out, err
+	}
+	if out.Wakings, err = s.Wakings(); err != nil {
+		return out, err
+	}
 	out.Cleanups, err = s.Cleanups()
 	return out, err
 }
@@ -262,6 +270,16 @@ func (s *Store) Load(snap Snapshot) error {
 				return fmt.Errorf("card %s: %w", c.ID, err)
 			}
 		}
+		for _, one := range snap.Settings {
+			if err := putSetting(tx, one); err != nil {
+				return fmt.Errorf("setting %s: %w", one.Key, err)
+			}
+		}
+		for _, w := range snap.Wakings {
+			if _, err := putWaking(tx, w); err != nil {
+				return fmt.Errorf("waking %s: %w", w.ID, err)
+			}
+		}
 		// Cleanups of an empty store have no meaning; replace them.
 		if _, err := tx.Exec("DELETE FROM cleanups"); err != nil {
 			return err
@@ -303,6 +321,10 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	for _, id := range ids {
 		asked[id] = true
 	}
+	wakings, err := s.Wakings()
+	if err != nil {
+		return nil, err
+	}
 	// Versions of one note or event form a group.
 	type item struct{ id, source, group string }
 	var items []item
@@ -329,6 +351,9 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	for _, c := range cards {
 		items = append(items, item{c.ID, c.Source, c.ID})
 	}
+	for _, w := range wakings {
+		items = append(items, item{w.ID, w.Source, w.ID})
+	}
 	found := map[string]bool{}
 	for _, id := range ids {
 		if ok, err := s.has(id); err != nil {
@@ -350,6 +375,12 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	for _, t := range triggers {
 		if (t.Result != "" && asked[t.Result]) || (t.Event != "" && erase[Series(t.Event)]) {
 			erase[t.ID] = true
+		}
+	}
+	// The morning brief is itself the source of what it set up.
+	for _, it := range items {
+		if it.source != "" && erase[it.source] {
+			erase[it.group] = true
 		}
 	}
 	for _, it := range items {
@@ -416,7 +447,7 @@ func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM wakings WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

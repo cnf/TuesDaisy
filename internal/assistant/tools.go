@@ -56,6 +56,9 @@ var tools = []json.RawMessage{
 			`"url":{"type":"string","description":"where it came from; needed if it is from the web"},`+
 			`"event_start":{"type":"string","description":"start of an event in any calendar, as listed"},"replaces":{"type":"string","description":"card id"}`, `"title","until"`),
 	tool("remove_card", "Take one of your cards off the screen.", `"id":{"type":"string"}`, `"id"`),
+	tool("change_setting", "Change one of your settings, only when the user asks for it. "+settingsHelp(), `"key":{"type":"string"},"value":{"type":"string"}`, `"key","value"`),
+	tool("sleep_status", "Record it when the user says that they are still up (have not slept yet) or already up (for the day). Not for guesses.",
+		`"status":{"type":"string","enum":["still_up","already_up"]}`, `"status"`),
 	scheduleTool,
 	cancelTool,
 }
@@ -84,6 +87,9 @@ type input struct {
 	Occurrence   string   `json:"occurrence"`
 	At           string   `json:"at"`
 	EventStart   string   `json:"event_start"`
+	Key          string   `json:"key"`
+	Value        string   `json:"value"`
+	Status       string   `json:"status"`
 	InMinutes    int      `json:"in_minutes"`
 }
 
@@ -101,6 +107,7 @@ type turn struct {
 	depth      int
 	followed   bool   // a timer has been set in this turn
 	due        string // ID of the timer being run
+	brief      bool   // the morning brief is part of this turn
 }
 
 func (t *turn) ref(id string) string {
@@ -149,7 +156,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	now := a.Now()
 	// A web page must not get to change what is remembered or planned. Adding
 	// an event stays possible, for looking up a date and putting it down.
-	if t.readWeb && slices.Contains([]string{"remember", "drop_note", "forget", "calendar_change", "calendar_cancel", "cancel_timer"}, name) {
+	if t.readWeb && slices.Contains([]string{"remember", "drop_note", "forget", "calendar_change", "calendar_cancel", "cancel_timer", "change_setting", "sleep_status"}, name) {
 		return "", errors.New("not possible in a check or after reading the web; tell the user to ask again in a new message")
 	}
 	switch name {
@@ -183,15 +190,19 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	case "calendar_add":
 		return a.addEvent(t, in)
 	case "calendar_change":
-		return a.changeEvent(t, in)
+		return a.withTimerHint(a.changeEvent(t, in))
 	case "calendar_cancel":
-		return a.cancelEvent(in)
+		return a.withTimerHint(a.cancelEvent(in))
 	case "calendar_list":
 		return a.listEvents(in)
 	case "show_card":
 		return a.showCard(t, in)
 	case "remove_card":
 		return a.removeCard(in.ID)
+	case "change_setting":
+		return a.changeSetting(in.Key, in.Value)
+	case "sleep_status":
+		return a.sleepStatus(t, in.Status)
 	case "schedule":
 		return a.schedule(t, in)
 	case "cancel_timer":
@@ -263,8 +274,8 @@ func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, 
 			forgot.Timers++
 		case strings.HasPrefix(id, "k"):
 			forgot.Cards++
-		case strings.HasPrefix(id, "u"):
-			// Listed pages go with their message.
+		case strings.HasPrefix(id, "u"), strings.HasPrefix(id, "w"):
+			// Listed pages and wakings go with their message.
 		default:
 			forgot.Messages++
 		}

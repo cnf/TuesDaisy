@@ -119,6 +119,19 @@ CREATE TABLE IF NOT EXISTS cards (
 	expires INTEGER NOT NULL,
 	source  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS settings (
+	key     TEXT PRIMARY KEY,
+	value   TEXT NOT NULL,
+	changed INTEGER NOT NULL,
+	before  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wakings (
+	n      INTEGER PRIMARY KEY,
+	id     TEXT NOT NULL UNIQUE,
+	at     INTEGER NOT NULL,
+	status TEXT NOT NULL,
+	source TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS state (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL
@@ -194,7 +207,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 7")
+	_, err := db.Exec("PRAGMA user_version = 8")
 	return err
 }
 

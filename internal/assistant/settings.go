@@ -1,0 +1,117 @@
+package assistant
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Setting is a setting as the user sees it.
+type Setting struct {
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
+	About string `json:"about"`
+}
+
+const briefTime = "brief_time"
+
+// option is a setting the code knows.
+type option struct {
+	key, name, usual, about string
+	check                   func(string) (string, error)
+}
+
+// known are all settings there are. The code relies on their values, so each
+// is checked before it is stored.
+var known = []option{
+	{briefTime, "Morning brief", "10:00", "time of the morning brief, HH:MM, or off", cleanBriefTime},
+}
+
+func settingsHelp() string {
+	var out []string
+	for _, k := range known {
+		out = append(out, k.key+": "+k.about)
+	}
+	return "Known: " + strings.Join(out, "; ") + "."
+}
+
+func cleanBriefTime(value string) (string, error) {
+	if strings.EqualFold(value, "off") {
+		return "off", nil
+	}
+	at, err := time.Parse("15:04", value)
+	if err != nil {
+		return "", fmt.Errorf("%s must be HH:MM or off, not %q", briefTime, value)
+	}
+	return at.Format("15:04"), nil
+}
+
+// settings returns every value now and when the day began.
+func (a *Assistant) settings(now time.Time) (current, morning map[string]string, err error) {
+	current, morning = map[string]string{}, map[string]string{}
+	for _, k := range known {
+		current[k.key], morning[k.key] = k.usual, k.usual
+	}
+	stored, err := a.Store.Settings()
+	for _, s := range stored {
+		current[s.Key], morning[s.Key] = s.Value, s.Value
+		if !s.Changed.Before(dayStart(now)) {
+			morning[s.Key] = s.Before
+		}
+	}
+	return current, morning, err
+}
+
+// Settings lists them all.
+func (a *Assistant) Settings() ([]Setting, error) {
+	current, _, err := a.settings(a.Now())
+	out := []Setting{}
+	for _, k := range known {
+		out = append(out, Setting{Key: k.key, Name: k.name, Value: current[k.key], About: k.about})
+	}
+	return out, err
+}
+
+// settingLines renders the settings for the system prompt, which holds still for
+// the day, and those changed since.
+func (a *Assistant) settingLines(now time.Time) (system, changed string, err error) {
+	current, morning, err := a.settings(now)
+	if err != nil {
+		return "", "", err
+	}
+	system = "\nYour settings as of this morning:\n"
+	for _, k := range known {
+		system += "- " + k.key + ": " + morning[k.key] + "\n"
+		if current[k.key] != morning[k.key] {
+			changed += "- " + k.key + ": " + current[k.key] + "\n"
+		}
+	}
+	if changed != "" {
+		changed = "Settings changed today, use these:\n" + changed
+	}
+	return system, changed, nil
+}
+
+func (a *Assistant) changeSetting(key, value string) (string, error) {
+	i := slices.IndexFunc(known, func(k option) bool { return k.key == key })
+	if i < 0 {
+		return "", fmt.Errorf("no setting %q. %s", key, settingsHelp())
+	}
+	value, err := known[i].check(strings.TrimSpace(value))
+	if err != nil {
+		return "", err
+	}
+	now := a.Now()
+	if err := a.Store.SetSetting(key, value, known[i].usual, now, dayStart(now)); err != nil {
+		return "", err
+	}
+	if key == briefTime {
+		// A time that has already passed starts tomorrow.
+		if err := a.skipPastBrief(now); err != nil {
+			return "", err
+		}
+	}
+	return key + " is now " + value, nil
+}
