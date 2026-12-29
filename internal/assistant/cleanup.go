@@ -37,7 +37,7 @@ For each thing in the new messages, and each existing note, ask: if this were go
 
 - Lifetimes are typical, not limits. Pick an end date per note; null only if there is no foreseeable end.
 - Note only what the user said or confirmed, never your own guesses or the assistant's suggestions.
-- Do not note how the assistant itself is set up or what it can do; it is told that anyway. How the user wants it to behave is worth noting.
+- Do not note how the assistant itself is set up or what it can do; it is told that anyway. How the user wants it to behave is worth noting, except its tone and the time of its morning brief, which are settings.
 - Each note is one self-contained sentence with names and absolute dates, never "today" or "tomorrow".
 - A changed fact changes its note. Remove finished or cancelled matters at once.
 - A booked visit or appointment does not finish the matter it is meant to solve. Keep that matter open, updated, until the user says it is solved.

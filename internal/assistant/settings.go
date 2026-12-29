@@ -12,21 +12,33 @@ type Setting struct {
 	Key   string `json:"key"`
 	Name  string `json:"name"`
 	Value string `json:"value"`
-	About string `json:"about"`
 }
 
-const briefTime = "brief_time"
+const (
+	briefTime = "brief_time"
+	attitude  = "attitude"
+
+	maxAttitude = 300
+	// usualAttitude is how Daisy is until the user says otherwise.
+	usualAttitude = "Optimistic, sometimes a bit sarcastic, with nice comebacks and some teasing."
+)
+
+// The attitude is about tone only, whatever the user has made of it.
+const attitudeRule = "Your attitude setting is your tone of voice. Let it show without forcing a joke into every reply, and drop it when they are upset, unwell or in a hurry. " +
+	"It never changes facts, what you may do, or how brief you are.\n"
 
 // option is a setting the code knows.
 type option struct {
-	key, name, usual, about string
-	check                   func(string) (string, error)
+	key, name, usual string
+	about            string // for the model
+	check            func(string) (string, error)
 }
 
 // known are all settings there are. The code relies on their values, so each
 // is checked before it is stored.
 var known = []option{
 	{briefTime, "Morning brief", "10:00", "time of the morning brief, HH:MM, or off", cleanBriefTime},
+	{attitude, "Attitude", usualAttitude, "your tone of voice in a sentence or two, the whole of it and not just what changes; default for the usual one", cleanAttitude},
 }
 
 func settingsHelp() string {
@@ -35,6 +47,17 @@ func settingsHelp() string {
 		out = append(out, k.key+": "+k.about)
 	}
 	return "Known: " + strings.Join(out, "; ") + "."
+}
+
+func cleanAttitude(value string) (string, error) {
+	value = cardText(value)
+	if strings.EqualFold(value, "default") {
+		return usualAttitude, nil
+	}
+	if value == "" || len([]rune(value)) > maxAttitude {
+		return "", fmt.Errorf("%s takes a sentence or two, at most %d characters", attitude, maxAttitude)
+	}
+	return value, nil
 }
 
 func cleanBriefTime(value string) (string, error) {
@@ -69,7 +92,7 @@ func (a *Assistant) Settings() ([]Setting, error) {
 	current, _, err := a.settings(a.Now())
 	out := []Setting{}
 	for _, k := range known {
-		out = append(out, Setting{Key: k.key, Name: k.name, Value: current[k.key], About: k.about})
+		out = append(out, Setting{Key: k.key, Name: k.name, Value: current[k.key]})
 	}
 	return out, err
 }
@@ -88,6 +111,7 @@ func (a *Assistant) settingLines(now time.Time) (system, changed string, err err
 			changed += "- " + k.key + ": " + current[k.key] + "\n"
 		}
 	}
+	system += attitudeRule
 	if changed != "" {
 		changed = "Settings changed today, use these:\n" + changed
 	}

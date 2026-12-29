@@ -464,7 +464,7 @@ function memoryItem(text, details, source) {
 
 function memoryItems(memory) {
   const out = [heading("Settings")];
-  for (const s of memory.settings) out.push(memoryItem(`${s.name}: ${s.value}`, [s.about]));
+  for (const s of memory.settings) out.push(memoryItem(`${s.name}: ${s.value}`, ["tell Daisy to change it"]));
   for (const [title, notes] of [["Facts", memory.facts], ["Open matters", memory.open]]) {
     out.push(heading(`${title} (${notes.length})`));
     for (const n of notes) {
