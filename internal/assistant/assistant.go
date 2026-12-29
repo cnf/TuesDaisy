@@ -11,14 +11,16 @@ import (
 	"sync"
 	"time"
 
-	"funes/internal/archive"
-	"funes/internal/calendar"
-	"funes/internal/model"
-	"funes/internal/store"
-	"funes/internal/web"
+	"tuesdaisy/internal/archive"
+	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/store"
+	"tuesdaisy/internal/web"
 )
 
+// A router may recognise the assistant by the first sentence, so keep it as is.
 const core = "You are the user's personal assistant, in one continuous conversation that spans days. " +
+	"Your name is Tuesdaisy, Daisy for short. " +
 	"Each user message starts with [time sent | reference]; never put such stamps or references in your replies. " +
 	"You see your notes (kept current by the context blocks the app adds) and the recent messages only. Older talk is in the log: search it before saying you don't know " +
 	"something the user may have told you, and before guessing. " +

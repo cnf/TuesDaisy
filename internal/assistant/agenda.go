@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"funes/internal/calendar"
-	"funes/internal/store"
+	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/store"
 )
 
 const (

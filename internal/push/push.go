@@ -15,7 +15,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"funes/internal/store"
+	"tuesdaisy/internal/store"
 )
 
 const (

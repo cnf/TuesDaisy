@@ -163,6 +163,18 @@ func migrate(db *sql.DB) error {
 	return err
 }
 
+// Unused reports an error if any process has the database at path open.
+func Unused(path string) (err error) {
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: path}).String())
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	// Leaving WAL mode needs the database to itself. Open turns it on again.
+	_, err = db.Exec("PRAGMA journal_mode = DELETE")
+	return err
+}
+
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 

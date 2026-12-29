@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"funes/internal/archive"
-	"funes/internal/assistant"
-	"funes/internal/model"
-	"funes/internal/store"
+	"tuesdaisy/internal/archive"
+	"tuesdaisy/internal/assistant"
+	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/store"
 )
 
 type fake struct {

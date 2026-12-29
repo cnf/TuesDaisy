@@ -1,4 +1,4 @@
-# Funes: cleanup test week
+# Tuesdaisy: cleanup test week
 
 Status 2026-12-28: draft, not yet run. Made-up data. Expected verdicts were written
 before any run; a test run must be given the rules and the week ONLY.

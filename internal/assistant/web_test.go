@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"funes/internal/archive"
-	"funes/internal/web"
+	"tuesdaisy/internal/archive"
+	"tuesdaisy/internal/web"
 )
 
 // backupOf is the backup written first in a fixture.

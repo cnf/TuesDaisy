@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"funes/internal/store"
+	"tuesdaisy/internal/store"
 )
 
 func TestSend(t *testing.T) {

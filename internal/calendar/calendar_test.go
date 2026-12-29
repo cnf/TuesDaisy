@@ -12,7 +12,7 @@ import (
 
 	"github.com/emersion/go-ical"
 
-	"funes/internal/store"
+	"tuesdaisy/internal/store"
 )
 
 func brussels(t *testing.T) *time.Location {

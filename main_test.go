@@ -1,0 +1,67 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"tuesdaisy/internal/store"
+)
+
+func TestDataFromTheOldNameIsMoved(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", base)
+	t.Setenv("TUESDAISY_DATA", "")
+	old, dir := filepath.Join(base, "funes"), filepath.Join(base, "tuesdaisy")
+	if got, err := dataDir(); err != nil || got != dir {
+		t.Fatal("fresh start:", got, err)
+	}
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "push-keys.json"), []byte("keys"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(filepath.Join(old, "data.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Append("user", "hello", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := dataDir(); err == nil {
+		t.Fatal("moved while in use")
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("new folder made while the old one is in use")
+	}
+	if _, err := db.Append("user", "still works", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 { // the second start finds it in place
+		if got, err := dataDir(); err != nil || got != dir {
+			t.Fatal(got, err)
+		}
+	}
+	if _, err := os.Stat(old); err == nil {
+		t.Fatal("old folder left behind")
+	}
+	if keys, err := os.ReadFile(filepath.Join(dir, "push-keys.json")); err != nil || string(keys) != "keys" {
+		t.Fatal(string(keys), err)
+	}
+	if db, err = store.Open(filepath.Join(dir, "data.db")); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := db.Count(); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

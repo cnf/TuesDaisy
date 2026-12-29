@@ -1,6 +1,6 @@
-# Funes (working name)
+# Tuesdaisy
 
-A personal assistant with one ongoing conversation. Phase 1: chat, web page, log,
+Daisy for short. A personal assistant with one ongoing conversation. Phase 1: chat, web page, log,
 search, backup and restore. Phase 2: memory and cleanup. Phase 3: calendars.
 Phase 4: web lookup and a context gauge.
 Phase 5: reminders, checks and notifications.
@@ -11,11 +11,11 @@ Phase 5: reminders, checks and notifications.
   and the messages no cleanup has covered yet. It can search the whole log.
 - **Night cleanup:** during your usual night, after an hour of quiet. The night is
   learned from the last 14 days (23:00-07:00 until then). Notes expire at 04:00.
-- **Size cleanup:** when the uncovered log passes `FUNES_CONTEXT_CHARS`.
+- **Size cleanup:** when the uncovered log passes `TUESDAISY_CONTEXT_CHARS`.
 - The system prompt holds the notes as of this morning and stays fixed for the
   day. Today's note changes and the calendar travel with your newest message
   (not stored in the log).
-- Every model request carries `X-Session-Id: funes-YYYY-MM-DD` (the day ends at
+- Every model request carries `X-Session-Id: tuesdaisy-YYYY-MM-DD` (the day ends at
   04:00). Each reply shows the model the API says it came from.
 - **Memory** on the page lists what is in view, what left it in the last two
   weeks, and what each cleanup added, changed and dropped, with its reason.
@@ -29,7 +29,7 @@ Phase 5: reminders, checks and notifications.
 - **shared**: written when you ask for something in your calendar. Subscribe to
   `http://HOST:8484/calendar.ics` with a client that fetches on the device
   (Google's servers cannot reach a tailnet address).
-- **yours**: read-only, from the private `.ics` links in `FUNES_CALENDAR_URL`
+- **yours**: read-only, from the private `.ics` links in `TUESDAISY_CALENDAR_URL`
   (Google: calendar settings, "Secret address in iCal format"). The link is a
   password: keep it out of the repo. Read every 10 minutes, held in memory only.
 
@@ -37,8 +37,8 @@ The assistant sees today and the coming week, and can look further.
 
 ## Web
 
-- Search goes to Brave (`FUNES_BRAVE_API_KEY`), pages are read through Firecrawl
-  (`FUNES_FIRECRAWL_URL`). Either works without the other.
+- Search goes to Brave (`TUESDAISY_BRAVE_API_KEY`), pages are read through Firecrawl
+  (`TUESDAISY_FIRECRAWL_URL`). Either works without the other.
 - It opens only addresses you wrote, search results, and pages it fetched before,
   so a web page cannot make it build a link that carries your data out.
 - After reading the web it cannot change its notes, change or cancel events, or
@@ -56,11 +56,11 @@ a link whose text does not name its host gets the host added.
   can cancel it. A check may set one follow-up, at most three in a row.
 - A check runs unattended, so like a turn that read the web it cannot change
   notes, events or other timers, erase, or write to your calendar.
-- A timer missed while Funes was not running fires at the next start.
+- A timer missed while Tuesdaisy was not running fires at the next start.
 
 ## Notifications
 
-Browsers only allow them over HTTPS. On the machine running Funes:
+Browsers only allow them over HTTPS. On the machine running Tuesdaisy:
 
     tailscale serve --bg 8484
 
@@ -68,47 +68,47 @@ Browsers only allow them over HTTPS. On the machine running Funes:
 address it prints on each device, then **Timers** -> **Notify this device**. On an
 iPhone, add the page to the home screen first.
 
-If something else already uses that address, mount Funes under a path (iPhones
+If something else already uses that address, mount Tuesdaisy under a path (iPhones
 did not accept another HTTPS port):
 
-    tailscale serve --bg --set-path=/funes 8484
+    tailscale serve --bg --set-path=/daisy 8484
 
-Open it **with the trailing slash** (`https://.../funes/`): without it the page
+Open it **with the trailing slash** (`https://.../daisy/`): without it the page
 shows, but its buttons do nothing.
 
 ## Run
 
     devenv shell
-    go build -o build/funes .
-    FUNES_MODEL_URL=http://127.0.0.1:PORT/v1 FUNES_MODEL=NAME \
-    FUNES_LISTEN=127.0.0.1:8484,TAILSCALE_IP:8484 ./build/funes
+    go build -o build/tuesdaisy .
+    TUESDAISY_MODEL_URL=http://127.0.0.1:PORT/v1 TUESDAISY_MODEL=NAME \
+    TUESDAISY_LISTEN=127.0.0.1:8484,TAILSCALE_IP:8484 ./build/tuesdaisy
 
 There is no login: anyone who can reach a listen address can read and delete the
 log. Keep it to localhost and the tailnet.
 
 | Variable | Default | |
 |---|---|---|
-| `FUNES_MODEL_URL` | required | OpenAI-compatible API, ending in `/v1` |
-| `FUNES_MODEL` | required | model name; must support tool calls |
-| `FUNES_CLEANUP_MODEL` | `FUNES_MODEL` | model that does the cleanup |
-| `FUNES_API_KEY` | none | if the API needs one |
-| `FUNES_LISTEN` | `127.0.0.1:8484` | comma separated |
-| `FUNES_DATA` | `~/.local/share/funes` | database and forget journal |
-| `FUNES_BACKUP_DIR` | `$FUNES_DATA/backups` | ideally on another machine |
-| `FUNES_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
-| `FUNES_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
-| `FUNES_FIRECRAWL_URL` | none | enables reading pages |
-| `FUNES_PUSH_CONTACT` | a placeholder | your address, for push services |
-| `FUNES_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
+| `TUESDAISY_MODEL_URL` | required | OpenAI-compatible API, ending in `/v1` |
+| `TUESDAISY_MODEL` | required | model name; must support tool calls |
+| `TUESDAISY_CLEANUP_MODEL` | `TUESDAISY_MODEL` | model that does the cleanup |
+| `TUESDAISY_API_KEY` | none | if the API needs one |
+| `TUESDAISY_LISTEN` | `127.0.0.1:8484` | comma separated |
+| `TUESDAISY_DATA` | `~/.local/share/tuesdaisy` | database and forget journal |
+| `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
+| `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
+| `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
+| `TUESDAISY_FIRECRAWL_URL` | none | enables reading pages |
+| `TUESDAISY_PUSH_CONTACT` | a placeholder | your address, for push services |
+| `TUESDAISY_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
 
 ## Backups
 
-Written before each cleanup, when the newest is a day old, and on `funes backup`.
+Written before each cleanup, when the newest is a day old, and on `tuesdaisy backup`.
 Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
 12 months.
 
-    funes restore FILE          # whole log, only into an empty one
-    funes restore -id ID FILE   # one message or note
+    tuesdaisy restore FILE          # whole log, only into an empty one
+    tuesdaisy restore -id ID FILE   # one message or note
 
 ## API
 

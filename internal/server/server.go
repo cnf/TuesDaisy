@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"funes/internal/archive"
-	"funes/internal/assistant"
-	"funes/internal/calendar"
-	"funes/internal/push"
-	"funes/internal/store"
+	"tuesdaisy/internal/archive"
+	"tuesdaisy/internal/assistant"
+	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/push"
+	"tuesdaisy/internal/store"
 )
 
 //go:embed static
@@ -231,7 +231,7 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := s.Push.SendTo(r.Context(), "Funes", "Notifications are on for this device.", device); err != nil {
+	if err := s.Push.SendTo(r.Context(), "Daisy", "Notifications are on for this device.", device); err != nil {
 		log.Print(err)
 		fail(w, http.StatusBadGateway, err)
 		return

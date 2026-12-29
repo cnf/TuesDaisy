@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"funes/internal/archive"
-	"funes/internal/model"
-	"funes/internal/store"
+	"tuesdaisy/internal/archive"
+	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/store"
 )
 
 // script is a model that does what the test says, one step per request.

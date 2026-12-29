@@ -1,4 +1,4 @@
-module funes
+module tuesdaisy
 
 go 1.27
 

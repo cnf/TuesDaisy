@@ -1,4 +1,4 @@
-// Command funes is a personal assistant that keeps one ongoing conversation.
+// Command tuesdaisy is a personal assistant that keeps one ongoing conversation.
 package main
 
 import (
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -17,21 +18,21 @@ import (
 	"syscall"
 	"time"
 
-	"funes/internal/archive"
-	"funes/internal/assistant"
-	"funes/internal/calendar"
-	"funes/internal/model"
-	"funes/internal/push"
-	"funes/internal/server"
-	"funes/internal/store"
-	"funes/internal/web"
+	"tuesdaisy/internal/archive"
+	"tuesdaisy/internal/assistant"
+	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/push"
+	"tuesdaisy/internal/server"
+	"tuesdaisy/internal/store"
+	"tuesdaisy/internal/web"
 )
 
 const usage = `usage:
-  funes [serve]                  run the API and web page
-  funes backup                   make a backup now
-  funes restore FILE             restore a backup into an empty log
-  funes restore -id ID FILE      restore one message or note from a backup`
+  tuesdaisy [serve]                  run the API and web page
+  tuesdaisy backup                   make a backup now
+  tuesdaisy restore FILE             restore a backup into an empty log
+  tuesdaisy restore -id ID FILE      restore one message or note from a backup`
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -46,15 +47,43 @@ func env(name, fallback string) string {
 	return fallback
 }
 
+// dataDir is where everything is kept. Data from when this was called Funes is
+// moved there first.
 func dataDir() (string, error) {
-	if dir := os.Getenv("FUNES_DATA"); dir != "" {
+	if dir := os.Getenv("TUESDAISY_DATA"); dir != "" {
 		return filepath.Abs(dir)
 	}
-	if dir := os.Getenv("XDG_DATA_HOME"); dir != "" {
-		return filepath.Join(dir, "funes"), nil
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".local", "share")
 	}
-	home, err := os.UserHomeDir()
-	return filepath.Join(home, ".local", "share", "funes"), err
+	dir := filepath.Join(base, "tuesdaisy")
+	return dir, adopt(filepath.Join(base, "funes"), dir)
+}
+
+// adopt renames the old data folder, unless there is none or a new one exists.
+func adopt(old, dir string) error {
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	db := filepath.Join(old, "data.db")
+	if _, err := os.Stat(db); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := store.Unused(db); err != nil {
+		return fmt.Errorf("cannot move %s to %s; stop the running Funes first: %w", old, dir, err)
+	}
+	if err := os.Rename(old, dir); err != nil {
+		return err
+	}
+	log.Printf("moved %s to %s", old, dir)
+	return nil
 }
 
 func run(args []string) (err error) {
@@ -88,7 +117,7 @@ func run(args []string) (err error) {
 	defer func() { err = errors.Join(err, db.Close()) }()
 	arch := &archive.Archive{
 		Store:   db,
-		Dir:     env("FUNES_BACKUP_DIR", filepath.Join(dir, "backups")),
+		Dir:     env("TUESDAISY_BACKUP_DIR", filepath.Join(dir, "backups")),
 		Journal: filepath.Join(dir, "forget.jsonl"),
 	}
 	if err := arch.ApplyJournal(); err != nil {
@@ -127,28 +156,28 @@ func run(args []string) (err error) {
 }
 
 func serve(db *store.Store, arch *archive.Archive) error {
-	client := &model.Client{URL: os.Getenv("FUNES_MODEL_URL"), Model: os.Getenv("FUNES_MODEL"), Key: os.Getenv("FUNES_API_KEY"),
+	client := &model.Client{URL: os.Getenv("TUESDAISY_MODEL_URL"), Model: os.Getenv("TUESDAISY_MODEL"), Key: os.Getenv("TUESDAISY_API_KEY"),
 		// One session per day of the user's, so a router can tell them apart.
-		Session: func() string { return "funes-" + assistant.Today(time.Now()) }}
+		Session: func() string { return "tuesdaisy-" + assistant.Today(time.Now()) }}
 	if client.URL == "" || client.Model == "" {
-		return errors.New("set FUNES_MODEL_URL (ending in /v1) and FUNES_MODEL")
+		return errors.New("set TUESDAISY_MODEL_URL (ending in /v1) and TUESDAISY_MODEL")
 	}
-	chars, err := strconv.Atoi(env("FUNES_CONTEXT_CHARS", "60000"))
+	chars, err := strconv.Atoi(env("TUESDAISY_CONTEXT_CHARS", "60000"))
 	if err != nil {
-		return fmt.Errorf("FUNES_CONTEXT_CHARS: %w", err)
+		return fmt.Errorf("TUESDAISY_CONTEXT_CHARS: %w", err)
 	}
 	tidy := *client
-	tidy.Model = env("FUNES_CLEANUP_MODEL", client.Model)
+	tidy.Model = env("TUESDAISY_CLEANUP_MODEL", client.Model)
 	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
-		Calendars: calendar.NewFeeds(os.Getenv("FUNES_CALENDAR_URL")),
-		Web:       &web.Client{BraveKey: env("FUNES_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("FUNES_FIRECRAWL_URL")}}
+		Calendars: calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")),
+		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")}}
 	sender, err := push.New(filepath.Join(filepath.Dir(arch.Journal), "push-keys.json"),
-		env("FUNES_PUSH_CONTACT", "assistant@example.com"), db)
+		env("TUESDAISY_PUSH_CONTACT", "assistant@example.com"), db)
 	if err != nil {
 		return err
 	}
 	asst.Notify = func(ctx context.Context, text string) {
-		if err := sender.Send(ctx, "Funes", text); err != nil {
+		if err := sender.Send(ctx, "Daisy", text); err != nil {
 			log.Printf("notify: %v", err)
 		}
 	}
@@ -161,7 +190,7 @@ func serve(db *store.Store, arch *archive.Archive) error {
 
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	failed := make(chan error, 1)
-	for addr := range strings.SplitSeq(env("FUNES_LISTEN", "127.0.0.1:8484"), ",") {
+	for addr := range strings.SplitSeq(env("TUESDAISY_LISTEN", "127.0.0.1:8484"), ",") {
 		l, err := net.Listen("tcp", strings.TrimSpace(addr))
 		if err != nil {
 			return errors.Join(err, srv.Close())

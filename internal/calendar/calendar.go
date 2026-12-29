@@ -17,7 +17,7 @@ import (
 	"github.com/emersion/go-ical"
 	"github.com/teambition/rrule-go"
 
-	"funes/internal/store"
+	"tuesdaisy/internal/store"
 )
 
 const (

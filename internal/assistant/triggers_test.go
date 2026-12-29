@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"funes/internal/model"
-	"funes/internal/store"
+	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/store"
 )
 
 func (f *fixture) timers(t *testing.T) []store.Trigger {

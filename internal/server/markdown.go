@@ -14,7 +14,7 @@ import (
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
-	"funes/internal/store"
+	"tuesdaisy/internal/store"
 )
 
 // shown is a message as the page displays it: replies also as HTML.

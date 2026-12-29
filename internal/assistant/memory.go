@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"funes/internal/store"
+	"tuesdaisy/internal/store"
 )
 
 const (

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"funes/internal/store"
+	"tuesdaisy/internal/store"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"funes/internal/store"
+	"tuesdaisy/internal/store"
 )
 
 var start = time.Date(2027, 6, 7, 12, 0, 0, 0, time.Local)

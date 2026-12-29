@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"funes/internal/model"
-	"funes/internal/store"
+	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/store"
 )
 
 const (
