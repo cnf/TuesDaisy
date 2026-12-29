@@ -1,12 +1,14 @@
 package assistant
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +29,12 @@ var fetchPage = tool("fetch_page", "Read a web page. Only addresses the user wro
 // toolset is what the model may call, given what is configured.
 func (a *Assistant) toolset() []json.RawMessage {
 	out := tools[:len(tools):len(tools)]
+	if a.Google != nil {
+		out = slices.Clone(out)
+		for i := range out {
+			out[i] = bytes.ReplaceAll(out[i], []byte(`"enum":["own","shared"]`), []byte(`"enum":["own","shared","google"]`))
+		}
+	}
 	if a.Web.CanSearch() {
 		out = append(out, searchWeb)
 	}

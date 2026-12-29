@@ -14,6 +14,7 @@ import (
 
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/store"
@@ -50,8 +51,8 @@ type Replier interface {
 	Reply(context.Context, model.Request) (model.Message, error)
 }
 
-// Assistant holds the conversation. Exported fields other than Calendars, Web,
-// Home and Notify are required.
+// Assistant holds the conversation. Exported fields other than Calendars, Google,
+// Web, Home and Notify are required.
 type Assistant struct {
 	Store        *store.Store
 	Archive      *archive.Archive
@@ -59,14 +60,17 @@ type Assistant struct {
 	ContextChars int // unprocessed log beyond this triggers a cleanup
 	Now          func() time.Time
 	Calendars    *calendar.Feeds // the user's own, read-only
+	Google       *google.Client  // one that can be written to, with the user's approval
 	Web          *web.Client
 	Home         *home.Client                           // tells when the user sleeps and is at home
 	Notify       func(ctx context.Context, text string) // tells devices a timer sent something
 
-	mu     sync.Mutex // one exchange or cleanup at a time
-	bg     sync.WaitGroup
-	failed time.Time       // last failed cleanup, to space retries
-	found  map[string]bool // addresses that searches have turned up
+	mu sync.Mutex // one exchange or cleanup at a time
+	// one decision on a proposal at a time
+	deciding sync.Mutex
+	bg       sync.WaitGroup
+	failed   time.Time       // last failed cleanup, to space retries
+	found    map[string]bool // addresses that searches have turned up
 
 	briefTries int // failed attempts at the brief that is due
 	briefRetry time.Time
@@ -336,9 +340,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 		return nil, nil, err
 	}
 	system += settings
-	if a.Calendars == nil {
-		system += "\nYou cannot see the user's own calendars."
-	}
+	system += a.calendarRights()
 	if a.Web.CanSearch() || a.Web.CanFetch() {
 		system += "\nUse the web for things that are current or that you are unsure of, and give the address you relied on."
 	}

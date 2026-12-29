@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/store"
 )
 
@@ -46,12 +48,21 @@ type alteration struct {
 // harmless reports whether a change may be made without the user, even if a web
 // page may have led to it: plain entries in the assistant's own calendar.
 func harmless(c store.Change) bool {
-	return len(c.Add)+len(c.Retire)+len(c.RetireEvents) == 0 &&
+	return c.Remote == nil && len(c.Add)+len(c.Retire)+len(c.RetireEvents) == 0 &&
 		!slices.ContainsFunc(c.AddEvents, func(e store.Event) bool { return e.Calendar != "own" || e.Repeat != "" || e.Remind })
 }
 
 // alter changes notes or events, or proposes to.
-func (a *Assistant) alter(t *turn, name string, in input) (string, error) {
+func (a *Assistant) alter(ctx context.Context, t *turn, name string, in input) (string, error) {
+	if there, err := forGoogle(name, in); err != nil {
+		return "", err
+	} else if there {
+		plan, err := a.planGoogle(ctx, name, in)
+		if err != nil {
+			return "", err
+		}
+		return a.propose(t, plan)
+	}
 	var plan alteration
 	var err error
 	hint := false
@@ -125,8 +136,11 @@ func eventDetail(s store.Event, loc *time.Location) string {
 	if s.Remind {
 		text += fmt.Sprintf(", reminder %d min before", s.Lead)
 	}
-	if s.Calendar == "shared" {
+	switch s.Calendar {
+	case "shared":
 		return text + " (shared calendar)"
+	case google.Name:
+		return text + " (your Google calendar)"
 	}
 	return text + " (Daisy's calendar)"
 }
@@ -157,7 +171,8 @@ func (a *Assistant) propose(t *turn, plan alteration) (string, error) {
 		if p.Status == store.Pending {
 			return "already proposed as " + p.ID + "; it waits for the user's tap", nil
 		}
-		if p.Status == store.Rejected && now.Sub(p.Decided) < proposalLasts {
+		// If the user asks for it in the chat they have changed their mind.
+		if t.readWeb && p.Status == store.Rejected && now.Sub(p.Decided) < proposalLasts {
 			return "", errors.New("the user rejected exactly this; leave it unless they bring it up")
 		}
 	}
@@ -174,7 +189,7 @@ func (a *Assistant) propose(t *turn, plan alteration) (string, error) {
 		return "", err
 	}
 	t.proposed++
-	return "not done yet: in a check or after reading the web this needs the user. Proposed as " + p.ID +
+	return "not done yet: this needs the user's approval. Proposed as " + p.ID +
 		"; they see it with an Approve and a Reject button. Only that tap does it, so do not ask them to answer yes, and do not say it is done.", nil
 }
 
@@ -209,6 +224,8 @@ func (a *Assistant) Proposals() ([]Proposal, error) {
 // Decide carries out a proposal or closes it, on the user's own tap. No tool may
 // ever lead here. It does not wait for a running exchange.
 func (a *Assistant) Decide(id string, approve bool) error {
+	a.deciding.Lock()
+	defer a.deciding.Unlock()
 	stored, err := a.Store.Proposals()
 	if err != nil {
 		return err
@@ -227,9 +244,16 @@ func (a *Assistant) Decide(id string, approve bool) error {
 		}
 		return ErrDecided
 	}
+	return a.carryOut(p, now)
+}
+
+func (a *Assistant) carryOut(p store.Proposal, now time.Time) error {
 	change, err := p.Content()
 	if err != nil {
 		return err
+	}
+	if change.Remote != nil {
+		return a.writeGoogle(p.ID, *change.Remote)
 	}
 	// It takes effect now, which also keeps it out of this day's system prompt.
 	created := now.UTC().Truncate(time.Millisecond)
@@ -239,7 +263,7 @@ func (a *Assistant) Decide(id string, approve bool) error {
 	for i := range change.AddEvents {
 		change.AddEvents[i].Created = created
 	}
-	status, err := a.Store.Approve(id, change, now)
+	status, err := a.Store.Approve(p.ID, change, now)
 	switch {
 	case err != nil:
 		return err

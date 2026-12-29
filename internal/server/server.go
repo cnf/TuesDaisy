@@ -275,6 +275,8 @@ func (s *Server) decide(approve bool) http.HandlerFunc {
 			fail(w, http.StatusNotFound, err)
 		case errors.Is(err, assistant.ErrDecided), errors.Is(err, assistant.ErrOutdated):
 			fail(w, http.StatusConflict, err)
+		case errors.Is(err, assistant.ErrNotReached):
+			fail(w, http.StatusBadGateway, err)
 		case err != nil:
 			fail(w, http.StatusInternalServerError, err)
 		default:

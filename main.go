@@ -22,6 +22,7 @@ import (
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/push"
@@ -177,9 +178,14 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, fmt.Errorf("TUESDAISY_HOME_ASSISTANT_*: %w", err)
 	}
+	mine, err := google.New(os.Getenv("TUESDAISY_GOOGLE_KEY"), os.Getenv("TUESDAISY_GOOGLE_CALENDAR"))
+	if err != nil {
+		return nil, fmt.Errorf("TUESDAISY_GOOGLE_*: %w", err)
+	}
 	return &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
 		Calendars: calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")),
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
+		Google:    mine,
 		Home:      hass}, nil
 }
 

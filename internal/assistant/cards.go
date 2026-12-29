@@ -77,6 +77,9 @@ func eventKey(e calendar.Event) string {
 
 // eventFor finds the event a card stands for. It is nil if that is gone.
 func (a *Assistant) eventFor(c store.Card, loc *time.Location) (*calendar.Event, error) {
+	if e, ok := a.Google.Event(c.Event, loc); ok {
+		return &e, nil
+	}
 	live, err := a.Store.LiveEvents()
 	if err != nil {
 		return nil, err

@@ -167,7 +167,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	case "search_log":
 		return a.search(t, in.Query)
 	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel":
-		return a.alter(t, name, in)
+		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
 	case "calendar_list":
