@@ -86,7 +86,7 @@ func describe(e calendar.Event) string {
 func eventLine(b *strings.Builder, e calendar.Event) {
 	b.WriteString("- " + describe(e))
 	if e.ID == "" {
-		b.WriteString(" (user's calendar, read-only)\n")
+		b.WriteString(" (" + strings.TrimSpace("user's calendar "+e.Feed) + ", read-only)\n")
 		return
 	}
 	fmt.Fprintf(b, " [%s, %s", e.ID, e.Calendar)

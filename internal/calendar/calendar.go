@@ -3,13 +3,16 @@ package calendar
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +37,7 @@ type Event struct {
 	ID        string // empty for entries from a feed, which are read-only
 	UID       string // as the calendar it comes from has it; not for our own
 	Calendar  string // "own", "shared", "google", or "" for a feed
+	Feed      string // name of the feed it is from, if that has one
 	Title     string
 	Location  string
 	Start     time.Time
@@ -128,9 +132,18 @@ func Encode(events []Event, now time.Time) ([]byte, error) {
 }
 
 type feed struct {
+	name string // may be empty
 	url  string
 	cal  *ical.Calendar // last good copy
 	read time.Time
+}
+
+// label is the name to put after "calendar", or nothing.
+func (f feed) label() string {
+	if f.name == "" {
+		return ""
+	}
+	return " " + f.name
 }
 
 // Feeds are the user's calendars, read through private links. The links are
@@ -140,14 +153,21 @@ type Feeds struct {
 	feeds []feed
 }
 
-// NewFeeds takes links separated by commas or spaces. It returns nil for none.
+var named = regexp.MustCompile(`^([\p{L}\p{N}_-]+)=(.+)$`)
+
+// NewFeeds takes links separated by commas or spaces, each as LINK or NAME=LINK.
+// It returns nil for none.
 func NewFeeds(links string) *Feeds {
 	f := &Feeds{}
 	for _, link := range strings.Fields(strings.ReplaceAll(links, ",", " ")) {
+		name := ""
+		if m := named.FindStringSubmatch(link); m != nil {
+			name, link = m[1], m[2]
+		}
 		if rest, ok := strings.CutPrefix(link, "webcal://"); ok {
 			link = "https://" + rest
 		}
-		f.feeds = append(f.feeds, feed{url: link})
+		f.feeds = append(f.feeds, feed{name: name, url: link})
 	}
 	if len(f.feeds) == 0 {
 		return nil
@@ -164,7 +184,7 @@ func (f *Feeds) Refresh(ctx context.Context, now time.Time) error {
 	for i := range f.feeds { // the list and its links never change
 		cal, err := fetch(ctx, f.feeds[i].url)
 		if err != nil {
-			failed = append(failed, fmt.Errorf("calendar %d: %w", i+1, err))
+			failed = append(failed, fmt.Errorf("calendar %s: %w", cmp.Or(f.feeds[i].name, strconv.Itoa(i+1)), err))
 			continue
 		}
 		f.mu.Lock()
@@ -206,10 +226,10 @@ func (f *Feeds) Problem(now time.Time) string {
 	defer f.mu.Unlock()
 	for _, one := range f.feeds {
 		if one.cal == nil {
-			return "Some of the user's calendars could not be read, so do not assume they are free."
+			return "The user's calendar" + one.label() + " could not be read, so do not assume they are free."
 		}
 		if now.Sub(one.read) > staleAfter {
-			return "The user's calendars were last read " + one.read.Local().Format("2006-01-02 15:04") + " and may be out of date."
+			return "The user's calendar" + one.label() + " was last read " + one.read.Local().Format("2006-01-02 15:04") + " and may be out of date."
 		}
 	}
 	return ""
@@ -225,7 +245,10 @@ func (f *Feeds) Events(from, to time.Time) []Event {
 	var out []Event
 	for _, one := range f.feeds {
 		if one.cal != nil {
-			out = append(out, expand(one.cal, from, to)...)
+			for _, e := range expand(one.cal, from, to) {
+				e.Feed = one.name
+				out = append(out, e)
+			}
 		}
 	}
 	Sort(out)

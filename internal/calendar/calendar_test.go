@@ -203,3 +203,27 @@ func TestEncodeWritesOccurrencesOut(t *testing.T) {
 		}
 	}
 }
+
+func TestNamedFeeds(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/private-gone" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = io.WriteString(w, ics("UID?\nSUMMARY:"+r.URL.RawQuery+"\nDTSTART:20270610T100000Z"))
+	}))
+	defer srv.Close()
+	now := time.Date(2027, 6, 7, 12, 0, 0, 0, time.UTC)
+	f := NewFeeds("TripIt=" + srv.URL + "/a?key=1, " + srv.URL + "/b?key=2 Théâtre=" + srv.URL + "/private-gone")
+	err := f.Refresh(context.Background(), now)
+	if err == nil || !strings.Contains(err.Error(), "calendar Théâtre:") || strings.Contains(err.Error(), "private-gone") {
+		t.Fatal(err)
+	}
+	got := f.Events(now, now.AddDate(0, 0, 7))
+	if len(got) != 2 || got[0].Feed != "TripIt" || got[0].Title != "key=1" || got[1].Feed != "" || got[1].Title != "key=2" {
+		t.Fatalf("%+v", got)
+	}
+	if p := f.Problem(now); !strings.Contains(p, "calendar Théâtre could not") {
+		t.Fatal(p)
+	}
+}
