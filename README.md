@@ -98,7 +98,14 @@ timers for entries like "every 3 hours", and tells you what matters.
   up" leaves it for its time. Your answers are kept, to learn your sleep from later.
 - If Tuesdaisy was not running, it comes up to six hours late, then not at all.
 
-Settings are kept in the database and its backups. **Memory** on the page lists them.
+## Attitude
+
+Daisy starts out optimistic, sometimes a bit sarcastic, with comebacks and some teasing.
+Tell her what you would rather have ("less teasing", "drier") and she keeps it, or ask
+for the default back. It is her tone only: it does not change facts or what she may do.
+
+Settings, such as this and the time of the brief, are kept in the database and its
+backups. **Memory** on the page lists them.
 
 ## Tailscale
 
