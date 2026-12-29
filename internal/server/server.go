@@ -86,6 +86,29 @@ func guard(next http.Handler) http.Handler {
 	})
 }
 
+// LocalOnly refuses requests that a proxy on this machine passes on from
+// another one, such as "tailscale serve". They would get around the sign-in.
+func LocalOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		remote := strings.HasSuffix(strings.ToLower(strings.TrimSuffix(host, ".")), ".ts.net")
+		for _, line := range r.Header.Values("X-Forwarded-For") {
+			for from := range strings.SplitSeq(line, ",") {
+				ip := net.ParseIP(strings.TrimSpace(from))
+				remote = remote || ip == nil || !ip.IsLoopback()
+			}
+		}
+		if remote {
+			http.Error(w, "This address has no sign-in. Use Daisy's own Tailscale address.", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // noted is a fact as the page announces it.
 type noted struct {
 	ID   string    `json:"id"`

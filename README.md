@@ -62,11 +62,17 @@ a link whose text does not name its host gets the host added.
 
 Optional. Set `TUESDAISY_TAILSCALE=daisy` and Tuesdaisy joins your tailnet as a
 machine with that name, at `https://daisy.YOUR-TAILNET.ts.net/`. Nothing else needs
-to be installed, and the addresses in `TUESDAISY_LISTEN` keep working.
+to be installed.
+
+- **Sign-in:** only the Tailscale account that added the machine gets in there.
+  Tagged devices belong to nobody and are refused.
+- The addresses in `TUESDAISY_LISTEN` keep working, **without sign-in**: keep them to
+  `127.0.0.1`. They refuse what `tailscale serve` passes on from other devices.
 
 - Enable MagicDNS and HTTPS certificates for the tailnet first. The machine name
   then appears in public certificate logs.
-- The first start logs a link: open it to add the machine. Or set `TS_AUTHKEY`.
+- The first start logs a link: open it to add the machine, with your own account and
+  without tags. Or set `TS_AUTHKEY`.
 - Logins expire after a while (180 days by default). Restart for a new link, or
   disable key expiry for this machine in the admin console.
 - The login is kept in the `tailscale` folder next to the database, not in backups.
@@ -74,8 +80,8 @@ to be installed, and the addresses in `TUESDAISY_LISTEN` keep working.
 
 ## Notifications
 
-Browsers only allow them over HTTPS, which the address above has. Without it, on
-the machine running Tuesdaisy:
+Browsers only allow them over HTTPS, which the address above has. If you leave
+`TUESDAISY_TAILSCALE` off, Tailscale on the machine itself can provide it:
 
     tailscale serve --bg 8484
 
@@ -98,8 +104,8 @@ shows, but its buttons do nothing.
     TUESDAISY_MODEL_URL=http://127.0.0.1:PORT/v1 TUESDAISY_MODEL=NAME \
     TUESDAISY_LISTEN=127.0.0.1:8484,TAILSCALE_IP:8484 ./build/tuesdaisy
 
-There is no login: anyone who can reach a listen address can read and delete the
-log. Keep it to localhost and the tailnet.
+There is no login on these addresses: anyone who can reach one can read and
+delete the log. Keep them to localhost, or to a tailnet you trust.
 
 | Variable | Default | |
 |---|---|---|

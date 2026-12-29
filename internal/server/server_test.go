@@ -163,3 +163,24 @@ func TestRefusals(t *testing.T) {
 		t.Error("empty:", w.Code)
 	}
 }
+
+func TestLocalOnly(t *testing.T) {
+	_, h := setup(t, &fake{}, 1000)
+	h = LocalOnly(h)
+	for name, c := range map[string]struct {
+		headers []string
+		want    int
+	}{
+		"direct":              {nil, 200},
+		"local proxy":         {[]string{"X-Forwarded-For", "127.0.0.1"}, 200},
+		"tailscale serve":     {[]string{"Host", "laptop.tail1234.ts.net", "X-Forwarded-For", "100.64.0.7"}, 403},
+		"its name only":       {[]string{"Host", "Laptop.Tail1234.TS.net."}, 403},
+		"another machine":     {[]string{"X-Forwarded-For", "100.64.0.7"}, 403},
+		"posing as local":     {[]string{"X-Forwarded-For", "127.0.0.1, 100.64.0.7"}, 403},
+		"unreadable forwards": {[]string{"X-Forwarded-For", "unknown"}, 403},
+	} {
+		if got := do(h, "GET", "/api/messages", "", c.headers...).Code; got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
+	}
+}

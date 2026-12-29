@@ -13,9 +13,17 @@ import (
 	"strings"
 	"sync"
 
+	"tailscale.com/client/local"
 	"tailscale.com/envknob"
+	"tailscale.com/tailcfg"
 	"tailscale.com/tsnet"
 )
+
+// Caller is the person whose device makes a request.
+type Caller struct {
+	Login string
+	Owner bool // the account this machine was added with
+}
 
 // Node is the assistant's place on the tailnet.
 type Node struct {
@@ -47,43 +55,77 @@ func once(logf func(string, ...any)) func(string, ...any) {
 }
 
 // Serve joins the tailnet, waiting for the login if need be, and serves until
-// srv is shut down or ctx ends before it got that far.
-func (n *Node) Serve(ctx context.Context, srv *http.Server) error {
-	l, err := n.listen(ctx)
+// srv is shut down or ctx ends before it got that far. It sets srv's handler:
+// each request goes to the one that pick gives for its caller, nil meaning that
+// they are not let in.
+func (n *Node) Serve(ctx context.Context, srv *http.Server, pick func(Caller) http.Handler) error {
+	l, owner, err := n.listen(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil
 		}
 		return err
 	}
+	client, err := n.server.LocalClient()
+	if err != nil {
+		return err
+	}
+	srv.Handler = signIn(client, owner, pick)
 	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
 }
 
-func (n *Node) listen(ctx context.Context) (net.Listener, error) {
+func signIn(client *local.Client, owner tailcfg.UserID, pick func(Caller) http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		who, err := client.WhoIs(r.Context(), r.RemoteAddr)
+		if err != nil || who.Node == nil || who.UserProfile == nil {
+			log.Printf("tailscale: cannot tell who %s is: %v", r.RemoteAddr, err)
+			http.Error(w, "Cannot tell who you are.", http.StatusForbidden)
+			return
+		}
+		// A tagged device belongs to nobody.
+		if who.Node.IsTagged() {
+			http.Error(w, "This device is not signed in to Tailscale as a person.", http.StatusForbidden)
+			return
+		}
+		caller := Caller{Login: who.UserProfile.LoginName, Owner: who.Node.User == owner}
+		h := pick(caller)
+		if h == nil {
+			http.Error(w, "This Daisy is not yours. You are signed in to Tailscale as "+caller.Login+".", http.StatusForbidden)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// listen also returns who owns this machine.
+func (n *Node) listen(ctx context.Context) (net.Listener, tailcfg.UserID, error) {
 	status, err := n.server.Up(ctx)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	if status.Self == nil || status.Self.UserID.IsZero() || (status.Self.Tags != nil && status.Self.Tags.Len() > 0) {
+		return nil, 0, errors.New("this machine has no owner, so nobody could sign in; add it with a personal account, without tags")
 	}
 	if len(status.CertDomains) == 0 {
-		return nil, errors.New("enable MagicDNS and HTTPS certificates for the tailnet (https://tailscale.com/s/https), then restart")
+		return nil, 0, errors.New("enable MagicDNS and HTTPS certificates for the tailnet (https://tailscale.com/s/https), then restart")
 	}
 	cert := n.cert
 	if cert == nil {
 		client, err := n.server.LocalClient()
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		cert = client.GetCertificate
 	}
 	l, err := n.server.Listen("tcp", ":443")
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	log.Printf("listening on https://%s/", strings.TrimSuffix(status.CertDomains[0], "."))
-	return tls.NewListener(l, &tls.Config{GetCertificate: cert, MinVersion: tls.VersionTLS12}), nil
+	return tls.NewListener(l, &tls.Config{GetCertificate: cert, MinVersion: tls.VersionTLS12}), status.Self.UserID, nil
 }
 
 // Close leaves the tailnet. Call it after Serve has returned.

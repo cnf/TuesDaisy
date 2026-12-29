@@ -190,7 +190,12 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	name := os.Getenv("TUESDAISY_TAILSCALE")
+	open := handler
+	if name != "" {
+		open = server.LocalOnly(handler)
+	}
+	srv := &http.Server{Handler: open, ReadHeaderTimeout: 10 * time.Second}
 	failed := make(chan error, 1)
 	for addr := range strings.SplitSeq(env("TUESDAISY_LISTEN", "127.0.0.1:8484"), ",") {
 		l, err := net.Listen("tcp", strings.TrimSpace(addr))
@@ -198,6 +203,9 @@ func serve(db *store.Store, arch *archive.Archive) error {
 			return errors.Join(err, srv.Close())
 		}
 		log.Printf("listening on http://%s", l.Addr())
+		if at, ok := l.Addr().(*net.TCPAddr); ok && name != "" && !at.IP.IsLoopback() {
+			log.Printf("warning: anyone who can reach %s gets in without signing in", l.Addr())
+		}
 		go func() {
 			if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
 				failed <- err
@@ -205,19 +213,28 @@ func serve(db *store.Store, arch *archive.Archive) error {
 		}()
 	}
 
-	leave := func() error { return nil }
-	if name := os.Getenv("TUESDAISY_TAILSCALE"); name != "" {
+	leave := func(context.Context) error { return nil }
+	if name != "" {
 		node := tailnet.New(name, filepath.Join(filepath.Dir(arch.Journal), "tailscale"))
+		signedIn := &http.Server{ReadHeaderTimeout: 10 * time.Second}
+		// Whose assistant a caller gets. There is one, the owner's.
+		pick := func(c tailnet.Caller) http.Handler {
+			if c.Owner {
+				return handler
+			}
+			return nil
+		}
 		var joined sync.WaitGroup
 		joined.Go(func() {
 			// The other addresses keep working without it.
-			if err := node.Serve(ctx, srv); err != nil {
+			if err := node.Serve(ctx, signedIn, pick); err != nil {
 				log.Printf("tailscale: %v", err)
 			}
 		})
-		leave = func() error {
+		leave = func(ctx context.Context) error {
+			err := signedIn.Shutdown(ctx)
 			joined.Wait()
-			return node.Close()
+			return errors.Join(err, node.Close())
 		}
 	}
 
@@ -233,9 +250,9 @@ func serve(db *store.Store, arch *archive.Archive) error {
 		case <-ctx.Done():
 			shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			err := srv.Shutdown(shutdown)
+			err := errors.Join(srv.Shutdown(shutdown), leave(shutdown))
 			asst.Wait()
-			return errors.Join(err, leave())
+			return err
 		}
 	}
 }
