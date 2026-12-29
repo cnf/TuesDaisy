@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<rect width="256" height="256" rx="56" fill="#262a31"/>
+<path d="M0 56Q0 0 56 0H200Q256 0 256 56Z" fill="#0098FF"/>
+<g transform="translate(0 4)"><ellipse cx="128" cy="92" rx="23" ry="42" fill="#f4f4f2" transform="rotate(0 128 146)"/><ellipse cx="128" cy="92" rx="23" ry="42" fill="#f4f4f2" transform="rotate(45 128 146)"/><ellipse cx="128" cy="92" rx="23" ry="42" fill="#f4f4f2" transform="rotate(90 128 146)"/><ellipse cx="128" cy="92" rx="23" ry="42" fill="#f4f4f2" transform="rotate(135 128 146)"/><ellipse cx="128" cy="92" rx="23" ry="42" fill="#f4f4f2" transform="rotate(180 128 146)"/><ellipse cx="128" cy="92" rx="23" ry="42" fill="#f4f4f2" transform="rotate(225 128 146)"/><ellipse cx="128" cy="92" rx="23" ry="42" fill="#f4f4f2" transform="rotate(270 128 146)"/><ellipse cx="128" cy="92" rx="23" ry="42" fill="#f4f4f2" transform="rotate(315 128 146)"/><circle cx="128" cy="146" r="46" fill="#111214"/><circle cx="128" cy="146" r="32" fill="#FF6700"/><circle cx="128" cy="146" r="12" fill="#111214"/></g>
+</svg>

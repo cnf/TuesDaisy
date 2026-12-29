@@ -3,7 +3,7 @@
 // Shows what a timer sent while the page is closed.
 self.addEventListener("push", (event) => {
   const { title, body } = event.data.json();
-  event.waitUntil(self.registration.showNotification(title, { body, icon: "icon.svg" }));
+  event.waitUntil(self.registration.showNotification(title, { body, icon: "icon-512.png" }));
 });
 
 self.addEventListener("notificationclick", (event) => {

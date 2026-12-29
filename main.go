@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"tuesdaisy/internal/push"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
+	"tuesdaisy/internal/tailnet"
 	"tuesdaisy/internal/web"
 )
 
@@ -203,6 +205,22 @@ func serve(db *store.Store, arch *archive.Archive) error {
 		}()
 	}
 
+	leave := func() error { return nil }
+	if name := os.Getenv("TUESDAISY_TAILSCALE"); name != "" {
+		node := tailnet.New(name, filepath.Join(filepath.Dir(arch.Journal), "tailscale"))
+		var joined sync.WaitGroup
+		joined.Go(func() {
+			// The other addresses keep working without it.
+			if err := node.Serve(ctx, srv); err != nil {
+				log.Printf("tailscale: %v", err)
+			}
+		})
+		leave = func() error {
+			joined.Wait()
+			return node.Close()
+		}
+	}
+
 	asst.Timers(ctx)
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
@@ -217,7 +235,7 @@ func serve(db *store.Store, arch *archive.Archive) error {
 			defer cancel()
 			err := srv.Shutdown(shutdown)
 			asst.Wait()
-			return err
+			return errors.Join(err, leave())
 		}
 	}
 }

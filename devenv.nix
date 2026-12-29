@@ -6,6 +6,7 @@
     TUESDAISY_MODEL="arbiter";
     TUESDAISY_FIRECRAWL_URL="http://firecrawl.localhost";
     TUESDAISY_LISTEN="127.0.0.1:8484,100.91.100.100:8484";
+    TUESDAISY_TAILSCALE="daisy";
   };
   languages.go.enable = true;
   packages = [ pkgs.golangci-lint ];

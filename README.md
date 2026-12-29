@@ -58,9 +58,24 @@ a link whose text does not name its host gets the host added.
   notes, events or other timers, erase, or write to your calendar.
 - A timer missed while Tuesdaisy was not running fires at the next start.
 
+## Tailscale
+
+Optional. Set `TUESDAISY_TAILSCALE=daisy` and Tuesdaisy joins your tailnet as a
+machine with that name, at `https://daisy.YOUR-TAILNET.ts.net/`. Nothing else needs
+to be installed, and the addresses in `TUESDAISY_LISTEN` keep working.
+
+- Enable MagicDNS and HTTPS certificates for the tailnet first. The machine name
+  then appears in public certificate logs.
+- The first start logs a link: open it to add the machine. Or set `TS_AUTHKEY`.
+- Logins expire after a while (180 days by default). Restart for a new link, or
+  disable key expiry for this machine in the admin console.
+- The login is kept in the `tailscale` folder next to the database, not in backups.
+- Sending Tailscale's own logs to the company is turned off.
+
 ## Notifications
 
-Browsers only allow them over HTTPS. On the machine running Tuesdaisy:
+Browsers only allow them over HTTPS, which the address above has. Without it, on
+the machine running Tuesdaisy:
 
     tailscale serve --bg 8484
 
@@ -93,6 +108,7 @@ log. Keep it to localhost and the tailnet.
 | `TUESDAISY_CLEANUP_MODEL` | `TUESDAISY_MODEL` | model that does the cleanup |
 | `TUESDAISY_API_KEY` | none | if the API needs one |
 | `TUESDAISY_LISTEN` | `127.0.0.1:8484` | comma separated |
+| `TUESDAISY_TAILSCALE` | none | machine name on your tailnet; off if not set |
 | `TUESDAISY_DATA` | `~/.local/share/tuesdaisy` | database and forget journal |
 | `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
 | `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
