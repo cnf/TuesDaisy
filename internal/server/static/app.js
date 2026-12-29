@@ -462,6 +462,11 @@ function memoryItem(text, details, source) {
   return li;
 }
 
+function signalItems(signals) {
+  if (!signals.length) return [];
+  return [heading("Signals, newest first"), ...signals.map((s) => memoryItem(s.name, [stampOf(s.at), s.source]))];
+}
+
 function memoryItems(memory) {
   const out = [heading("Settings")];
   for (const s of memory.settings) out.push(memoryItem(`${s.name}: ${s.value}`, ["tell Daisy to change it"]));
@@ -494,10 +499,10 @@ function memoryItems(memory) {
 
 $("memory").addEventListener("click", async () => {
   try {
-    const memory = await api("api/memory");
+    const [memory, { signals }] = await Promise.all([api("api/memory"), api("api/signals")]);
     $("notify").hidden = true;
     $("found").textContent = "What is remembered. To change it, say so in the chat.";
-    $("hits").replaceChildren(...memoryItems(memory));
+    $("hits").replaceChildren(...memoryItems(memory), ...signalItems(signals));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {

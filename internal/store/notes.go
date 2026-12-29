@@ -60,6 +60,7 @@ type Snapshot struct {
 	Cards    []Card
 	Settings []Setting
 	Wakings  []Waking
+	Signals  []Signal
 	Cleanups []Cleanup
 }
 
@@ -222,6 +223,9 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Wakings, err = s.Wakings(); err != nil {
 		return out, err
 	}
+	if out.Signals, err = s.Signals(time.Time{}); err != nil {
+		return out, err
+	}
 	out.Cleanups, err = s.Cleanups()
 	return out, err
 }
@@ -280,6 +284,23 @@ func fill(tx *sql.Tx, snap Snapshot) error {
 			return fmt.Errorf("card %s: %w", c.ID, err)
 		}
 	}
+	if err := fillHabits(tx, snap); err != nil {
+		return err
+	}
+	// Cleanups of an empty store have no meaning; replace them.
+	if _, err := tx.Exec("DELETE FROM cleanups"); err != nil {
+		return err
+	}
+	for _, c := range snap.Cleanups {
+		if err := putCleanup(tx, c); err != nil {
+			return fmt.Errorf("cleanup %s: %w", c.ID, err)
+		}
+	}
+	return nil
+}
+
+// fillHabits writes the settings and what is known of the user's days.
+func fillHabits(tx *sql.Tx, snap Snapshot) error {
 	for _, one := range snap.Settings {
 		if err := putSetting(tx, one); err != nil {
 			return fmt.Errorf("setting %s: %w", one.Key, err)
@@ -290,13 +311,9 @@ func fill(tx *sql.Tx, snap Snapshot) error {
 			return fmt.Errorf("waking %s: %w", w.ID, err)
 		}
 	}
-	// Cleanups of an empty store have no meaning; replace them.
-	if _, err := tx.Exec("DELETE FROM cleanups"); err != nil {
-		return err
-	}
-	for _, c := range snap.Cleanups {
-		if err := putCleanup(tx, c); err != nil {
-			return fmt.Errorf("cleanup %s: %w", c.ID, err)
+	for _, one := range snap.Signals {
+		if _, err := putSignal(tx, one); err != nil {
+			return fmt.Errorf("signal %s: %w", one.ID, err)
 		}
 	}
 	return nil
@@ -361,7 +378,7 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	}
 	found := map[string]bool{}
 	for _, id := range ids {
-		if ok, err := s.has(id); err != nil {
+		if ok, err := s.alone(id); err != nil {
 			return nil, err
 		} else if ok {
 			found[id] = true
@@ -441,6 +458,13 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	return slices.Sorted(maps.Keys(found)), nil
 }
 
+// alone reports whether id is a message or a signal, which come from nothing else.
+func (s *Store) alone(id string) (bool, error) {
+	var n int
+	err := s.db.QueryRow("SELECT (SELECT COUNT(*) FROM messages WHERE id = ?) + (SELECT COUNT(*) FROM signals WHERE id = ?)", id, id).Scan(&n)
+	return n > 0, err
+}
+
 func (s *Store) has(id string) (bool, error) {
 	var n int
 	err := s.db.QueryRow("SELECT COUNT(*) FROM messages WHERE id = ?", id).Scan(&n)
@@ -452,7 +476,7 @@ func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM wakings WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM wakings WHERE id = ?", "DELETE FROM signals WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

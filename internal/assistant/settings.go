@@ -3,6 +3,7 @@ package assistant
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,7 +17,10 @@ type Setting struct {
 
 const (
 	briefTime = "brief_time"
+	wakeDelay = "wake_delay"
 	attitude  = "attitude"
+
+	maxWakeDelay = 240
 
 	maxAttitude = 300
 	// usualAttitude is how Daisy is until the user says otherwise.
@@ -38,6 +42,7 @@ type option struct {
 // is checked before it is stored.
 var known = []option{
 	{briefTime, "Morning brief", "10:00", "time of the morning brief, HH:MM, or off", cleanBriefTime},
+	{wakeDelay, "Minutes from getting up to the brief", "15", "minutes between the user getting up, if their home reports that, and the brief; brief_time is then the latest it comes", cleanWakeDelay},
 	{attitude, "Attitude", usualAttitude, "your tone of voice in a sentence or two, the whole of it and not just what changes; default for the usual one", cleanAttitude},
 }
 
@@ -58,6 +63,14 @@ func cleanAttitude(value string) (string, error) {
 		return "", fmt.Errorf("%s takes a sentence or two, at most %d characters", attitude, maxAttitude)
 	}
 	return value, nil
+}
+
+func cleanWakeDelay(value string) (string, error) {
+	minutes, err := strconv.Atoi(value)
+	if err != nil || minutes < 0 || minutes > maxWakeDelay {
+		return "", fmt.Errorf("%s is a number of minutes from 0 to %d, not %q", wakeDelay, maxWakeDelay, value)
+	}
+	return strconv.Itoa(minutes), nil
 }
 
 func cleanBriefTime(value string) (string, error) {
