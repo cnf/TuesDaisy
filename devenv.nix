@@ -7,7 +7,7 @@
     TUESDAISY_FIRECRAWL_URL="http://firecrawl.localhost";
     TUESDAISY_LISTEN="127.0.0.1:8484";
     TUESDAISY_TAILSCALE="daisy";
-    CODE_CHECK_DOCS="0"; # "1" makes code-check check the docs too
+    CODE_CHECK_DOCS="1"; # code-check checks the docs too
   };
   languages.go.enable = true;
   packages = [ pkgs.golangci-lint ];
