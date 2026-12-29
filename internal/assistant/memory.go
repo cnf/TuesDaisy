@@ -43,7 +43,11 @@ type Tidying struct {
 }
 
 func eventText(e store.Event) string {
-	return "Calendar: " + e.Title + " (" + e.Start[:min(len(e.Start), len(time.DateOnly))] + ")"
+	date := e.Start[:min(len(e.Start), len(time.DateOnly))]
+	if e.Repeat != "" {
+		date = "repeats from " + date
+	}
+	return "Calendar: " + e.Title + " (" + date + ")"
 }
 
 // Memory reads the store only, so it does not wait for a running exchange.

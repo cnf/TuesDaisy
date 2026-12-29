@@ -299,6 +299,10 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	asked := map[string]bool{}
+	for _, id := range ids {
+		asked[id] = true
+	}
 	// Versions of one note or event form a group.
 	type item struct{ id, source, group string }
 	var items []item
@@ -314,7 +318,10 @@ func (s *Store) Related(ids []string) ([]string, error) {
 		items = append(items, item{n.ID, n.Source, newest})
 	}
 	for _, e := range events {
-		items = append(items, item{e.ID, e.Source, e.UID})
+		items = append(items, item{e.ID, e.Source, Series(e.UID)})
+		if asked[e.UID] {
+			asked[Series(e.UID)] = true
+		}
 	}
 	for _, t := range triggers {
 		items = append(items, item{t.ID, t.Source, t.ID})
@@ -322,9 +329,8 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	for _, c := range cards {
 		items = append(items, item{c.ID, c.Source, c.ID})
 	}
-	asked, found := map[string]bool{}, map[string]bool{}
+	found := map[string]bool{}
 	for _, id := range ids {
-		asked[id] = true
 		if ok, err := s.has(id); err != nil {
 			return nil, err
 		} else if ok {
@@ -340,9 +346,9 @@ func (s *Store) Related(ids []string) ([]string, error) {
 			erase[it.group] = true
 		}
 	}
-	// What a timer sent repeats its text.
+	// What a timer sent repeats its text, and an event's reminders its title.
 	for _, t := range triggers {
-		if t.Result != "" && asked[t.Result] {
+		if (t.Result != "" && asked[t.Result]) || (t.Event != "" && erase[Series(t.Event)]) {
 			erase[t.ID] = true
 		}
 	}
@@ -381,7 +387,7 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	// Cards follow their message, the event they stand for, and the check that
 	// may have put them up.
 	for _, c := range cards {
-		if (c.Source != "" && found[c.Source]) || (c.Event != "" && erase[c.Event]) ||
+		if (c.Source != "" && found[c.Source]) || (c.Event != "" && erase[Series(c.Event)]) ||
 			slices.ContainsFunc(triggers, func(t Trigger) bool { return found[t.ID] && t.Source != "" && t.Source == c.Source }) {
 			found[c.ID] = true
 		}

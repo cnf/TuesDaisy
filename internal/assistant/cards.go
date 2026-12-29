@@ -83,8 +83,18 @@ func (a *Assistant) eventFor(c store.Card, loc *time.Location) (*calendar.Event,
 	}
 	for _, s := range live {
 		if s.UID == c.Event {
-			e, err := calendar.FromStored(s, loc)
-			return &e, err
+			if s.Repeat == "" {
+				e, err := calendar.FromStored(s, loc)
+				return &e, err
+			}
+			y, m, d := c.At.In(loc).Date()
+			day := time.Date(y, m, d, 0, 0, 0, 0, loc)
+			found, err := calendar.Occurrences(s, day, day.AddDate(0, 0, 1))
+			i := slices.IndexFunc(found, func(e calendar.Event) bool { return !e.Start.Before(day) })
+			if err != nil || i < 0 {
+				return nil, err
+			}
+			return &found[i], nil
 		}
 	}
 	at := c.At.In(loc)

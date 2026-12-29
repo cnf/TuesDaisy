@@ -28,6 +28,9 @@ const (
 	searchLimit    = 100
 	fetchLimit     = 200
 	maxRequestBody = 1 << 20
+
+	// Repeating events are written out over this many days in the feed.
+	feedBack, feedAhead = 90, 400
 )
 
 // Server handles requests. All fields but Push are required.
@@ -179,12 +182,19 @@ func (s *Server) calendar(w http.ResponseWriter, _ *http.Request) {
 		if one.Calendar != "shared" {
 			continue
 		}
-		e, err := calendar.FromStored(one, time.Local)
+		var found []calendar.Event
+		if one.Repeat != "" {
+			now := time.Now()
+			found, err = calendar.Occurrences(one, now.AddDate(0, 0, -feedBack), now.AddDate(0, 0, feedAhead))
+		} else {
+			found = make([]calendar.Event, 1)
+			found[0], err = calendar.FromStored(one, time.Local)
+		}
 		if err != nil {
 			fail(w, http.StatusInternalServerError, err)
 			return
 		}
-		events = append(events, e)
+		events = append(events, found...)
 	}
 	data, err := calendar.Encode(events, time.Now())
 	if err != nil {
@@ -212,7 +222,12 @@ func (s *Server) timers(w http.ResponseWriter, _ *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"timers": timers})
+	reminders, err := s.Assistant.Reminders()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"timers": timers, "reminders": reminders})
 }
 
 func (s *Server) cancelTimer(w http.ResponseWriter, r *http.Request) {

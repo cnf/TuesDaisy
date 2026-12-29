@@ -72,7 +72,11 @@ CREATE TABLE IF NOT EXISTS events (
 	source        TEXT NOT NULL DEFAULT '',
 	reason        TEXT NOT NULL DEFAULT '',
 	retired       INTEGER NOT NULL DEFAULT 0,
-	retire_reason TEXT NOT NULL DEFAULT ''
+	retire_reason TEXT NOT NULL DEFAULT '',
+	repeats       TEXT NOT NULL DEFAULT '',
+	skips         TEXT NOT NULL DEFAULT '',
+	remind        INTEGER NOT NULL DEFAULT 0,
+	lead          INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS fetches (
 	n       INTEGER PRIMARY KEY,
@@ -95,7 +99,8 @@ CREATE TABLE IF NOT EXISTS triggers (
 	status   TEXT NOT NULL CHECK (status IN ('pending', 'done', 'cancelled', 'failed')),
 	finished INTEGER NOT NULL DEFAULT 0,
 	result   TEXT NOT NULL DEFAULT '',
-	attempts INTEGER NOT NULL DEFAULT 0
+	attempts INTEGER NOT NULL DEFAULT 0,
+	event    TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS subscriptions (
 	endpoint TEXT PRIMARY KEY,
@@ -113,6 +118,10 @@ CREATE TABLE IF NOT EXISTS cards (
 	created INTEGER NOT NULL,
 	expires INTEGER NOT NULL,
 	source  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS state (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS hidden_cards (
 	id    TEXT PRIMARY KEY,
@@ -166,16 +175,26 @@ func Open(path string) (*Store, error) {
 
 // migrate adds what older databases lack.
 func migrate(db *sql.DB) error {
-	var n int
-	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name = 'model'").Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		if _, err := db.Exec("ALTER TABLE messages ADD COLUMN model TEXT NOT NULL DEFAULT ''"); err != nil {
+	for _, c := range []struct{ table, column, definition string }{
+		{"messages", "model", "TEXT NOT NULL DEFAULT ''"},
+		{"events", "repeats", "TEXT NOT NULL DEFAULT ''"},
+		{"events", "skips", "TEXT NOT NULL DEFAULT ''"},
+		{"events", "remind", "INTEGER NOT NULL DEFAULT 0"},
+		{"events", "lead", "INTEGER NOT NULL DEFAULT 0"},
+		{"triggers", "event", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		var n int
+		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", c.table, c.column).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.Exec("ALTER TABLE " + c.table + " ADD COLUMN " + c.column + " " + c.definition); err != nil {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 6")
+	_, err := db.Exec("PRAGMA user_version = 7")
 	return err
 }
 

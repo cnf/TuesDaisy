@@ -39,6 +39,9 @@ type Event struct {
 	End       time.Time
 	AllDay    bool
 	Tentative bool
+	Repeat    string // rule it comes from; our own events only
+	Remind    bool   // our own events only
+	Lead      int    // minutes before the start
 }
 
 // Overlaps reports whether the event falls partly within [from, to).
@@ -53,7 +56,7 @@ func Sort(events []Event) {
 
 // FromStored converts one of our own events.
 func FromStored(s store.Event, loc *time.Location) (Event, error) {
-	e := Event{ID: s.UID, Calendar: s.Calendar, Title: s.Title, Location: s.Location, Tentative: s.Tentative, AllDay: len(s.Start) == len(time.DateOnly)}
+	e := Event{ID: s.UID, Calendar: s.Calendar, Title: s.Title, Location: s.Location, Tentative: s.Tentative, Repeat: s.Repeat, Remind: s.Remind, Lead: s.Lead, AllDay: len(s.Start) == len(time.DateOnly)}
 	layout := time.RFC3339
 	if e.AllDay {
 		layout = time.DateOnly
@@ -85,7 +88,13 @@ func Encode(events []Event, now time.Time) ([]byte, error) {
 	cal.Props.SetText("X-WR-CALNAME", "Assistant")
 	for _, e := range events {
 		out := ical.NewEvent()
-		out.Props.SetText(ical.PropUID, e.ID+"@assistant")
+		uid := e.ID
+		if e.Repeat != "" {
+			// Each occurrence is written out, so that no reader has to know our
+			// time zone.
+			uid += "-" + e.Start.Format(dateValue)
+		}
+		out.Props.SetText(ical.PropUID, uid+"@assistant")
 		out.Props.SetDateTime(ical.PropDateTimeStamp, now.UTC())
 		if e.AllDay {
 			for name, t := range map[string]time.Time{ical.PropDateTimeStart: e.Start, ical.PropDateTimeEnd: e.End} {
