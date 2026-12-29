@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640">
+<rect width="1280" height="640" fill="#15171a"/>
+<g transform="translate(22 15) scale(2.346)">
+
+<path d="M36 48Q36 32 52 32H204Q220 32 220 48V212Q220 228 204 228H52Q36 228 36 212Z" fill="#262a31"/>
+<path d="M36 48Q36 32 52 32H204Q220 32 220 48V80H36Z" fill="#0098FF"/>
+<g fill="none" stroke="#15171a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M82 43H108M95 43V69M118 43V60Q118 69 128 69T138 60V43M171 43H150V69H171M150 56H167"/></g>
+<ellipse cx="128" cy="116" rx="13" ry="26" fill="#f4f4f2" transform="rotate(0 128 157)"/><ellipse cx="128" cy="116" rx="13" ry="26" fill="#f4f4f2" transform="rotate(36 128 157)"/><ellipse cx="128" cy="116" rx="13" ry="26" fill="#f4f4f2" transform="rotate(72 128 157)"/><ellipse cx="128" cy="116" rx="13" ry="26" fill="#f4f4f2" transform="rotate(108 128 157)"/><ellipse cx="128" cy="116" rx="13" ry="26" fill="#f4f4f2" transform="rotate(180 128 157)"/><ellipse cx="128" cy="116" rx="13" ry="26" fill="#f4f4f2" transform="rotate(216 128 157)"/><ellipse cx="128" cy="116" rx="13" ry="26" fill="#f4f4f2" transform="rotate(252 128 157)"/><ellipse cx="128" cy="116" rx="13" ry="26" fill="#f4f4f2" transform="rotate(288 128 157)"/><ellipse cx="128" cy="116" rx="13" ry="26" fill="#f4f4f2" transform="rotate(324 128 157)"/>
+<ellipse cx="191" cy="204" rx="10" ry="19" fill="#FF6700" transform="rotate(-55 190 207)"/>
+<circle cx="128" cy="157" r="28" fill="#111214"/><circle cx="128" cy="157" r="20" fill="#FF6700"/>
+<circle cx="128" cy="157" r="8" fill="#111214"/><circle cx="135" cy="149" r="4" fill="#fff"/>
+</g>
+<g font-family="Inter, Noto Sans, DejaVu Sans, sans-serif">
+<text x="594" y="277" font-size="112" font-weight="700" fill="#f4f4f2">Tues<tspan fill="#FF6700">daisy</tspan></text>
+<text x="598" y="351" font-size="42" fill="#a9afb9">A personal assistant with</text>
+<text x="598" y="405" font-size="42" fill="#a9afb9">one ongoing conversation</text>
+<text x="598" y="459" font-size="42" fill="#a9afb9">and maybe some attitude</text>
+</g>
+</svg>
