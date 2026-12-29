@@ -9,10 +9,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/web"
@@ -48,8 +50,8 @@ type Replier interface {
 	Reply(context.Context, model.Request) (model.Message, error)
 }
 
-// Assistant holds the conversation. Exported fields other than Calendars, Web and
-// Notify are required.
+// Assistant holds the conversation. Exported fields other than Calendars, Web,
+// Home and Notify are required.
 type Assistant struct {
 	Store        *store.Store
 	Archive      *archive.Archive
@@ -58,6 +60,7 @@ type Assistant struct {
 	Now          func() time.Time
 	Calendars    *calendar.Feeds // the user's own, read-only
 	Web          *web.Client
+	Home         *home.Client                           // tells when the user sleeps and is at home
 	Notify       func(ctx context.Context, text string) // tells devices a timer sent something
 
 	mu     sync.Mutex // one exchange or cleanup at a time
@@ -67,6 +70,7 @@ type Assistant struct {
 
 	briefTries int // failed attempts at the brief that is due
 	briefRetry time.Time
+	homeLost   atomic.Bool // the last reading failed
 }
 
 // Forgotten counts what was erased.
@@ -95,7 +99,7 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.Now()
-	dawn, err := a.dawn(now)
+	dawn, err := a.morning(now)
 	if err != nil {
 		return out, err
 	}
@@ -278,6 +282,28 @@ func since(added []store.Note, gone []string) string {
 	return b.String()
 }
 
+// standing is what the model is told of the calendar, timers, cards and signals.
+func (a *Assistant) standing(now time.Time, due *store.Trigger) (string, error) {
+	agenda, err := a.agenda(now)
+	if err != nil {
+		return "", err
+	}
+	waiting, err := a.Store.Waiting()
+	if err != nil {
+		return "", err
+	}
+	if due != nil {
+		// The check being run is no longer something to come.
+		waiting = slices.DeleteFunc(waiting, func(t store.Trigger) bool { return t.ID == due.ID })
+	}
+	cards, err := a.ownCards(now)
+	if err != nil {
+		return "", err
+	}
+	signals, err := a.signalLines()
+	return agenda + timerLines(waiting) + cardLines(cards) + signals, err
+}
+
 // prompt builds the request for one exchange: answering the newest message, or
 // running the check that is due.
 func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]model.Message, *turn, error) {
@@ -295,7 +321,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 	if err != nil {
 		return nil, nil, err
 	}
-	agenda, err := a.agenda(now)
+	standing, err := a.standing(now, due)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -314,19 +340,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 	}
 	out := []model.Message{{Role: "system", Content: system}}
 	t := &turn{refs: map[string]string{}}
-	waiting, err := a.Store.Waiting()
-	if err != nil {
-		return nil, nil, err
-	}
-	if due != nil {
-		// The check being run is no longer something to come.
-		waiting = slices.DeleteFunc(waiting, func(t store.Trigger) bool { return t.ID == due.ID })
-	}
-	cards, err := a.ownCards(now)
-	if err != nil {
-		return nil, nil, err
-	}
-	extra := since(added, gone) + agenda + timerLines(waiting) + cardLines(cards) + changed + aside
+	extra := since(added, gone) + standing + changed + aside
 	for i, m := range recent {
 		content := m.Content
 		if m.Role == "user" {

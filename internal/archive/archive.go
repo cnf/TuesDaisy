@@ -1,7 +1,7 @@
 // Package archive handles backups, restores and the forget journal.
 //
 // A backup is JSON Lines: a header, one line per record (message, note,
-// event, fetch, timer, card, setting, waking or cleanup), and an end line with the record count. It does not mirror the
+// event, fetch, timer, card, setting, waking, signal or cleanup), and an end line with the record count. It does not mirror the
 // database schema. Older versions, with fewer
 // record types, still restore.
 //
@@ -30,7 +30,7 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 8
+	version     = 9
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"
@@ -60,6 +60,7 @@ type line struct {
 	Card      *store.Card    `json:"card,omitempty"`
 	Setting   *store.Setting `json:"setting,omitempty"`
 	Waking    *store.Waking  `json:"waking,omitempty"`
+	Signal    *store.Signal  `json:"signal,omitempty"`
 	Cleanup   *store.Cleanup `json:"cleanup,omitempty"`
 }
 
@@ -224,6 +225,7 @@ func (a *Archive) Restore(path string) (store.Snapshot, error) {
 	snap.Triggers = slices.DeleteFunc(snap.Triggers, func(t store.Trigger) bool { return gone(t.ID) })
 	snap.Cards = slices.DeleteFunc(snap.Cards, func(c store.Card) bool { return gone(c.ID) || gone(c.Source) || gone(c.Event) })
 	snap.Wakings = slices.DeleteFunc(snap.Wakings, func(w store.Waking) bool { return gone(w.ID) || gone(w.Source) })
+	snap.Signals = slices.DeleteFunc(snap.Signals, func(s store.Signal) bool { return gone(s.ID) })
 	if err := a.Store.Load(snap); err != nil {
 		return store.Snapshot{}, err
 	}
@@ -315,6 +317,9 @@ func encode(snap store.Snapshot, now time.Time) ([]byte, error) {
 	for i := range snap.Wakings {
 		lines = append(lines, line{Type: "waking", Waking: &snap.Wakings[i]})
 	}
+	for i := range snap.Signals {
+		lines = append(lines, line{Type: "signal", Signal: &snap.Signals[i]})
+	}
 	for i := range snap.Cleanups {
 		lines = append(lines, line{Type: "cleanup", Cleanup: &snap.Cleanups[i]})
 	}
@@ -381,10 +386,7 @@ func decode(data []byte) (snap store.Snapshot, err error) {
 			snap.Triggers = append(snap.Triggers, *l.Trigger)
 		case l.Type == "card" && l.Card != nil && l.Card.ID != "":
 			snap.Cards = append(snap.Cards, *l.Card)
-		case l.Type == "setting" && l.Setting != nil && l.Setting.Key != "":
-			snap.Settings = append(snap.Settings, *l.Setting)
-		case l.Type == "waking" && l.Waking != nil && l.Waking.ID != "":
-			snap.Wakings = append(snap.Wakings, *l.Waking)
+		case habit(l, &snap):
 		case l.Type == "cleanup" && l.Cleanup != nil && l.Cleanup.ID != "":
 			snap.Cleanups = append(snap.Cleanups, *l.Cleanup)
 		case l.Type == "end" && l.Count != nil && *l.Count == count:
@@ -401,6 +403,28 @@ func decode(data []byte) (snap store.Snapshot, err error) {
 		return snap, errors.New("backup is truncated")
 	}
 	return snap, nil
+}
+
+// habit takes a setting, waking or signal, and reports whether the line was one.
+func habit(l line, snap *store.Snapshot) bool {
+	switch {
+	case l.Type == "setting" && l.Setting != nil && l.Setting.Key != "":
+		snap.Settings = append(snap.Settings, *l.Setting)
+	case l.Type == "waking" && l.Waking != nil && l.Waking.ID != "":
+		snap.Wakings = append(snap.Wakings, *l.Waking)
+	case l.Type == "signal" && l.Signal != nil && l.Signal.ID != "":
+		snap.Signals = append(snap.Signals, *l.Signal)
+	default:
+		return false
+	}
+	return true
+}
+
+func same(a, b store.Snapshot) bool {
+	return slices.Equal(a.Messages, b.Messages) && slices.Equal(a.Notes, b.Notes) && slices.Equal(a.Events, b.Events) &&
+		slices.Equal(a.Fetches, b.Fetches) && slices.Equal(a.Triggers, b.Triggers) && slices.Equal(a.Cards, b.Cards) &&
+		slices.Equal(a.Settings, b.Settings) && slices.Equal(a.Wakings, b.Wakings) && slices.Equal(a.Signals, b.Signals) &&
+		slices.Equal(a.Cleanups, b.Cleanups)
 }
 
 // verify restores the backup into a throwaway database and compares.
@@ -421,7 +445,7 @@ func verify(data []byte, want store.Snapshot) (err error) {
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || !slices.Equal(got.Fetches, want.Fetches) || !slices.Equal(got.Triggers, want.Triggers) || !slices.Equal(got.Cards, want.Cards) || !slices.Equal(got.Settings, want.Settings) || !slices.Equal(got.Wakings, want.Wakings) || !slices.Equal(got.Cleanups, want.Cleanups) {
+	if !same(got, want) {
 		return errors.New("restored data differs from the original")
 	}
 	return nil

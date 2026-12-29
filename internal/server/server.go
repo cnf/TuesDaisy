@@ -27,6 +27,7 @@ const (
 	pageSize       = 50
 	searchLimit    = 100
 	fetchLimit     = 200
+	signalLimit    = 50
 	maxRequestBody = 1 << 20
 
 	// Repeating events are written out over this many days in the feed.
@@ -59,6 +60,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/timers", s.timers)
 	mux.HandleFunc("DELETE /api/timers/{id}", s.cancelTimer)
 	mux.HandleFunc("GET /api/cards", s.cards)
+	mux.HandleFunc("GET /api/signals", s.signals)
 	mux.HandleFunc("DELETE /api/cards/{id}", s.hideCard)
 	mux.HandleFunc("GET /api/push", s.pushKey)
 	mux.HandleFunc("POST /api/push", s.subscribe)
@@ -244,6 +246,15 @@ func (s *Server) cancelTimer(w http.ResponseWriter, r *http.Request) {
 	default:
 		reply(w, http.StatusOK, map[string]string{})
 	}
+}
+
+func (s *Server) signals(w http.ResponseWriter, _ *http.Request) {
+	signals, err := s.Store.RecentSignals(signalLimit)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"signals": signals})
 }
 
 func (s *Server) cards(w http.ResponseWriter, _ *http.Request) {

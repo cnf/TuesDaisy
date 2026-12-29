@@ -22,6 +22,7 @@ import (
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/push"
 	"tuesdaisy/internal/server"
@@ -157,22 +158,36 @@ func run(args []string) (err error) {
 	return serve(db, arch)
 }
 
-func serve(db *store.Store, arch *archive.Archive) error {
+// newAssistant sets the assistant up from the environment.
+func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant, error) {
 	client := &model.Client{URL: os.Getenv("TUESDAISY_MODEL_URL"), Model: os.Getenv("TUESDAISY_MODEL"), Key: os.Getenv("TUESDAISY_API_KEY"),
 		// One session per day of the user's, so a router can tell them apart.
 		Session: func() string { return "tuesdaisy-" + assistant.Today(time.Now()) }}
 	if client.URL == "" || client.Model == "" {
-		return errors.New("set TUESDAISY_MODEL_URL (ending in /v1) and TUESDAISY_MODEL")
+		return nil, errors.New("set TUESDAISY_MODEL_URL (ending in /v1) and TUESDAISY_MODEL")
 	}
 	chars, err := strconv.Atoi(env("TUESDAISY_CONTEXT_CHARS", "60000"))
 	if err != nil {
-		return fmt.Errorf("TUESDAISY_CONTEXT_CHARS: %w", err)
+		return nil, fmt.Errorf("TUESDAISY_CONTEXT_CHARS: %w", err)
 	}
 	tidy := *client
 	tidy.Model = env("TUESDAISY_CLEANUP_MODEL", client.Model)
-	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
+	hass, err := home.New(os.Getenv("TUESDAISY_HOME_ASSISTANT_URL"), os.Getenv("TUESDAISY_HOME_ASSISTANT_TOKEN"),
+		os.Getenv("TUESDAISY_HOME_ASSISTANT_SLEEP"), os.Getenv("TUESDAISY_HOME_ASSISTANT_PERSON"))
+	if err != nil {
+		return nil, fmt.Errorf("TUESDAISY_HOME_ASSISTANT_*: %w", err)
+	}
+	return &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
 		Calendars: calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")),
-		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")}}
+		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
+		Home:      hass}, nil
+}
+
+func serve(db *store.Store, arch *archive.Archive) error {
+	asst, err := newAssistant(db, arch)
+	if err != nil {
+		return err
+	}
 	sender, err := push.New(filepath.Join(filepath.Dir(arch.Journal), "push-keys.json"),
 		env("TUESDAISY_PUSH_CONTACT", "assistant@example.com"), db)
 	if err != nil {
@@ -239,6 +254,7 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	}
 
 	asst.Timers(ctx)
+	asst.Listen(ctx)
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for {

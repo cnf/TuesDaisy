@@ -98,6 +98,33 @@ timers for entries like "every 3 hours", and tells you what matters.
   up" leaves it for its time. Your answers are kept, to learn your sleep from later.
 - If Tuesdaisy was not running, it comes up to six hours late, then not at all.
 
+## Home Assistant
+
+Optional. Tuesdaisy can read from Home Assistant whether you sleep and whether you are
+at home. It reads the entities you name, once a minute, and never changes anything.
+
+    TUESDAISY_HOME_ASSISTANT_URL=https://hass.example
+    TUESDAISY_HOME_ASSISTANT_SLEEP=alarm_control_panel.home=armed_night
+    TUESDAISY_HOME_ASSISTANT_PERSON=person.me
+
+- **Sleep** takes `entity=state`, the state being the one that means asleep. Any other
+  state means awake, except those in between (arming, pending, triggered, unavailable).
+  Give several with commas, such as an alarm and a phone's sleep sensor.
+- **Person** is optional. Only "home" or "away" is kept, not where you are.
+- **Token:** make a long-lived access token under your profile, Security, and pass it as
+  `TUESDAISY_HOME_ASSISTANT_TOKEN`, not through the chat. A token can do whatever its
+  user can, so make a separate user that is no administrator.
+- **The brief** comes 15 minutes after you get up, or with the reply if you write first.
+  Its set time is then the latest it comes. Getting up counts after three hours of sleep
+  and in the six hours before that time, once a day. Back to bed calls it off. Ask Daisy
+  to change the minutes.
+- **What is kept:** each change, with its time and source, in the database and backups.
+  **Memory** on the page lists them; `DELETE /api/messages/ID` erases one, but the
+  current state is noted again while it still holds.
+- **What the model sees:** the latest state of each entity, so it reaches your model
+  provider. The address and token do not.
+- **To take it back,** remove the variables and delete the token in Home Assistant.
+
 ## Attitude
 
 Daisy starts out optimistic, sometimes a bit sarcastic, with comebacks and some teasing.
@@ -169,6 +196,10 @@ delete the log. Keep them to localhost, or to a tailnet you trust.
 | `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
 | `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
 | `TUESDAISY_FIRECRAWL_URL` | none | enables reading pages |
+| `TUESDAISY_HOME_ASSISTANT_URL` | none | see Home Assistant |
+| `TUESDAISY_HOME_ASSISTANT_TOKEN` | none | access token |
+| `TUESDAISY_HOME_ASSISTANT_SLEEP` | none | `entity=state` that means asleep, comma separated |
+| `TUESDAISY_HOME_ASSISTANT_PERSON` | none | person entity, for home or away |
 | `TUESDAISY_PUSH_CONTACT` | a placeholder | your address, for push services |
 | `TUESDAISY_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
 
@@ -199,5 +230,6 @@ Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
 | `DELETE /api/timers/ID` | cancel a pending one |
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |
+| `GET /api/signals` | 50 newest signals, such as asleep and awake |
 | `GET /api/fetches` | pages fetched, newest first |
 | `GET /api/cleanups` | what each cleanup added, changed and removed |

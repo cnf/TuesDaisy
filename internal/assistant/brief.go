@@ -30,6 +30,8 @@ const briefTask = "Do the morning brief. Look at today's calendar, open matters 
 
 const askTask = "It is an odd hour. After answering, ask in your own words whether they are still up or already up. Vary how you put it, and ask only once."
 
+const wroteFirst = "They wrote before the morning brief, so it goes with this reply. Answer first. "
+
 // nextBrief is the first brief not dealt with, which may be due already. It is
 // zero if the brief is off.
 func (a *Assistant) nextBrief(now time.Time) (time.Time, error) {
@@ -60,11 +62,13 @@ func (a *Assistant) nextBrief(now time.Time) (time.Time, error) {
 
 // NextBrief is when the next brief comes, or nil if it is off.
 func (a *Assistant) NextBrief() (*time.Time, error) {
-	at, err := a.nextBrief(a.Now())
+	now := a.Now()
+	at, err := a.nextBrief(now)
 	if err != nil || at.IsZero() {
 		return nil, err
 	}
-	return &at, nil
+	at, err = a.comes(at, now)
+	return &at, err
 }
 
 // skipPastBrief marks a brief whose time has passed as dealt with.
@@ -113,7 +117,7 @@ func (a *Assistant) dawn(now time.Time) (out dawn, err error) {
 	const question = "You asked whether they are still up or already up. If this message tells, call sleep_status first and do as it says. "
 	switch {
 	case !now.Before(out.at) || (slept && !now.Before(out.at.Add(-writeFirst))):
-		out.brief, out.text = true, "They wrote before the morning brief, so it goes with this reply. Answer first. "+briefTask+"\n"
+		out.brief, out.text = true, wroteFirst+briefTask+"\n"
 	case pending && !now.Before(out.at.Add(-writeFirst)):
 		out.brief, out.text = true, question+"Otherwise take them to be up, and after answering: "+briefTask+"\n"
 	case pending:
@@ -176,11 +180,15 @@ func (a *Assistant) dueBrief(ctx context.Context) (*store.Message, error) {
 		return nil, a.skipPastBrief(now)
 	}
 	at, err := a.nextBrief(now)
-	if err != nil || at.IsZero() || now.Before(at) || now.Before(a.briefRetry) {
+	if err != nil || at.IsZero() || now.Before(a.briefRetry) {
+		return nil, err
+	}
+	due, err := a.comes(at, now)
+	if err != nil || now.Before(due) {
 		return nil, err
 	}
 	// The ID is the source of the timers and cards it sets up, also in a retry.
-	record := store.Trigger{ID: "tbrief" + at.Format("20060102"), Kind: "check", Text: "Morning brief", At: at.UTC(), Created: at.UTC(), Status: store.Done, Event: briefKind}
+	record := store.Trigger{ID: "tbrief" + at.Format("20060102"), Kind: "check", Text: "Morning brief", At: due.UTC(), Created: due.UTC(), Status: store.Done, Event: briefKind}
 	messages, t, err := a.prompt(now, &store.Trigger{ID: record.ID, Kind: briefKind, Text: briefTask}, "")
 	if err != nil {
 		return nil, err
