@@ -68,8 +68,9 @@ function draw({ stick = false } = {}) {
   const items = [];
   let last = "";
   const since = messages.length ? new Date(messages[0].at) : null;
-  // Every timer shows where it was set, so none is set unseen.
-  const asides = noted.concat(timers.map((t) => ({ ...t, timer: t.at, at: t.created_at })));
+  // Every timer shows where it was set, so none is set unseen. Those of
+  // calendar events are listed under Timers.
+  const asides = noted.concat(timers.filter((t) => !t.event).map((t) => ({ ...t, timer: t.at, at: t.created_at })));
   const shown = messages.concat(asides.filter((n) => since && new Date(n.at) >= since));
   shown.sort((a, b) => new Date(a.at) - new Date(b.at));
   for (const m of shown) {
@@ -345,7 +346,7 @@ function timerItem(t) {
   const set = document.createElement("span");
   set.className = "address";
   const made = new Date(t.created_at);
-  set.textContent = `set ${day(made)} ${clock(made)}${t.depth ? ", by the assistant's own check" : ""}`;
+  set.textContent = t.event ? "from the calendar" : `set ${day(made)} ${clock(made)}${t.depth ? ", by the assistant's own check" : ""}`;
   li.append(text, set);
   if (t.status === "pending") {
     const cancel = document.createElement("button");
@@ -365,13 +366,26 @@ function timerItem(t) {
   return li;
 }
 
+function reminderItem(r) {
+  const li = document.createElement("li");
+  li.className = "fetched";
+  const text = document.createElement("span");
+  text.textContent = `📅 Reminder ${stampOf(r.at)}: ${r.title}`;
+  const from = document.createElement("span");
+  from.className = "address";
+  from.textContent = `from the calendar, for ${stampOf(r.start)}${r.repeats ? ", repeats" : ""}`;
+  li.append(text, from);
+  return li;
+}
+
 async function showTimers() {
   try {
-    const { timers: all } = await api("api/timers");
+    const { timers: all, reminders } = await api("api/timers");
     const waiting = all.filter((t) => t.status === "pending").sort((a, b) => new Date(a.at) - new Date(b.at));
     const past = all.filter((t) => t.status !== "pending").reverse().slice(0, 50);
-    $("found").textContent = waiting.length ? `${waiting.length} waiting` : "No timers waiting";
-    $("hits").replaceChildren(...waiting.concat(past).map(timerItem));
+    const count = waiting.length + reminders.length;
+    $("found").textContent = count ? `${count} waiting` : "No timers waiting";
+    $("hits").replaceChildren(...waiting.map(timerItem), ...reminders.map(reminderItem), ...past.map(timerItem));
     $("notify").hidden = false;
     scroller.hidden = true;
     $("results").hidden = false;

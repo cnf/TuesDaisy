@@ -35,6 +35,15 @@ Phase 5: reminders, checks and notifications.
 
 The assistant sees today and the coming week, and can look further.
 
+Events in its own and the shared calendar can **repeat**, daily at most, and have a
+**reminder** a number of minutes before the start. Ask to change or drop one date
+and the rest stays.
+
+- Reminders are sent without a model and are listed under **Timers**. If Tuesdaisy was
+  not running, the latest missed one of each event comes at the next start.
+- Your own calendars get no reminders from here; your calendar app does that.
+- The feed lists each date of a repeating event, 400 days ahead.
+
 ## Web
 
 - Search goes to Brave (`TUESDAISY_BRAVE_API_KEY`), pages are read through Firecrawl
@@ -164,7 +173,7 @@ Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
 | `GET /api/notes` | all notes, retired ones included, with reasons |
 | `GET /calendar.ics` | the shared calendar |
 | `GET /api/events` | own and shared events, old versions included |
-| `GET /api/timers` | all timers |
+| `GET /api/timers` | all timers, and the next reminder of each event |
 | `DELETE /api/timers/ID` | cancel a pending one |
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |

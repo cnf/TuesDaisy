@@ -27,6 +27,7 @@ type Trigger struct {
 	Finished time.Time `json:"finished_at,omitzero"`
 	Result   string    `json:"result,omitempty"` // message it sent
 	Attempts int       `json:"attempts,omitempty"`
+	Event    string    `json:"event,omitempty"` // UID of the event it was a reminder for
 }
 
 // Subscription is a device that wants notifications.
@@ -36,11 +37,11 @@ type Subscription struct {
 	Auth     string
 }
 
-const triggerColumns = "id, kind, text, at, created, source, depth, status, finished, result, attempts"
+const triggerColumns = "id, kind, text, at, created, source, depth, status, finished, result, attempts, event"
 
 func putTrigger(x execer, t Trigger) (bool, error) {
-	return inserted(x.Exec("INSERT INTO triggers ("+triggerColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		t.ID, t.Kind, t.Text, millis(t.At), millis(t.Created), t.Source, t.Depth, t.Status, millis(t.Finished), t.Result, t.Attempts))
+	return inserted(x.Exec("INSERT INTO triggers ("+triggerColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		t.ID, t.Kind, t.Text, millis(t.At), millis(t.Created), t.Source, t.Depth, t.Status, millis(t.Finished), t.Result, t.Attempts, t.Event))
 }
 
 // PutTrigger adds a trigger (or restores one). It reports false if present.
@@ -63,7 +64,7 @@ func (s *Store) triggers(where string, args ...any) (out []Trigger, err error) {
 	for rows.Next() {
 		var t Trigger
 		var at, created, finished int64
-		if err := rows.Scan(&t.ID, &t.Kind, &t.Text, &at, &created, &t.Source, &t.Depth, &t.Status, &finished, &t.Result, &t.Attempts); err != nil {
+		if err := rows.Scan(&t.ID, &t.Kind, &t.Text, &at, &created, &t.Source, &t.Depth, &t.Status, &finished, &t.Result, &t.Attempts, &t.Event); err != nil {
 			return nil, err
 		}
 		t.At, t.Created, t.Finished = fromMillis(at), fromMillis(created), fromMillis(finished)

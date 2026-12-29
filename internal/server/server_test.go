@@ -203,3 +203,22 @@ func TestCards(t *testing.T) {
 		}
 	}
 }
+
+func TestRepeatsInFeedAndTimers(t *testing.T) {
+	s, h := setup(t, &fake{}, 1000)
+	start := time.Now().Add(time.Hour).Truncate(time.Second)
+	for _, calendar := range []string{"shared", "own"} {
+		if _, err := s.Store.PutEvent(store.Event{ID: "e" + calendar, UID: "e" + calendar, Calendar: calendar, Title: calendar + " thing",
+			Start: start.Format(time.RFC3339), End: start.Format(time.RFC3339), Repeat: "FREQ=DAILY;COUNT=3", Remind: true, Created: start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	feed := do(h, "GET", "/calendar.ics", "").Body.String()
+	if strings.Count(feed, "SUMMARY:shared thing") != 3 || strings.Contains(feed, "own thing") {
+		t.Fatal(feed)
+	}
+	var out struct{ Reminders []assistant.Reminder }
+	if err := json.Unmarshal(do(h, "GET", "/api/timers", "").Body.Bytes(), &out); err != nil || len(out.Reminders) != 2 || !out.Reminders[0].At.Equal(start) {
+		t.Fatal(out, err)
+	}
+}

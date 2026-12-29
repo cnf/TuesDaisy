@@ -42,3 +42,35 @@ func TestUpgradeAddsModelColumn(t *testing.T) {
 		}
 	}
 }
+
+func TestUpgradeKeepsEvents(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Event{ID: "e1", UID: "e1", Calendar: "own", Title: "x", Start: "2027-06-19", End: "2027-06-19", Created: time.UnixMilli(1000).UTC()}
+	if _, err := s.PutEvent(want); err != nil {
+		t.Fatal(err)
+	}
+	// Back to how version 6 had it.
+	for _, q := range []string{"ALTER TABLE events DROP COLUMN repeats", "ALTER TABLE events DROP COLUMN skips", "ALTER TABLE events DROP COLUMN remind",
+		"ALTER TABLE events DROP COLUMN lead", "ALTER TABLE triggers DROP COLUMN event"} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if got, err := s.Events(); err != nil || len(got) != 1 || got[0] != want {
+		t.Fatal(got, err)
+	}
+	if _, err := s.Triggers(); err != nil {
+		t.Fatal(err)
+	}
+}

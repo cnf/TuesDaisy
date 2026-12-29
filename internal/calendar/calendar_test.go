@@ -149,3 +149,57 @@ func TestFeeds(t *testing.T) {
 		}
 	}
 }
+
+func TestOccurrences(t *testing.T) {
+	loc := brussels(t)
+	from, to := time.Date(2027, 3, 20, 0, 0, 0, 0, loc), time.Date(2027, 4, 10, 0, 0, 0, 0, loc)
+	for _, c := range []struct {
+		event store.Event
+		want  string
+	}{
+		// Nine o'clock stays nine o'clock across the clock change of 28 March.
+		{store.Event{Title: "w", Start: "2027-03-01T09:00:00+01:00", End: "2027-03-01T09:30:00+01:00", Repeat: "FREQ=WEEKLY;UNTIL=20270405", Skip: "2027-03-22"},
+			"w 03-29 09:00-03-29 09:30 false false\nw 04-05 09:00-04-05 09:30 false false\n"},
+		{store.Event{Title: "d", Start: "2027-03-27", End: "2027-03-28", Repeat: "FREQ=MONTHLY"},
+			"d 03-27 00:00-03-29 00:00 true false\n"},
+		{store.Event{Title: "once", Start: "2027-03-27", End: "2027-03-27"},
+			"once 03-27 00:00-03-28 00:00 true false\n"},
+		{store.Event{Title: "running", Start: "2027-03-19T23:00:00+01:00", End: "2027-03-20T01:00:00+01:00", Repeat: "FREQ=YEARLY"},
+			"running 03-19 23:00-03-20 01:00 false false\n"},
+	} {
+		got, err := Occurrences(c.event, from, to)
+		if err != nil || lines(got) != c.want {
+			t.Errorf("%s: %v\n%s", c.event.Title, err, lines(got))
+		}
+	}
+}
+
+func TestCleanRule(t *testing.T) {
+	monday := time.Date(2027, 6, 7, 9, 0, 0, 0, brussels(t))
+	if got, err := CleanRule(" rrule:freq=weekly; byday=mo,th", monday); err != nil || got != "FREQ=WEEKLY;BYDAY=MO,TH" {
+		t.Fatal(got, err)
+	}
+	for _, bad := range []string{"", "weekly", "FREQ=HOURLY", "FREQ=DAILY;BYHOUR=9,12", "FREQ=WEEKLY;BYDAY=TU", "FREQ=DAILY;UNTIL=20270601", "FREQ=DAILY\nRRULE:FREQ=DAILY", "FREQ=DAILY;DTSTART=20270607"} {
+		if got, err := CleanRule(bad, monday); err == nil {
+			t.Errorf("%q accepted as %q", bad, got)
+		}
+	}
+}
+
+func TestEncodeWritesOccurrencesOut(t *testing.T) {
+	loc := brussels(t)
+	events, err := Occurrences(store.Event{UID: "e1", Title: "x", Start: "2027-03-27T09:00:00+01:00", End: "2027-03-27T09:00:00+01:00", Repeat: "FREQ=DAILY;COUNT=2"},
+		time.Date(2027, 3, 1, 0, 0, 0, 0, loc), time.Date(2027, 5, 1, 0, 0, 0, 0, loc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := Encode(events, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"UID:e1-20270327@assistant", "DTSTART:20270327T080000Z", "UID:e1-20270328@assistant", "DTSTART:20270328T070000Z"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("no %s in\n%s", want, data)
+		}
+	}
+}

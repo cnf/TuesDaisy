@@ -133,6 +133,9 @@ func (a *Assistant) Timers(ctx context.Context) {
 
 // RunDue runs every timer whose time has come.
 func (a *Assistant) RunDue(ctx context.Context) {
+	if err := a.remind(ctx); err != nil {
+		log.Printf("reminders: %v", err)
+	}
 	ran := map[string]bool{}
 	for ctx.Err() == nil {
 		sent, id, err := a.runNext(ctx, ran)

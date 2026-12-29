@@ -38,11 +38,15 @@ var tools = []json.RawMessage{
 	tool("calendar_add", "Put a dated thing in a calendar. Times are local: yyyy-mm-dd for all day, else yyyy-mm-dd HH:MM.",
 		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day; omit if the user gave none"},`+
 			`"location":{"type":"string"},"tentative":{"type":"boolean"},`+
+			`"repeat":{"type":"string","description":"RRULE, such as FREQ=WEEKLY;BYDAY=MO,TH or FREQ=DAILY;UNTIL=20270630; daily at most; start must be its first date"},`+
+			`"remind_before":{"type":"integer","description":"remind the user this many minutes before the start, 0 for at the start; omit for no reminder"},`+
 			`"calendar":{"type":"string","enum":["own","shared"],"description":"shared only if the user asked for it in their calendar"}`, `"title","start","calendar"`),
-	tool("calendar_change", "Change an event. Pass only what changes.",
+	tool("calendar_change", "Change an event. Pass only what changes. For a repeating event this changes all of it, unless you give occurrence.",
 		`"id":{"type":"string"},"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string"},"location":{"type":"string"},`+
+			`"occurrence":{"type":"string","description":"yyyy-mm-dd, the one date of a repeating event to change"},`+
+			`"repeat":{"type":"string","description":"new RRULE, or none"},"remind_before":{"type":"integer","description":"minutes, or -1 for no reminder"},`+
 			`"tentative":{"type":"boolean"},"calendar":{"type":"string","enum":["own","shared"]}`, `"id"`),
-	tool("calendar_cancel", "Remove an event that is off.", `"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
+	tool("calendar_cancel", "Remove an event that is off.", `"id":{"type":"string"},"occurrence":{"type":"string","description":"yyyy-mm-dd, to take out only that date of a repeating event"},"reason":{"type":"string"}`, `"id","reason"`),
 	tool("calendar_list", "Look up all calendars between two dates, both included.",
 		`"from":{"type":"string","description":"yyyy-mm-dd"},"to":{"type":"string","description":"yyyy-mm-dd"}`, `"from","to"`),
 	tool("show_card", "Keep something in view on the user's screen for a while: a title and a line. Current cards are listed in the context; to update one, pass its id as replaces. For an appointment, pass event_start and its title only.",
@@ -58,26 +62,29 @@ var tools = []json.RawMessage{
 
 // input holds the arguments of any tool.
 type input struct {
-	Query      string   `json:"query"`
-	Text       string   `json:"text"`
-	Kind       string   `json:"kind"`
-	Until      string   `json:"until"`
-	Replaces   string   `json:"replaces"`
-	ID         string   `json:"id"`
-	Reason     string   `json:"reason"`
-	Items      []string `json:"items"`
-	Title      string   `json:"title"`
-	Location   string   `json:"location"`
-	Calendar   string   `json:"calendar"`
-	Start      string   `json:"start"`
-	End        string   `json:"end"`
-	Tentative  *bool    `json:"tentative"`
-	From       string   `json:"from"`
-	To         string   `json:"to"`
-	URL        string   `json:"url"`
-	At         string   `json:"at"`
-	EventStart string   `json:"event_start"`
-	InMinutes  int      `json:"in_minutes"`
+	Query        string   `json:"query"`
+	Text         string   `json:"text"`
+	Kind         string   `json:"kind"`
+	Until        string   `json:"until"`
+	Replaces     string   `json:"replaces"`
+	ID           string   `json:"id"`
+	Reason       string   `json:"reason"`
+	Items        []string `json:"items"`
+	Title        string   `json:"title"`
+	Location     string   `json:"location"`
+	Calendar     string   `json:"calendar"`
+	Start        string   `json:"start"`
+	End          string   `json:"end"`
+	Tentative    *bool    `json:"tentative"`
+	From         string   `json:"from"`
+	To           string   `json:"to"`
+	URL          string   `json:"url"`
+	Repeat       string   `json:"repeat"`
+	RemindBefore *int     `json:"remind_before"`
+	Occurrence   string   `json:"occurrence"`
+	At           string   `json:"at"`
+	EventStart   string   `json:"event_start"`
+	InMinutes    int      `json:"in_minutes"`
 }
 
 // turn is the state of one exchange.
