@@ -15,9 +15,15 @@ import (
 	"tuesdaisy/internal/store"
 )
 
+// event puts an event in the shared calendar.
 func (f *fixture) event(t *testing.T, id, title, start, end string) {
 	t.Helper()
-	e, err := checkEvent(store.Event{ID: id, UID: id, Calendar: "own", Title: title, Start: start, End: end}, time.Local)
+	f.eventIn(t, "shared", id, title, start, end)
+}
+
+func (f *fixture) eventIn(t *testing.T, name, id, title, start, end string) {
+	t.Helper()
+	e, err := checkEvent(store.Event{ID: id, UID: id, Calendar: name, Title: title, Start: start, End: end}, time.Local)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +75,20 @@ func TestCardsComeAndGo(t *testing.T) {
 		if got := f.titles(t); got != step.want {
 			t.Errorf("%s: got %s, want %s", f.now.Format(stamp), got, step.want)
 		}
+	}
+}
+
+func TestOwnPlanningIsNoCard(t *testing.T) {
+	f := setup(t)
+	f.event(t, "e1", "concert", "2027-06-07 20:00", "")
+	f.eventIn(t, "own", "e2", "look up trains", "2027-06-07 15:00", "")
+	if got := f.titles(t); got != "concert" {
+		t.Fatal(got)
+	}
+	// The assistant can still choose to show it.
+	f.show(t, `{"title":"look up trains","event_start":"2027-06-07 15:00","until":"2027-06-07 18:00"}`)
+	if got := f.titles(t); got != "look up trains,concert" {
+		t.Fatal(got)
 	}
 }
 

@@ -72,6 +72,8 @@ view on a calendar leaf: beside the chat on a wide screen, as a strip above it o
 (tap to open). The orange line is now, the orange edge marks what comes next.
 Later days have a heading of their own.
 
+- Daisy's own calendar is her planning and stays off it, unless she puts up a card for an
+  entry. What you should see goes in the shared calendar or yours.
 - At most five: soonest first, then those without a time, then all-day events.
   Up to three can be Daisy's; appointments and timers need no model.
 - **Daisy's cards** hold an answer that stays useful, like the weather, with the time

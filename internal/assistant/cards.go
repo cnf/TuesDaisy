@@ -327,6 +327,8 @@ func (a *Assistant) allCards(now time.Time) ([]Card, error) {
 			out = append(out, c)
 		}
 	}
+	// The assistant's own planning is not for the user, unless it put up a card.
+	events = slices.DeleteFunc(events, func(e calendar.Event) bool { return e.Calendar == "own" })
 	for _, e := range events {
 		add(eventCard(e))
 	}

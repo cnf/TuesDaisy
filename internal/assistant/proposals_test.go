@@ -30,7 +30,7 @@ func (f *fixture) proposals(t *testing.T) []Proposal {
 func TestProposalIsWhatHappens(t *testing.T) {
 	f := setup(t) // Monday 2027-06-07 12:00
 	withWeb(t, f)
-	f.event(t, "e1", "Dentist", "2027-06-10 09:00", "2027-06-10 09:30")
+	f.eventIn(t, "own", "e1", "Dentist", "2027-06-10 09:00", "2027-06-10 09:30")
 	f.do(t, "remember", `{"text":"Likes jazz.","kind":"fact"}`)
 	note := f.notes(t)[0].ID
 	for _, c := range []struct{ tool, arguments, text string }{

@@ -2,7 +2,7 @@
 
 | Calendar | For | Who writes |
 |---|---|---|
-| **own** | Daisy's own planning | Daisy, unasked; tentative if she is unsure |
+| **own** | Daisy's own planning, not shown on your screen | Daisy, unasked; tentative if she is unsure |
 | **shared** | information for you: a concert, a deadline, a delivery | Daisy, also unasked, about things you showed interest in |
 | **yours** | your existing calendars | only you; she reads them |
 | **google** | your actual appointments | you, and Daisy after your approval |
