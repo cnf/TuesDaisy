@@ -1,13 +1,16 @@
 package assistant
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/store"
 )
 
 const (
@@ -16,19 +19,30 @@ const (
 	// openEnded is how long a card stays after the start of an event whose end
 	// is not known.
 	openEnded = time.Hour
+
+	maxOwnCards  = 3 // the assistant's, which leaves room for what is coming up
+	maxCardDays  = 3
+	maxCardTitle = 80
+	maxCardText  = 200
 )
 
 // Card is a small note that is on screen for a while.
 type Card struct {
 	ID        string    `json:"id"`
-	Kind      string    `json:"kind"` // "event", "remind" or "check"
+	Kind      string    `json:"kind"` // "event", "remind", "check", or "note" for one the assistant wrote
 	Title     string    `json:"title"`
+	Text      string    `json:"text,omitempty"`
+	URL       string    `json:"url,omitempty"`  // where the text came from
+	AsOf      time.Time `json:"as_of,omitzero"` // when the text was written
 	Location  string    `json:"location,omitempty"`
-	At        time.Time `json:"at"`
+	At        time.Time `json:"at,omitzero"`
 	End       time.Time `json:"end,omitzero"` // exclusive; left out if not known
 	AllDay    bool      `json:"all_day,omitempty"`
 	Tentative bool      `json:"tentative,omitempty"`
 	Expires   time.Time `json:"expires_at"`
+
+	own  string    // ID of the assistant's card behind it, if any
+	over time.Time // when what it stands for is over, if that is after Expires
 }
 
 // ErrNoCard is returned when no card with that ID is up.
@@ -53,8 +67,227 @@ func eventCard(e calendar.Event) Card {
 	return c
 }
 
-// allCards returns every card that is not hidden: soonest first, with all-day
-// events last so that they cannot push out an appointment.
+// eventKey names an event in any calendar.
+func eventKey(e calendar.Event) string {
+	if e.ID != "" {
+		return e.ID
+	}
+	return eventCard(e).ID
+}
+
+// eventFor finds the event a card stands for. It is nil if that is gone.
+func (a *Assistant) eventFor(c store.Card, loc *time.Location) (*calendar.Event, error) {
+	live, err := a.Store.LiveEvents()
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range live {
+		if s.UID == c.Event {
+			e, err := calendar.FromStored(s, loc)
+			return &e, err
+		}
+	}
+	at := c.At.In(loc)
+	for _, e := range a.Calendars.Events(at, at.Add(time.Minute)) {
+		if eventKey(e) == c.Event {
+			return &e, nil
+		}
+	}
+	return nil, nil
+}
+
+// ownCards returns the assistant's cards that are up.
+func (a *Assistant) ownCards(now time.Time) ([]Card, error) {
+	hidden, err := a.Store.HiddenCards(now)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := a.Store.Cards()
+	if err != nil {
+		return nil, err
+	}
+	var out []Card
+	for _, s := range stored {
+		c := Card{ID: s.ID, Kind: "note", Title: s.Title, Text: s.Text, URL: s.URL, AsOf: s.Created, At: s.At, Expires: s.Expires}
+		if s.Event != "" {
+			e, err := a.eventFor(s, now.Location())
+			if err != nil {
+				return nil, err
+			}
+			if e == nil {
+				continue
+			}
+			c = eventCard(*e)
+			c.over = c.Expires
+			if s.Expires.Before(c.Expires) {
+				c.Expires = s.Expires
+			}
+		}
+		c.own = s.ID
+		if c.Expires.After(now) && !hidden[c.ID] {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// cardLines tells the model which of its cards are up.
+func cardLines(cards []Card) string {
+	if len(cards) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Your cards on screen:\n")
+	for _, c := range cards {
+		fmt.Fprintf(&b, "- [%s] %s", c.own, c.Title)
+		if c.Text != "" {
+			b.WriteString(": " + c.Text)
+		}
+		if !c.AsOf.IsZero() {
+			b.WriteString(" (as of " + c.AsOf.Local().Format(stamp) + ")")
+		}
+		b.WriteString(", until " + c.Expires.Local().Format(stamp) + "\n")
+	}
+	return b.String()
+}
+
+// cardText makes one line of what a model wrote, which cannot pose as markup.
+func cardText(text string) string {
+	return strings.Join(strings.Fields(strings.NewReplacer("<", "(", ">", ")").Replace(text)), " ")
+}
+
+func (a *Assistant) showCard(t *turn, in input) (string, error) {
+	now := a.Now()
+	_, until, allDay, err := when(in.Until, now.Location())
+	if err != nil || allDay {
+		return "", errors.New("until must be yyyy-mm-dd HH:MM")
+	}
+	if !until.After(now) || until.After(now.AddDate(0, 0, maxCardDays)) {
+		return "", fmt.Errorf("until must be in the next %d days; it is now %s", maxCardDays, now.Format(stamp))
+	}
+	card := store.Card{ID: store.NewID("k"), Created: now.UTC().Truncate(time.Millisecond), Expires: until.UTC().Truncate(time.Millisecond), Source: t.current}
+	shown := card.ID
+	if in.EventStart != "" {
+		e, err := a.findEvent(in.EventStart, in.Title, now.Location())
+		if err != nil {
+			return "", err
+		}
+		card.Event, card.At, shown = eventKey(e), e.Start.UTC(), eventCard(e).ID
+	} else {
+		card.Title, card.Text = cardText(in.Title), cardText(in.Text)
+		if card.Title == "" || len([]rune(card.Title)) > maxCardTitle || len([]rune(card.Text)) > maxCardText {
+			return "", fmt.Errorf("a card has a title of at most %d characters and a text of at most %d", maxCardTitle, maxCardText)
+		}
+		if in.At != "" {
+			_, at, allDay, err := when(in.At, now.Location())
+			if err != nil || allDay {
+				return "", errors.New("at must be yyyy-mm-dd HH:MM")
+			}
+			card.At = at.UTC().Truncate(time.Millisecond)
+		}
+		if card.URL, err = a.cardSource(t, in.URL); err != nil {
+			return "", err
+		}
+	}
+	up, err := a.ownCards(now)
+	if err != nil {
+		return "", err
+	}
+	stored, err := a.Store.Cards()
+	if err != nil {
+		return "", err
+	}
+	if in.Replaces != "" && !slices.ContainsFunc(up, func(c Card) bool { return c.own == in.Replaces }) {
+		return "", fmt.Errorf("no card %q of yours is up", in.Replaces)
+	}
+	// A second card about the same thing is an update, asked for or not.
+	var replaces []string
+	for _, s := range stored {
+		if s.ID == in.Replaces || (s.Event == card.Event && strings.EqualFold(s.Title, card.Title)) {
+			replaces = append(replaces, s.ID)
+		}
+	}
+	left := slices.DeleteFunc(up, func(c Card) bool { return slices.Contains(replaces, c.own) })
+	if len(left) >= maxOwnCards {
+		return "", fmt.Errorf("you already have %d cards up; replace or remove one", maxOwnCards)
+	}
+	if err := a.Store.SetCard(card, replaces, now); err != nil {
+		return "", err
+	}
+	return "on screen as " + card.ID, a.Store.ShowCard(shown)
+}
+
+// findEvent finds the event that starts at start, by title if there are more.
+func (a *Assistant) findEvent(start, title string, loc *time.Location) (calendar.Event, error) {
+	_, at, allDay, err := when(start, loc)
+	if err != nil {
+		return calendar.Event{}, fmt.Errorf("event_start: %w", err)
+	}
+	at = at.In(loc)
+	events, err := a.calendarEvents(at, at.Add(time.Minute))
+	if err != nil {
+		return calendar.Event{}, err
+	}
+	events = slices.DeleteFunc(events, func(e calendar.Event) bool { return e.AllDay != allDay || !e.Start.Equal(at) })
+	if i := slices.IndexFunc(events, func(e calendar.Event) bool { return strings.EqualFold(e.Title, strings.TrimSpace(title)) }); i >= 0 {
+		return events[i], nil
+	}
+	if len(events) != 1 {
+		return calendar.Event{}, fmt.Errorf("%d events start then; give the start and title as the calendar lists them", len(events))
+	}
+	return events[0], nil
+}
+
+// cardSource checks the address a card names. Text from the web must name one
+// that was read in this turn.
+func (a *Assistant) cardSource(t *turn, raw string) (string, error) {
+	key := ""
+	if raw != "" {
+		if key = address(raw); key == "" {
+			return "", fmt.Errorf("not a web address: %q", raw)
+		}
+	}
+	if len(t.web) > 0 && !slices.Contains(t.web, key) {
+		return "", errors.New("give the address you got this from as url, as you saw it in this turn")
+	}
+	if key == "" {
+		return "", nil
+	}
+	if ok, err := a.mayOpen(key); err != nil {
+		return "", err
+	} else if !ok {
+		return "", errors.New("url must be an address you have read")
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	return raw, nil
+}
+
+func (a *Assistant) removeCard(id string) (string, error) {
+	up, err := a.ownCards(a.Now())
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(up, func(c Card) bool { return c.own == id }) {
+		return "", fmt.Errorf("no card %q of yours is up", id)
+	}
+	return "removed", a.Store.RemoveCard(id)
+}
+
+// rank puts what has a time first, and all-day events last.
+func (c Card) rank() int {
+	switch {
+	case c.AllDay:
+		return 2
+	case c.At.IsZero():
+		return 1
+	}
+	return 0
+}
+
+// allCards returns every card that is not hidden, in order: soonest first, then
+// those without a time, then all-day events.
 func (a *Assistant) allCards(now time.Time) ([]Card, error) {
 	hidden, err := a.Store.HiddenCards(now)
 	if err != nil {
@@ -68,7 +301,11 @@ func (a *Assistant) allCards(now time.Time) ([]Card, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []Card{}
+	own, err := a.ownCards(now)
+	if err != nil {
+		return nil, err
+	}
+	out := append([]Card{}, own...)
 	add := func(c Card) {
 		if c.Expires.After(now) && !hidden[c.ID] && !slices.ContainsFunc(out, func(o Card) bool { return o.ID == c.ID }) {
 			out = append(out, c)
@@ -83,21 +320,31 @@ func (a *Assistant) allCards(now time.Time) ([]Card, error) {
 		}
 	}
 	slices.SortStableFunc(out, func(x, y Card) int {
-		if x.AllDay != y.AllDay {
-			if y.AllDay {
-				return -1
-			}
-			return 1
-		}
-		return x.At.Compare(y.At)
+		return cmp.Or(cmp.Compare(x.rank(), y.rank()), x.At.Compare(y.At))
 	})
 	return out, nil
 }
 
 // Cards returns what is worth having in view now. It does not involve a model.
+// The assistant's own cards always have a place; the rest fill what is left.
 func (a *Assistant) Cards() ([]Card, error) {
 	all, err := a.allCards(a.Now())
-	return all[:min(len(all), maxCards)], err
+	if err != nil {
+		return nil, err
+	}
+	room := maxCards
+	for _, c := range all {
+		if c.own != "" {
+			room--
+		}
+	}
+	return slices.DeleteFunc(all, func(c Card) bool {
+		if c.own != "" {
+			return false
+		}
+		room--
+		return room < 0
+	}), nil
 }
 
 // HideCard takes a card off the screen. What it stands for is left alone.
@@ -111,5 +358,9 @@ func (a *Assistant) HideCard(id string) error {
 	if i < 0 {
 		return ErrNoCard
 	}
-	return a.Store.HideCard(id, all[i].Expires, now)
+	until := all[i].Expires
+	if all[i].over.After(until) {
+		until = all[i].over
+	}
+	return a.Store.HideCard(id, until, now)
 }

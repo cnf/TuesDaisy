@@ -57,6 +57,7 @@ type Snapshot struct {
 	Events   []Event
 	Fetches  []Fetch
 	Triggers []Trigger
+	Cards    []Card
 	Cleanups []Cleanup
 }
 
@@ -210,6 +211,9 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Triggers, err = s.Triggers(); err != nil {
 		return out, err
 	}
+	if out.Cards, err = s.Cards(); err != nil {
+		return out, err
+	}
 	out.Cleanups, err = s.Cleanups()
 	return out, err
 }
@@ -253,6 +257,11 @@ func (s *Store) Load(snap Snapshot) error {
 				return fmt.Errorf("timer %s: %w", t.ID, err)
 			}
 		}
+		for _, c := range snap.Cards {
+			if _, err := putCard(tx, c); err != nil {
+				return fmt.Errorf("card %s: %w", c.ID, err)
+			}
+		}
 		// Cleanups of an empty store have no meaning; replace them.
 		if _, err := tx.Exec("DELETE FROM cleanups"); err != nil {
 			return err
@@ -286,6 +295,10 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	cards, err := s.Cards()
+	if err != nil {
+		return nil, err
+	}
 	// Versions of one note or event form a group.
 	type item struct{ id, source, group string }
 	var items []item
@@ -305,6 +318,9 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	}
 	for _, t := range triggers {
 		items = append(items, item{t.ID, t.Source, t.ID})
+	}
+	for _, c := range cards {
+		items = append(items, item{c.ID, c.Source, c.ID})
 	}
 	asked, found := map[string]bool{}, map[string]bool{}
 	for _, id := range ids {
@@ -362,6 +378,14 @@ func (s *Store) Related(ids []string) ([]string, error) {
 			found[t.Result] = true
 		}
 	}
+	// Cards follow their message, the event they stand for, and the check that
+	// may have put them up.
+	for _, c := range cards {
+		if (c.Source != "" && found[c.Source]) || (c.Event != "" && erase[c.Event]) ||
+			slices.ContainsFunc(triggers, func(t Trigger) bool { return found[t.ID] && t.Source != "" && t.Source == c.Source }) {
+			found[c.ID] = true
+		}
+	}
 	// The list of fetched pages follows its messages.
 	fetches, err := s.Fetches()
 	if err != nil {
@@ -381,12 +405,12 @@ func (s *Store) has(id string) (bool, error) {
 	return n > 0, err
 }
 
-// Delete removes messages, notes, events, fetches and timers and scrubs them from the database files.
+// Delete removes messages, notes, events, fetches, timers and cards and scrubs them from the database files.
 func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

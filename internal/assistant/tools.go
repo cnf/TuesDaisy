@@ -33,7 +33,7 @@ var tools = []json.RawMessage{
 			`"until":{"type":"string","description":"last day it matters, yyyy-mm-dd; omit if no foreseeable end"},"replaces":{"type":"string","description":"note id"}`, `"text","kind"`),
 	tool("drop_note", "Take a note out of view because it is wrong, finished or cancelled. The log keeps the history.",
 		`"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
-	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event and timer ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
+	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event, timer and card ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
 		`"items":{"type":"array","items":{"type":"string"}}`, `"items"`),
 	tool("calendar_add", "Put a dated thing in a calendar. Times are local: yyyy-mm-dd for all day, else yyyy-mm-dd HH:MM.",
 		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day; omit if the user gave none"},`+
@@ -45,31 +45,39 @@ var tools = []json.RawMessage{
 	tool("calendar_cancel", "Remove an event that is off.", `"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
 	tool("calendar_list", "Look up all calendars between two dates, both included.",
 		`"from":{"type":"string","description":"yyyy-mm-dd"},"to":{"type":"string","description":"yyyy-mm-dd"}`, `"from","to"`),
+	tool("show_card", "Keep something in view on the user's screen for a while: a title and a line. Current cards are listed in the context; to update one, pass its id as replaces. For an appointment, pass event_start and its title only.",
+		`"title":{"type":"string"},"text":{"type":"string","description":"one short line, plain text"},`+
+			`"until":{"type":"string","description":"when it stops being useful, usually within hours; local yyyy-mm-dd HH:MM"},`+
+			`"at":{"type":"string","description":"the time it is about, such as a departure; yyyy-mm-dd HH:MM; omit if none"},`+
+			`"url":{"type":"string","description":"where it came from; needed if it is from the web"},`+
+			`"event_start":{"type":"string","description":"start of an event in any calendar, as listed"},"replaces":{"type":"string","description":"card id"}`, `"title","until"`),
+	tool("remove_card", "Take one of your cards off the screen.", `"id":{"type":"string"}`, `"id"`),
 	scheduleTool,
 	cancelTool,
 }
 
 // input holds the arguments of any tool.
 type input struct {
-	Query     string   `json:"query"`
-	Text      string   `json:"text"`
-	Kind      string   `json:"kind"`
-	Until     string   `json:"until"`
-	Replaces  string   `json:"replaces"`
-	ID        string   `json:"id"`
-	Reason    string   `json:"reason"`
-	Items     []string `json:"items"`
-	Title     string   `json:"title"`
-	Location  string   `json:"location"`
-	Calendar  string   `json:"calendar"`
-	Start     string   `json:"start"`
-	End       string   `json:"end"`
-	Tentative *bool    `json:"tentative"`
-	From      string   `json:"from"`
-	To        string   `json:"to"`
-	URL       string   `json:"url"`
-	At        string   `json:"at"`
-	InMinutes int      `json:"in_minutes"`
+	Query      string   `json:"query"`
+	Text       string   `json:"text"`
+	Kind       string   `json:"kind"`
+	Until      string   `json:"until"`
+	Replaces   string   `json:"replaces"`
+	ID         string   `json:"id"`
+	Reason     string   `json:"reason"`
+	Items      []string `json:"items"`
+	Title      string   `json:"title"`
+	Location   string   `json:"location"`
+	Calendar   string   `json:"calendar"`
+	Start      string   `json:"start"`
+	End        string   `json:"end"`
+	Tentative  *bool    `json:"tentative"`
+	From       string   `json:"from"`
+	To         string   `json:"to"`
+	URL        string   `json:"url"`
+	At         string   `json:"at"`
+	EventStart string   `json:"event_start"`
+	InMinutes  int      `json:"in_minutes"`
 }
 
 // turn is the state of one exchange.
@@ -78,7 +86,8 @@ type turn struct {
 	refs    map[string]string // short reference to message ID
 	erased  int
 	fetched int
-	readWeb bool // outside text has been shown to the model
+	readWeb bool     // outside text has been shown to the model
+	web     []string // addresses that text came from
 	// unattended marks a check the model runs on its own, depth how many such
 	// checks led to it.
 	unattended bool
@@ -172,6 +181,10 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.cancelEvent(in)
 	case "calendar_list":
 		return a.listEvents(in)
+	case "show_card":
+		return a.showCard(t, in)
+	case "remove_card":
+		return a.removeCard(in.ID)
 	case "schedule":
 		return a.schedule(t, in)
 	case "cancel_timer":
@@ -241,6 +254,8 @@ func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, 
 			forgot.Events++
 		case strings.HasPrefix(id, "t"):
 			forgot.Timers++
+		case strings.HasPrefix(id, "k"):
+			forgot.Cards++
 		case strings.HasPrefix(id, "u"):
 			// Listed pages go with their message.
 		default:

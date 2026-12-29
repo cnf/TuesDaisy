@@ -67,6 +67,7 @@ li.day { align-self: center; color: var(--muted); font-size: .8rem; padding-top:
 li.card { position: relative; flex: none; padding: .5rem 2.5rem .5rem .75rem; border: 1px solid var(--line); border-radius: .6rem; }
 .card .title { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .card .when { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.card a { color: inherit; }
 .card button { position: absolute; top: 0; right: 0; border: 0; background: none; color: var(--muted); }
 @media (min-width: 60rem) {
   body:has(#cards:not([hidden])) {

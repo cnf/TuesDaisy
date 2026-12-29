@@ -60,12 +60,19 @@ a link whose text does not name its host gets the host added.
 
 ## Cards
 
-Appointments and timers of the next 24 hours stay in view: in a column beside the
+Appointments and timers of the next 24 hours, and what Daisy puts up herself, stay in view: in a column beside the
 chat on a wide screen, in a strip above it on a phone (tap to open).
 
-- At most five, soonest first, all-day events last. No model is involved.
+- At most five: soonest first, then those without a time, then all-day events.
+  Up to three can be Daisy's; appointments and timers need no model.
+- **Daisy's cards** hold an answer that stays useful, like the weather, with the time
+  it was written and an end she picks (three days at most). They do not refresh.
+  Text from the web names its source.
+- Ask about an appointment further off and she can put that up too. The card follows
+  her own and the shared calendar; an entry of yours that moves loses it.
 - A card goes when the event ends or the timer fires. If the end is not known, it
   goes an hour after the start.
+- Forgetting a message or event takes the cards made from it.
 - × hides a card on every device. The event or timer itself stays, and an event that
   moves shows again.
 

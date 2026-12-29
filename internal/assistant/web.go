@@ -117,6 +117,7 @@ func (a *Assistant) webSearch(ctx context.Context, t *turn, query string) (strin
 	for _, h := range hits {
 		if key := address(h.URL); key != "" {
 			a.found[key] = true
+			t.web = append(t.web, key)
 			fmt.Fprintf(&b, "- %s\n  %s\n  %s\n", h.Title, h.URL, h.Description)
 		}
 	}
@@ -161,7 +162,7 @@ func (a *Assistant) fetch(ctx context.Context, t *turn, raw string) (string, err
 	if failed != nil {
 		return "", failed
 	}
-	t.readWeb = true
+	t.readWeb, t.web = true, append(t.web, key)
 	text := []rune(page.Text)
 	if len(text) > pageChars {
 		text = append(text[:pageChars], []rune("\n… (cut off)")...)

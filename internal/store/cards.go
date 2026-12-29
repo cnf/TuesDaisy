@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"time"
 )
@@ -29,6 +30,76 @@ func (s *Store) HiddenCards(now time.Time) (out map[string]bool, err error) {
 			return nil, err
 		}
 		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// ShowCard takes a card out of hiding.
+func (s *Store) ShowCard(id string) error {
+	_, err := s.db.Exec("DELETE FROM hidden_cards WHERE id = ?", id)
+	return err
+}
+
+// Card is a note the assistant put on screen for a while. With Event set it
+// stands for a calendar entry and holds none of its text.
+type Card struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title,omitempty"`
+	Text    string    `json:"text,omitempty"`
+	URL     string    `json:"url,omitempty"`   // where the text came from
+	Event   string    `json:"event,omitempty"` // UID, or the assistant's key for a feed's entry
+	At      time.Time `json:"at,omitzero"`     // the time it is about, if any
+	Created time.Time `json:"created_at"`
+	Expires time.Time `json:"expires_at"`
+	Source  string    `json:"source,omitempty"` // message it came from
+}
+
+func putCard(x execer, c Card) (bool, error) {
+	return inserted(x.Exec("INSERT INTO cards (id, title, text, url, event, at, created, expires, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		c.ID, c.Title, c.Text, c.URL, c.Event, millis(c.At), millis(c.Created), millis(c.Expires), c.Source))
+}
+
+// PutCard inserts an existing card (restore). It reports false if present.
+func (s *Store) PutCard(c Card) (bool, error) { return putCard(s.db, c) }
+
+// SetCard adds a card in place of those listed, and clears out expired ones.
+func (s *Store) SetCard(c Card, replaces []string, now time.Time) error {
+	return s.transaction(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM cards WHERE expires <= ?", millis(now)); err != nil {
+			return err
+		}
+		for _, id := range replaces {
+			if _, err := tx.Exec("DELETE FROM cards WHERE id = ?", id); err != nil {
+				return err
+			}
+		}
+		_, err := putCard(tx, c)
+		return err
+	})
+}
+
+// RemoveCard deletes a card.
+func (s *Store) RemoveCard(id string) error {
+	_, err := s.db.Exec("DELETE FROM cards WHERE id = ?", id)
+	return err
+}
+
+// Cards returns the assistant's cards, oldest first, expired ones included.
+func (s *Store) Cards() (out []Card, err error) {
+	rows, err := s.db.Query("SELECT id, title, text, url, event, at, created, expires, source FROM cards ORDER BY created, n")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	out = []Card{}
+	for rows.Next() {
+		var c Card
+		var at, created, expires int64
+		if err := rows.Scan(&c.ID, &c.Title, &c.Text, &c.URL, &c.Event, &at, &created, &expires, &c.Source); err != nil {
+			return nil, err
+		}
+		c.At, c.Created, c.Expires = fromMillis(at), fromMillis(created), fromMillis(expires)
+		out = append(out, c)
 	}
 	return out, rows.Err()
 }

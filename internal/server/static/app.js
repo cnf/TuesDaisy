@@ -91,6 +91,7 @@ function draw({ stick = false } = {}) {
 
 // cardTime says when a card's event is, as seen from now.
 function cardTime(c, now) {
+  if (!c.at) return "";
   const at = new Date(c.at), end = c.end ? new Date(c.end) : null;
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const on = (d) => (day(d) === day(now) ? "" : day(d) === day(tomorrow) ? "tomorrow " : `${day(d)} `);
@@ -118,9 +119,12 @@ function drawCards(cards) {
   const now = new Date();
   const items = cards.map((c) => ({
     id: c.id,
-    title: (c.kind === "event" ? "" : c.kind === "check" ? "⏰ Check: " : "⏰ ") + c.title + (c.tentative ? " (tentative)" : ""),
+    title: (c.kind === "event" || c.kind === "note" ? "" : c.kind === "check" ? "⏰ Check: " : "⏰ ") + c.title + (c.tentative ? " (tentative)" : ""),
     time: cardTime(c, now),
     location: c.location || "",
+    text: c.text || "",
+    url: /^https?:\/\//i.test(c.url || "") ? c.url : "",
+    asOf: c.as_of ? `as of ${day(new Date(c.as_of)) === day(now) ? "" : `${day(new Date(c.as_of))} `}${clock(new Date(c.as_of))}` : "",
   }));
   const key = JSON.stringify(items);
   if (key === dealt) return; // keeps the focus and scroll position
@@ -132,7 +136,7 @@ function drawCards(cards) {
     return;
   }
   const more = items.length > 1 ? `+${items.length - 1} · ` : "";
-  $("strip").textContent = `${more}${items[0].time} · ${items[0].title}`;
+  $("strip").textContent = more + [items[0].time, items[0].title, items[0].text].filter(Boolean).join(" · ");
   $("deck").replaceChildren(...items.map((c) => {
     const li = document.createElement("li");
     li.className = "card";
@@ -141,7 +145,7 @@ function drawCards(cards) {
     title.textContent = c.title;
     const when = document.createElement("div");
     when.className = "when";
-    when.textContent = [c.time, c.location].filter(Boolean).join(" · ");
+    when.textContent = [c.time, c.location, c.asOf].filter(Boolean).join(" · ");
     const hide = document.createElement("button");
     hide.type = "button";
     hide.textContent = "×";
@@ -155,7 +159,19 @@ function drawCards(cards) {
       }
       await refreshCards();
     });
-    li.append(title, when, hide);
+    if (c.url) {
+      const link = document.createElement("a");
+      link.href = c.url;
+      link.target = "_blank";
+      link.rel = "noreferrer noopener";
+      link.textContent = new URL(c.url).host;
+      when.append(" · ", link);
+    }
+    const text = document.createElement("div");
+    text.className = "title";
+    text.textContent = c.text;
+    text.hidden = !c.text;
+    li.append(title, text, when, hide);
     return li;
   }));
 }
@@ -228,10 +244,10 @@ $("compose").addEventListener("submit", async (event) => {
       body: JSON.stringify({ content }),
     });
     pending = null;
-    const forgot = body.forgot.messages + body.forgot.notes + body.forgot.events + body.forgot.timers;
+    const forgot = body.forgot.messages + body.forgot.notes + body.forgot.events + body.forgot.timers + body.forgot.cards;
     if (forgot) messages = []; // drop erased items from older pages too
     statusLine.textContent = forgot
-      ? `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events and ${body.forgot.timers} timers.`
+      ? `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers and ${body.forgot.cards} cards.`
       : "";
     await refresh({ stick: true }).catch(() => {
       messages.push(body.user, body.reply);
@@ -240,7 +256,7 @@ $("compose").addEventListener("submit", async (event) => {
   } catch (err) {
     pending = null;
     const gone = err.body?.forgot;
-    if (gone && gone.messages + gone.notes + gone.events + gone.timers) messages = [];
+    if (gone && gone.messages + gone.notes + gone.events + gone.timers + gone.cards) messages = [];
     statusLine.textContent = `No reply: ${err.message}`;
     await refresh({ stick: true }).catch(() => draw());
     // Give the text back only if the server never logged it.

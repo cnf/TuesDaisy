@@ -102,6 +102,18 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 	p256dh   TEXT NOT NULL,
 	auth     TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS cards (
+	n       INTEGER PRIMARY KEY,
+	id      TEXT NOT NULL UNIQUE,
+	title   TEXT NOT NULL,
+	text    TEXT NOT NULL,
+	url     TEXT NOT NULL,
+	event   TEXT NOT NULL,
+	at      INTEGER NOT NULL,
+	created INTEGER NOT NULL,
+	expires INTEGER NOT NULL,
+	source  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS hidden_cards (
 	id    TEXT PRIMARY KEY,
 	until INTEGER NOT NULL
