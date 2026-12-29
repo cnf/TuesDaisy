@@ -32,7 +32,8 @@ const (
 // Event is one occurrence. End is exclusive.
 type Event struct {
 	ID        string // empty for entries from a feed, which are read-only
-	Calendar  string // "own", "shared", or "" for a feed
+	UID       string // as the calendar it comes from has it; not for our own
+	Calendar  string // "own", "shared", "google", or "" for a feed
 	Title     string
 	Location  string
 	Start     time.Time
@@ -254,6 +255,11 @@ func plain(event ical.Event, name string) string {
 	if err != nil {
 		return ""
 	}
+	return Plain(text)
+}
+
+// Plain does that for any text.
+func Plain(text string) string {
 	text = strings.Join(strings.Fields(strings.NewReplacer("<", "(", ">", ")").Replace(text)), " ")
 	if runes := []rune(text); len(runes) > maxTitle {
 		text = string(runes[:maxTitle])
@@ -289,7 +295,7 @@ func expand(cal *ical.Calendar, from, to time.Time) []Event {
 			continue
 		}
 		e := Event{
-			Title: plain(event, ical.PropSummary), Location: plain(event, ical.PropLocation),
+			UID: plain(event, ical.PropUID), Title: plain(event, ical.PropSummary), Location: plain(event, ical.PropLocation),
 			AllDay: len(startProp.Value) == len(dateValue),
 		}
 		status, _ := event.Status()

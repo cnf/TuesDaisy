@@ -48,6 +48,19 @@ type Change struct {
 	AddEvents    []Event
 	RetireEvents []Retirement
 	Cleanup      *Cleanup
+	Remote       *Remote `json:",omitempty"`
+}
+
+// Remote is a change to an event in a calendar outside the database. It is only
+// kept here, in a proposal; Apply refuses it.
+type Remote struct {
+	Op   string // "add", "change" or "remove"
+	ID   string
+	ETag string // the version it was proposed for
+	// What a change leaves alone is nil or empty. Start and End are as in Event.
+	Title, Location *string
+	Start, End      string
+	Tentative       *bool
 }
 
 // Snapshot is everything in the store.
@@ -118,6 +131,9 @@ func (s *Store) Apply(c Change, now time.Time) error {
 }
 
 func apply(tx *sql.Tx, c Change, now time.Time) error {
+	if c.Remote != nil {
+		return errors.New("that change is not one to the database")
+	}
 	for _, n := range c.Add {
 		if _, err := putNote(tx, n); err != nil {
 			return err

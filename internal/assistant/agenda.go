@@ -31,7 +31,7 @@ func (a *Assistant) calendarEvents(from, to time.Time) ([]calendar.Event, error)
 	if err != nil {
 		return nil, err
 	}
-	out := a.Calendars.Events(from, to)
+	out := append(a.Google.Without(a.Calendars.Events(from, to)), a.Google.Events(from, to)...)
 	for _, s := range stored {
 		found, err := calendar.Occurrences(s, from, to)
 		if err != nil {
@@ -41,6 +41,16 @@ func (a *Assistant) calendarEvents(from, to time.Time) ([]calendar.Event, error)
 	}
 	calendar.Sort(out)
 	return out, nil
+}
+
+// calendarProblems tells the model what may be missing.
+func (a *Assistant) calendarProblems(now, from, to time.Time) (out string) {
+	for _, problem := range []string{a.Calendars.Problem(now), a.Google.Problem(now, from, to)} {
+		if problem != "" {
+			out += problem + "\n"
+		}
+	}
+	return out
 }
 
 // describe gives an event's time, title, place and whether it is certain.
@@ -104,21 +114,19 @@ func eventLines(events []calendar.Event, limit int) string {
 // agenda is the coming week, or "" when there is nothing to say about it.
 func (a *Assistant) agenda(now time.Time) (string, error) {
 	from := midnight(now)
-	events, err := a.calendarEvents(from, from.AddDate(0, 0, agendaDays))
+	to := from.AddDate(0, 0, agendaDays)
+	events, err := a.calendarEvents(from, to)
 	if err != nil {
 		return "", err
 	}
-	if len(events) == 0 && a.Calendars == nil {
+	if len(events) == 0 && a.Calendars == nil && a.Google == nil {
 		return "", nil
 	}
 	lines := eventLines(events, agendaLines)
 	if lines == "" {
 		lines = "nothing\n"
 	}
-	if problem := a.Calendars.Problem(now); problem != "" {
-		lines += problem + "\n"
-	}
-	return "Calendar, today and the next week:\n" + lines, nil
+	return "Calendar, today and the next week:\n" + lines + a.calendarProblems(now, from, to), nil
 }
 
 // when reads a date or time as a model writes it, in the form events store.
@@ -267,6 +275,46 @@ func (a *Assistant) addEvent(t *turn, in input) (alteration, error) {
 		text: "Add: " + eventDetail(e, now.Location())}, nil
 }
 
+// edited applies what a model wants different about an event.
+func edited(old store.Event, in input, loc *time.Location) (store.Event, error) {
+	e := old
+	if in.Title != "" {
+		e.Title = in.Title
+	}
+	if in.Location != "" {
+		e.Location = in.Location
+	}
+	if in.Calendar != "" {
+		e.Calendar = in.Calendar
+	}
+	if in.Tentative != nil {
+		e.Tentative = *in.Tentative
+	}
+	if in.End != "" {
+		e.End = in.End
+	}
+	if in.Start != "" {
+		e.Start = in.Start
+		if in.End == "" {
+			// Moving an event keeps its length.
+			e.End = ""
+			was, err := calendar.FromStored(old, loc)
+			if err != nil {
+				return e, err
+			}
+			if _, at, allDay, err := when(in.Start, loc); err == nil && allDay == was.AllDay {
+				if allDay {
+					days := int((was.End.Sub(was.Start) + 12*time.Hour) / (24 * time.Hour))
+					e.End = at.AddDate(0, 0, days-1).Format(time.DateOnly)
+				} else {
+					e.End = at.Add(was.End.Sub(was.Start)).Format(time.RFC3339)
+				}
+			}
+		}
+	}
+	return checkEvent(e, loc)
+}
+
 func (a *Assistant) changeEvent(t *turn, in input) (alteration, error) {
 	now := a.Now()
 	old, err := a.liveEvent(in.ID)
@@ -294,41 +342,7 @@ func (a *Assistant) changeEvent(t *turn, in input) (alteration, error) {
 	if err := setReminder(&e, in.RemindBefore); err != nil {
 		return alteration{}, err
 	}
-	if in.Title != "" {
-		e.Title = in.Title
-	}
-	if in.Location != "" {
-		e.Location = in.Location
-	}
-	if in.Calendar != "" {
-		e.Calendar = in.Calendar
-	}
-	if in.Tentative != nil {
-		e.Tentative = *in.Tentative
-	}
-	if in.End != "" {
-		e.End = in.End
-	}
-	if in.Start != "" {
-		e.Start = in.Start
-		if in.End == "" {
-			// Moving an event keeps its length.
-			e.End = ""
-			was, err := calendar.FromStored(base, now.Location())
-			if err != nil {
-				return alteration{}, err
-			}
-			if _, at, allDay, err := when(in.Start, now.Location()); err == nil && allDay == was.AllDay {
-				if allDay {
-					days := int((was.End.Sub(was.Start) + 12*time.Hour) / (24 * time.Hour))
-					e.End = at.AddDate(0, 0, days-1).Format(time.DateOnly)
-				} else {
-					e.End = at.Add(was.End.Sub(was.Start)).Format(time.RFC3339)
-				}
-			}
-		}
-	}
-	if e, err = checkEvent(e, now.Location()); err != nil {
+	if e, err = edited(e, in, now.Location()); err != nil {
 		return alteration{}, err
 	}
 	if err := tooLate(e, in, now); err != nil {
@@ -397,8 +411,5 @@ func (a *Assistant) listEvents(in input) (string, error) {
 	if out == "" {
 		out = "nothing\n"
 	}
-	if problem := a.Calendars.Problem(a.Now()); problem != "" {
-		out += problem + "\n"
-	}
-	return out, nil
+	return out + a.calendarProblems(a.Now(), from, to), nil
 }

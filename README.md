@@ -33,6 +33,8 @@ Phase 5: reminders, checks and notifications.
   (Google: calendar settings, "Secret address in iCal format"). The link is a
   password: keep it out of the repo. Read every 10 minutes, held in memory only.
 
+- **google**: one Google calendar of yours that it can also write to, see below.
+
 The assistant sees today and the coming week, and can look further.
 
 Events in its own and the shared calendar can **repeat**, daily at most, and have a
@@ -43,6 +45,32 @@ and the rest stays.
   not running, the latest missed one of each event comes at the next start.
 - Your own calendars get no reminders from here; your calendar app does that.
 - The feed lists each date of a repeating event, 400 days ahead.
+
+### Writing to a Google calendar
+
+Optional. Daisy gets a robot user of her own (a "service account") and sees only the
+calendar you share with it. **Every change waits for your tap**, see Approvals.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), make a project and
+   enable the **Google Calendar API**.
+2. Under **IAM & Admin**, **Service Accounts**, make an account without any roles, and
+   under **Keys** a new JSON key for it.
+3. In the settings of the calendar, share it with the account's address, with **Make
+   changes to events**. Note the **Calendar ID** there.
+4. Pass the ID as `TUESDAISY_GOOGLE_CALENDAR` and the contents of the key file as
+   `TUESDAISY_GOOGLE_KEY`. The key is a password: keep it out of the repo and the chat.
+
+- It is read every 10 minutes, from a month back to 400 days ahead, held in memory
+  only. If its `.ics` link is also in `TUESDAISY_CALENDAR_URL`, its events show once;
+  you can take the link out.
+- She can add, change and remove single events. Of a repeating event only the date in
+  question changes. She cannot make repeating events or reminders there.
+- Events with guests are left to you, and Google is told to notify nobody.
+- If you edited the event after she proposed something, nothing is done.
+- Titles, places and times reach your model provider, as for the other calendars. The
+  key and the calendar ID do not.
+- Forgetting something here does not remove events from Google.
+- To take it back, stop sharing the calendar with the account.
 
 ## Web
 
@@ -70,7 +98,8 @@ change to notes or events that comes out of either is proposed first.
   expires.
 - **Approvals** keeps the record of what was asked and what became of it. Forgetting a
   message, note or event takes along what was proposed about it.
-- What you ask for in the chat yourself is done at once, as before.
+- What you ask for in the chat yourself is done at once, except in your Google
+  calendar: every change there needs the tap.
 
 ## Timers
 
@@ -209,6 +238,8 @@ delete the log. Keep them to localhost, or to a tailnet you trust.
 | `TUESDAISY_DATA` | `~/.local/share/tuesdaisy` | database and forget journal |
 | `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
 | `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
+| `TUESDAISY_GOOGLE_CALENDAR` | none | ID of the Google calendar to write to |
+| `TUESDAISY_GOOGLE_KEY` | none | contents of the service account's JSON key |
 | `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
 | `TUESDAISY_FIRECRAWL_URL` | none | enables reading pages |
 | `TUESDAISY_HOME_ASSISTANT_URL` | none | see Home Assistant |

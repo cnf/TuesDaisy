@@ -86,6 +86,12 @@ func (s *Store) Reject(id string, now time.Time) (bool, error) {
 	return decide(s.db, id, Rejected, now)
 }
 
+// Outdate closes a pending proposal that can no longer be carried out.
+func (s *Store) Outdate(id string, now time.Time) error {
+	_, err := decide(s.db, id, Outdated, now)
+	return err
+}
+
 // Approve carries out a pending proposal, all or nothing, and returns its new
 // state: Approved, Outdated if a note or event it was to replace is no longer
 // there as it was, or "" if it was not pending.
