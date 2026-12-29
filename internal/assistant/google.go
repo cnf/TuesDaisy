@@ -21,13 +21,14 @@ var ErrNotReached = errors.New("not done, try again")
 // calendarRights tells the model about the user's own calendars.
 func (a *Assistant) calendarRights() string {
 	if a.Google != nil {
-		return "\nOne of the user's own calendars, 'google', can be written to, and each change waits for their approval. Use it, not 'shared', when they ask for something in their calendar. " +
+		return "\nOne of the user's own calendars, 'google', can be written to, and each change waits for their approval. It holds their actual appointments: use it when they ask for one in their calendar, and 'shared' for information. If it is not clear which of the two something is, ask. " +
 			"Of an entry that repeats there only the date given is changed. Entries there cannot get a repeat or a reminder from you; their calendar app reminds them."
 	}
+	const theirs = "\nWhen the user asks for something in their calendar, that is 'shared'."
 	if a.Calendars == nil {
-		return "\nYou cannot see the user's own calendars."
+		return theirs + "\nYou cannot see the user's own calendars."
 	}
-	return ""
+	return theirs
 }
 
 // forGoogle reports whether a tool call is about the user's Google calendar.

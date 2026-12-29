@@ -26,7 +26,9 @@ Phase 5: reminders, checks and notifications.
 ## Calendars
 
 - **own**: the assistant's. It adds plans there unasked, tentative if unsure.
-- **shared**: written when you ask for something in your calendar. Subscribe to
+- **shared**: information for you, such as a concert, a deadline or a delivery. It adds
+  what you have shown interest in, also unasked. Without a Google calendar to write to,
+  what you ask for in your calendar goes here too. Subscribe to
   `http://HOST:8484/calendar.ics` with a client that fetches on the device
   (Google's servers cannot reach a tailnet address).
 - **yours**: read-only, from the private `.ics` links in `TUESDAISY_CALENDAR_URL`
@@ -79,7 +81,7 @@ calendar you share with it. **Every change waits for your tap**, see Approvals.
 - It opens only addresses you wrote, search results, and pages it fetched before,
   so a web page cannot make it build a link that carries your data out.
 - After reading the web, changes to its notes and to events need your tap, see
-  Approvals. It can still add plain events to its own calendar. Erasing, cancelling
+  Approvals. It can still add plain events to its own and the shared calendar. Erasing, cancelling
   timers and changing settings wait for your next message.
 - **Links** lists every page fetched, with the message that led to it.
 

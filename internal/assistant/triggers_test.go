@@ -86,7 +86,7 @@ func TestCheck(t *testing.T) {
 		say("Not yet."))
 	asked := len(f.chat.seen)
 	got := f.run(10 * time.Minute)
-	if len(got) != 1 || got[0] != "⏰ Check: Did the plumber come?\n\nNot yet.\n\n2 proposals wait for your tap." {
+	if len(got) != 1 || got[0] != "⏰ Check: Did the plumber come?\n\nNot yet.\n\n1 proposal waits for your tap." {
 		t.Fatal(got)
 	}
 	first := f.chat.seen[asked]
@@ -96,7 +96,7 @@ func TestCheck(t *testing.T) {
 	if l := last(first); !strings.Contains(l, "A check you set is due: Did the plumber come?") {
 		t.Fatal(l)
 	}
-	for i, want := range []string{"Proposed as", "Proposed as", "set for", "one follow-up"} {
+	for i, want := range []string{"Proposed as", "added to the shared calendar", "set for", "one follow-up"} {
 		if l := last(f.chat.seen[asked+i+1]); !strings.Contains(l, want) {
 			t.Errorf("tool %d: %s", i, l)
 		}

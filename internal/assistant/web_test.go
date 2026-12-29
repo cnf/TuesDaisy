@@ -98,7 +98,7 @@ func TestWebTextCannotChangeMemory(t *testing.T) {
 		call("calendar_add", args(`{"title":"b","start":"2027-06-09","calendar":"own"}`)),
 		say("ok"))
 	f.send(t, "when is it")
-	if e := f.events(t); len(e) != 1 || e[0].Calendar != "own" {
+	if e := f.events(t); len(e) != 2 || e[0].Calendar != "shared" || e[1].Calendar != "own" {
 		t.Fatalf("%+v", e)
 	}
 	if len(f.notes(t)) != 0 || out.Forgot.Messages != 0 {

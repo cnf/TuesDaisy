@@ -46,10 +46,10 @@ type alteration struct {
 }
 
 // harmless reports whether a change may be made without the user, even if a web
-// page may have led to it: plain entries in the assistant's own calendar.
+// page may have led to it: new plain entries in the own and shared calendars.
 func harmless(c store.Change) bool {
 	return c.Remote == nil && len(c.Add)+len(c.Retire)+len(c.RetireEvents) == 0 &&
-		!slices.ContainsFunc(c.AddEvents, func(e store.Event) bool { return e.Calendar != "own" || e.Repeat != "" || e.Remind })
+		!slices.ContainsFunc(c.AddEvents, func(e store.Event) bool { return e.Repeat != "" || e.Remind })
 }
 
 // alter changes notes or events, or proposes to.

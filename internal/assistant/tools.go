@@ -40,7 +40,7 @@ var tools = []json.RawMessage{
 			`"location":{"type":"string"},"tentative":{"type":"boolean"},`+
 			`"repeat":{"type":"string","description":"RRULE, such as FREQ=WEEKLY;BYDAY=MO,TH or FREQ=DAILY;UNTIL=20270630; daily at most; start must be its first date"},`+
 			`"remind_before":{"type":"integer","description":"remind the user this many minutes before the start, 0 for at the start; omit for no reminder"},`+
-			`"calendar":{"type":"string","enum":["own","shared"],"description":"shared only if the user asked for it in their calendar"}`, `"title","start","calendar"`),
+			`"calendar":{"type":"string","enum":["own","shared"],"description":"own: your planning; shared: information for the user"}`, `"title","start","calendar"`),
 	tool("calendar_change", "Change an event. Pass only what changes. For a repeating event this changes all of it, unless you give occurrence.",
 		`"id":{"type":"string"},"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string"},"location":{"type":"string"},`+
 			`"occurrence":{"type":"string","description":"yyyy-mm-dd, the one date of a repeating event to change"},`+
