@@ -16,4 +16,11 @@
     exec = "secretspec run -- ./build/funes";
   };
 
+  tasks = {
+    "funes:build" = {
+      exec = "go build -o build/funes .";
+      before = ["devenv:processes:funes"];
+    };
+  };
+
 }
