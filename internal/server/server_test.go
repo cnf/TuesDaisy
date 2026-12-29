@@ -222,3 +222,37 @@ func TestRepeatsInFeedAndTimers(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestDecide(t *testing.T) {
+	s, h := setup(t, &fake{}, 1000)
+	now := time.Now()
+	for _, id := range []string{"p1", "p2"} {
+		change := `{"Add":[{"id":"n` + id + `","kind":"fact","text":"fact ` + id + `"}]}`
+		if _, err := s.Store.PutProposal(store.Proposal{ID: id, Created: now, Expires: now.Add(time.Hour), Text: "Remember: fact " + id, Change: change, Status: store.Pending}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		method, path string
+		headers      []string
+		want         int
+	}{
+		{"GET", "p1/approve", nil, 404},
+		{"POST", "p1/approve", []string{"Sec-Fetch-Site", "cross-site"}, 403},
+		{"POST", "p1/approve", nil, 200},
+		{"POST", "p1/approve", nil, 409},
+		{"POST", "p2/reject", nil, 200},
+		{"POST", "p3/approve", nil, 404},
+	} {
+		if w := do(h, c.method, "/api/proposals/"+c.path, "", c.headers...); w.Code != c.want {
+			t.Fatal(c, w.Code, w.Body)
+		}
+	}
+	notes, err := s.Store.Notes()
+	if err != nil || len(notes) != 1 || notes[0].Text != "fact p1" {
+		t.Fatal(notes, err)
+	}
+	if got := do(h, "GET", "/api/messages", "").Body.String(); !strings.Contains(got, `"status":"rejected"`) || strings.Contains(got, `"change"`) {
+		t.Fatal(got)
+	}
+}

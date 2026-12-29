@@ -140,6 +140,17 @@ CREATE TABLE IF NOT EXISTS signals (
 	source TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS signals_at ON signals (at);
+CREATE TABLE IF NOT EXISTS proposals (
+	n       INTEGER PRIMARY KEY,
+	id      TEXT NOT NULL UNIQUE,
+	created INTEGER NOT NULL,
+	expires INTEGER NOT NULL,
+	source  TEXT NOT NULL,
+	text    TEXT NOT NULL,
+	change  TEXT NOT NULL,
+	status  TEXT NOT NULL,
+	decided INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS state (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL
@@ -215,7 +226,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 9")
+	_, err := db.Exec("PRAGMA user_version = 10")
 	return err
 }
 

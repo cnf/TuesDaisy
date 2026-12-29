@@ -209,7 +209,7 @@ func (a *Assistant) dueBrief(ctx context.Context) (*store.Message, error) {
 		record.Status, text = store.Failed, "I could not do the morning brief: the model did not answer."
 	}
 	a.briefTries, a.briefRetry = 0, time.Time{}
-	sent, err := a.Store.AppendReply(briefMark+text, by, a.Now())
+	sent, err := a.Store.AppendReply(briefMark+text+t.notice(), by, a.Now())
 	if err != nil {
 		return nil, errors.Join(failed, err)
 	}

@@ -61,7 +61,9 @@ type Snapshot struct {
 	Settings []Setting
 	Wakings  []Waking
 	Signals  []Signal
-	Cleanups []Cleanup
+	// Proposals and what became of them.
+	Proposals []Proposal
+	Cleanups  []Cleanup
 }
 
 // NewID returns a random ID with the given prefix.
@@ -112,34 +114,36 @@ func (s *Store) transaction(do func(*sql.Tx) error) error {
 
 // Apply makes a change to the notes and events, all or nothing.
 func (s *Store) Apply(c Change, now time.Time) error {
-	return s.transaction(func(tx *sql.Tx) error {
-		for _, n := range c.Add {
-			if _, err := putNote(tx, n); err != nil {
-				return err
-			}
+	return s.transaction(func(tx *sql.Tx) error { return apply(tx, c, now) })
+}
+
+func apply(tx *sql.Tx, c Change, now time.Time) error {
+	for _, n := range c.Add {
+		if _, err := putNote(tx, n); err != nil {
+			return err
 		}
-		for _, r := range c.Retire {
-			if _, err := tx.Exec("UPDATE notes SET retired = ?, replaced_by = ?, retire_reason = ? WHERE id = ? AND retired = 0",
-				millis(now), r.ReplacedBy, r.Reason, r.ID); err != nil {
-				return err
-			}
+	}
+	for _, r := range c.Retire {
+		if _, err := tx.Exec("UPDATE notes SET retired = ?, replaced_by = ?, retire_reason = ? WHERE id = ? AND retired = 0",
+			millis(now), r.ReplacedBy, r.Reason, r.ID); err != nil {
+			return err
 		}
-		for _, r := range c.RetireEvents {
-			if _, err := tx.Exec("UPDATE events SET retired = ?, retire_reason = ? WHERE id = ? AND retired = 0",
-				millis(now), r.Reason, r.ID); err != nil {
-				return err
-			}
+	}
+	for _, r := range c.RetireEvents {
+		if _, err := tx.Exec("UPDATE events SET retired = ?, retire_reason = ? WHERE id = ? AND retired = 0",
+			millis(now), r.Reason, r.ID); err != nil {
+			return err
 		}
-		for _, e := range c.AddEvents {
-			if _, err := putEvent(tx, e); err != nil {
-				return err
-			}
+	}
+	for _, e := range c.AddEvents {
+		if _, err := putEvent(tx, e); err != nil {
+			return err
 		}
-		if c.Cleanup != nil {
-			return putCleanup(tx, *c.Cleanup)
-		}
-		return nil
-	})
+	}
+	if c.Cleanup != nil {
+		return putCleanup(tx, *c.Cleanup)
+	}
+	return nil
 }
 
 // Notes returns all notes, retired ones included, oldest first.
@@ -226,6 +230,9 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Signals, err = s.Signals(time.Time{}); err != nil {
 		return out, err
 	}
+	if out.Proposals, err = s.Proposals(); err != nil {
+		return out, err
+	}
 	out.Cleanups, err = s.Cleanups()
 	return out, err
 }
@@ -299,7 +306,8 @@ func fill(tx *sql.Tx, snap Snapshot) error {
 	return nil
 }
 
-// fillHabits writes the settings and what is known of the user's days.
+// fillHabits writes the settings, what is known of the user's days, and the
+// proposals.
 func fillHabits(tx *sql.Tx, snap Snapshot) error {
 	for _, one := range snap.Settings {
 		if err := putSetting(tx, one); err != nil {
@@ -314,6 +322,11 @@ func fillHabits(tx *sql.Tx, snap Snapshot) error {
 	for _, one := range snap.Signals {
 		if _, err := putSignal(tx, one); err != nil {
 			return fmt.Errorf("signal %s: %w", one.ID, err)
+		}
+	}
+	for _, p := range snap.Proposals {
+		if _, err := putProposal(tx, p); err != nil {
+			return fmt.Errorf("proposal %s: %w", p.ID, err)
 		}
 	}
 	return nil
@@ -437,15 +450,34 @@ func (s *Store) Related(ids []string) ([]string, error) {
 			found[t.Result] = true
 		}
 	}
-	// Cards follow their message, the event they stand for, and the check that
-	// may have put them up.
+	return s.followers(asked, found, erase, cards, triggers)
+}
+
+// followers completes found with what hangs on it: cards, fetched pages and
+// proposals.
+func (s *Store) followers(asked, found, erase map[string]bool, cards []Card, triggers []Trigger) ([]string, error) {
+	// Also what a check put up, if the check goes.
+	follows := func(source string) bool {
+		return source != "" && (found[source] || slices.ContainsFunc(triggers, func(t Trigger) bool { return found[t.ID] && t.Source == source }))
+	}
+	proposals, err := s.Proposals()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range proposals {
+		c, err := p.Content()
+		if err != nil {
+			return nil, err
+		}
+		if asked[p.ID] || follows(p.Source) || slices.ContainsFunc(c.touches(), func(id string) bool { return found[id] }) {
+			found[p.ID] = true
+		}
+	}
 	for _, c := range cards {
-		if (c.Source != "" && found[c.Source]) || (c.Event != "" && erase[Series(c.Event)]) ||
-			slices.ContainsFunc(triggers, func(t Trigger) bool { return found[t.ID] && t.Source != "" && t.Source == c.Source }) {
+		if follows(c.Source) || (c.Event != "" && erase[Series(c.Event)]) {
 			found[c.ID] = true
 		}
 	}
-	// The list of fetched pages follows its messages.
 	fetches, err := s.Fetches()
 	if err != nil {
 		return nil, err
@@ -476,7 +508,7 @@ func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM wakings WHERE id = ?", "DELETE FROM signals WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM wakings WHERE id = ?", "DELETE FROM signals WHERE id = ?", "DELETE FROM proposals WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

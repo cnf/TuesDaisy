@@ -6,6 +6,7 @@ const scroller = $("scroll"), input = $("input"), sendButton = $("send"), status
 let messages = [];
 let noted = []; // facts the assistant holds
 let timers = [];
+let proposals = []; // changes that need the user's tap, newest first
 let pending = null; // text on its way to the server
 let hasMore = false;
 let drawn = "";
@@ -60,8 +61,55 @@ function timerText(t, due) {
   return `⏰ ${what} ${day(at)} ${clock(at)}: ${t.text}${state}`;
 }
 
+function proposalState(p) {
+  if (p.status === "pending") return `Daisy asks. Open until ${stampOf(p.expires_at)}.`;
+  if (p.status === "expired") return "Expired, not done";
+  const what = { approved: "Approved, done", rejected: "Rejected", outdated: "Not done: it had changed since" }[p.status];
+  return `${what} · ${stampOf(p.decided_at)}`;
+}
+
+async function decide(id, verb) {
+  try {
+    await api(`api/proposals/${encodeURIComponent(id)}/${verb}`, { method: "POST" });
+    statusLine.textContent = "";
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+  await refresh().catch(() => {});
+  if (!$("results").hidden) showProposals();
+}
+
+// proposalItem shows a change exactly as it would be made.
+function proposalItem(p) {
+  const li = document.createElement("li");
+  li.className = "proposal";
+  const text = document.createElement("div");
+  text.className = "text";
+  text.textContent = p.text;
+  const state = document.createElement("div");
+  state.className = "address";
+  state.textContent = proposalState(p);
+  li.append(text, state);
+  if (p.status !== "pending") return li;
+  const buttons = [["Approve", "approve"], ["Reject", "reject"]].map(([label, verb]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      for (const b of buttons) b.disabled = true;
+      return decide(p.id, verb);
+    });
+    return button;
+  });
+  const row = document.createElement("div");
+  row.className = "choice";
+  row.append(...buttons);
+  li.append(row);
+  return li;
+}
+
 function draw({ stick = false } = {}) {
-  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), pending, hasMore]);
+  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, hasMore]);
   if (key === drawn) return;
   drawn = key;
   const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
@@ -70,7 +118,7 @@ function draw({ stick = false } = {}) {
   const since = messages.length ? new Date(messages[0].at) : null;
   // Every timer shows where it was set, so none is set unseen. Those of
   // calendar events are listed under Timers.
-  const asides = noted.concat(timers.filter((t) => !t.event).map((t) => ({ ...t, timer: t.at, at: t.created_at })));
+  const asides = noted.concat(timers.filter((t) => !t.event).map((t) => ({ ...t, timer: t.at, at: t.created_at })), proposals.map((p) => ({ ...p, proposal: true, at: p.created_at })));
   const shown = messages.concat(asides.filter((n) => since && new Date(n.at) >= since));
   shown.sort((a, b) => new Date(a.at) - new Date(b.at));
   for (const m of shown) {
@@ -82,7 +130,7 @@ function draw({ stick = false } = {}) {
       li.textContent = last;
       items.push(li);
     }
-    items.push(m.role ? bubble(m, label(clock(at), m)) : aside(m.timer ? timerText(m, m.timer) : `Remembered: ${m.text}`));
+    items.push(m.role ? bubble(m, label(clock(at), m)) : m.proposal ? proposalItem(m) : aside(m.timer ? timerText(m, m.timer) : `Remembered: ${m.text}`));
   }
   if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
   $("log").replaceChildren(...items);
@@ -203,6 +251,9 @@ async function refresh(options) {
   messages = older.concat(latest);
   noted = body.noted;
   timers = body.timers;
+  proposals = body.proposals;
+  const open = proposals.filter((p) => p.status === "pending").length;
+  $("approvals").textContent = open ? `Approvals (${open})` : "Approvals";
   const waiting = timers.filter((t) => t.status === "pending").length;
   $("timers").textContent = waiting ? `Timers (${waiting})` : "Timers";
   $("gauge").value = body.fill;
@@ -509,6 +560,21 @@ $("memory").addEventListener("click", async () => {
     statusLine.textContent = err.message;
   }
 });
+
+async function showProposals() {
+  try {
+    const { proposals: all } = await api("api/proposals");
+    $("notify").hidden = true;
+    $("found").textContent = all.length ? "What Daisy asked to change, newest first" : "Daisy has not asked for anything yet";
+    $("hits").replaceChildren(...all.map(proposalItem));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("approvals").addEventListener("click", showProposals);
 
 $("close").addEventListener("click", closeSearch);
 document.addEventListener("keydown", (event) => {

@@ -87,9 +87,9 @@ func TestWebTextCannotChangeMemory(t *testing.T) {
 	if strings.Count(got[1], "</web>") != 1 {
 		t.Fatal("page closed the mark itself:", got[1])
 	}
-	for _, result := range got[2:] {
-		if !strings.Contains(result, "after reading the web") {
-			t.Fatal(result)
+	for i, want := range []string{"Proposed as", "not possible", "no event"} {
+		if !strings.Contains(got[i+2], want) {
+			t.Fatal(got[i+2])
 		}
 	}
 	f.chat.then(
