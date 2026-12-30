@@ -29,6 +29,8 @@ type Proposal struct {
 	Expires time.Time `json:"expires_at"`
 	Decided time.Time `json:"decided_at,omitzero"`
 	Source  string    `json:"source,omitempty"`
+
+	forModel string // Text, without what others wrote
 }
 
 // Reasons why a proposal cannot be decided.
@@ -48,7 +50,7 @@ type alteration struct {
 // harmless reports whether a change may be made without the user, even if a web
 // page may have led to it: new plain entries in the own and shared calendars.
 func harmless(c store.Change) bool {
-	return c.Remote == nil && len(c.Add)+len(c.Retire)+len(c.RetireEvents) == 0 &&
+	return c.Remote == nil && c.Mail == nil && len(c.Add)+len(c.Retire)+len(c.RetireEvents) == 0 &&
 		!slices.ContainsFunc(c.AddEvents, func(e store.Event) bool { return e.Repeat != "" || e.Remind })
 }
 
@@ -233,6 +235,10 @@ func (a *Assistant) Proposals() ([]Proposal, error) {
 		if p.Status == store.Pending && !now.Before(p.Expires) {
 			one.Status = expired
 		}
+		one.forModel = p.Text
+		if c, err := p.Content(); err == nil && c.Mail != nil {
+			one.forModel, _, _ = strings.Cut(p.Text, "\n")
+		}
 		out = append(out, one)
 	}
 	return out, nil
@@ -271,6 +277,9 @@ func (a *Assistant) carryOut(p store.Proposal, now time.Time) error {
 	}
 	if change.Remote != nil {
 		return a.approveOutside(p.ID, *change.Remote)
+	}
+	if change.Mail != nil {
+		return a.approveMail(p.ID, *change.Mail)
 	}
 	// It takes effect now, which also keeps it out of this day's system prompt.
 	created := now.UTC().Truncate(time.Millisecond)
@@ -316,7 +325,7 @@ func (a *Assistant) proposalLines(now time.Time) (string, error) {
 		case store.Direct:
 			status = "done at once"
 		}
-		fmt.Fprintf(&b, "- %s: %s\n", status, strings.ReplaceAll(p.Text, "\n", " "))
+		fmt.Fprintf(&b, "- %s: %s\n", status, strings.ReplaceAll(p.forModel, "\n", " "))
 	}
 	if b.Len() == 0 {
 		return "", nil

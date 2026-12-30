@@ -1,5 +1,5 @@
-// Package mail reads mailboxes over IMAP. It cannot send, change or delete
-// anything: folders are opened read-only.
+// Package mail reads and sorts mailboxes over IMAP. It cannot send or delete
+// anything, and reading does not mark a message as read.
 package mail
 
 import (
@@ -42,9 +42,12 @@ type Account struct {
 	Folders        []string // the only ones that are opened
 	For            string   // what it is for, in the user's words; may be empty
 	Brief          bool     // may be read without the user there
+	Sorts          bool     // may be sorted, see Plan
+	FreeLabels     bool     // adding a label that exists needs no tap
 
 	Count func(problem string) // told of each visit, if set
 	TLS   *tls.Config          // only set by tests
+	Gmail bool                 // only set by tests; else the server tells
 }
 
 // Query says which messages to list. Zero values do not narrow it down.
@@ -100,7 +103,7 @@ func (a *Account) List(ctx context.Context, q Query) (out []Message, more int, e
 }
 
 func (a *Account) list(c *imapclient.Client, folder string, q Query) (out []Message, more int, err error) {
-	box, err := open(c, folder)
+	box, err := open(c, folder, true)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -188,7 +191,7 @@ func (a *Account) Read(ctx context.Context, id string) (out Message, err error) 
 		return out, err
 	}
 	err = a.visit(ctx, func(c *imapclient.Client) error {
-		box, err := open(c, folder)
+		box, err := open(c, folder, true)
 		if err != nil {
 			return err
 		}
@@ -209,9 +212,9 @@ func (a *Account) Read(ctx context.Context, id string) (out Message, err error) 
 	return out, err
 }
 
-// open looks into a folder without the right to change anything in it.
-func open(c *imapclient.Client, folder string) (*imap.SelectData, error) {
-	box, err := c.Select(folder, &imap.SelectOptions{ReadOnly: true}).Wait()
+// open looks into a folder. With readOnly nothing in it can be changed.
+func open(c *imapclient.Client, folder string, readOnly bool) (*imap.SelectData, error) {
+	box, err := c.Select(folder, &imap.SelectOptions{ReadOnly: readOnly}).Wait()
 	var refused *imap.Error
 	if !errors.As(err, &refused) {
 		return box, err
@@ -270,6 +273,8 @@ func problem(err error) string {
 		return "refused the name or password"
 	case errors.Is(err, ErrFolder):
 		return "has no such folder"
+	case errors.Is(err, errDenied):
+		return "did not accept a change"
 	case errors.Is(err, errReach):
 		return "could not be reached"
 	}

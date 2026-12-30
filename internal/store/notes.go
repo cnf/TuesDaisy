@@ -48,7 +48,19 @@ type Change struct {
 	AddEvents    []Event
 	RetireEvents []Retirement
 	Cleanup      *Cleanup
-	Remote       *Remote `json:",omitempty"`
+	Remote       *Remote     `json:",omitempty"`
+	Mail         *MailChange `json:",omitempty"`
+}
+
+// MailChange sorts messages in a mailbox. Like Remote it is only kept here, in a
+// proposal.
+type MailChange struct {
+	Account, Op string
+	Folder      string // where they are
+	Validity    uint32 // UIDs count only as long as the folder has this
+	UIDs        []uint32
+	Target      string // where they go, if anywhere
+	New         bool   // Target is to be made
 }
 
 // Remote is a change to an event in a calendar outside the database. It is only
@@ -132,7 +144,7 @@ func (s *Store) Apply(c Change, now time.Time) error {
 }
 
 func apply(tx *sql.Tx, c Change, now time.Time) error {
-	if c.Remote != nil {
+	if c.Remote != nil || c.Mail != nil {
 		return errors.New("that change is not one to the database")
 	}
 	for _, n := range c.Add {

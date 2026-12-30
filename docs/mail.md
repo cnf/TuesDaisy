@@ -1,7 +1,7 @@
 # Mail
 
-Daisy can read your mail and tell you about it. She cannot send, answer, move, mark or
-delete anything: the program has no code for it. It works with Gmail, Zoho, iCloud and others that
+Daisy can read your mail and tell you about it, and [sort it](#let-her-sort-it) if you allow
+that. She cannot send, answer or delete anything: the program has no code for it. It works with Gmail, Zoho, iCloud and others that
 offer IMAP.
 
 ## Set it up
@@ -37,8 +37,8 @@ Most providers want an **app password**, made for one program:
 - **iCloud:** the server is `imap.mail.me.com`. Make an
   [app-specific password](calendars.md#an-apple-calendar) as for a calendar.
 
-Such a password opens the **whole mailbox**, and may be able to send. That Daisy only reads, and
-only these folders, is up to the program. Guard it like your own password, and revoke it at your
+Such a password opens the **whole mailbox**, and may be able to send. That Daisy keeps to
+these folders, and to reading and sorting, is up to the program. Guard it like your own password, and revoke it at your
 provider to take it back.
 
 ## What to expect
@@ -48,6 +48,25 @@ provider to take it back.
 - Mail stays unread for you. Attachments are named, not opened. Pictures are not loaded.
 - Of links in formatted mail she sees only the site.
 
+## Let her sort it
+
+Add this to an account. Without it she can only read:
+
+    access = "write"
+    ask = "smart"
+
+She can add a label (Gmail) or take one off, move mail to another folder, archive it, star it, and
+mark it as read or unread. Ask "label these as Receipts" or "archive the newsletters".
+
+- **Every change waits for your tap,** and shows each mail it is about. One tap does up to 30.
+- **`ask`** is `always` if you leave it out. With `smart` or `never`, adding a label that you already
+  have is done at once and listed under **Approvals**, also when she looks at mail on her own.
+  All the rest still waits, as she has to read mail to sort it, and a mail could give her orders.
+- **Trash, spam and the service's other own folders** are out of bounds, both ways.
+- **Labels** work at Gmail only. Elsewhere a mail is in one folder, so she can move it.
+- **To take a label off,** its folder must be in `folders`.
+- **To undo** something, look under **Approvals** for what was done and where the mail came from.
+
 ## Safety
 
 Anyone can send you mail, so a mail could try to give her orders. After she has looked at mail,
@@ -55,7 +74,7 @@ until your next message:
 
 - **No web.** Searching and opening pages are off, as they could carry out what your mail says.
   She cannot set a check either, which could do so later. Ask for it in a new message.
-- **Your tap** is needed for every change to notes and calendars, whatever `ask` says.
+- **Your tap** is needed for every change to notes and calendars, whatever `ask` says there.
 
 What she reads goes to **your model's provider**. The mail itself is not kept, but her answers about
 it are in the log. **Links** lists the subject and folder of each mail she opened.

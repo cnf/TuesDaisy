@@ -216,7 +216,8 @@ func mailboxes() (out []*mail.Account, err error) {
 		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
 	}
 	for _, m := range file.Mail {
-		out = append(out, &mail.Account{Name: m.Name, Server: m.Server, User: m.User, Password: m.Password, Folders: m.Folders, For: m.For, Brief: m.Brief()})
+		out = append(out, &mail.Account{Name: m.Name, Server: m.Server, User: m.User, Password: m.Password, Folders: m.Folders, For: m.For, Brief: m.Brief(),
+			Sorts: m.Sorts(), FreeLabels: m.FreeLabels()})
 	}
 	return out, nil
 }

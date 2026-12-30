@@ -63,7 +63,7 @@ type Assistant struct {
 	Now          func() time.Time
 	Calendars    *calendar.Feeds // the user's own, read-only
 	Outside      []Outside       // those of the user's on a service, most to write to
-	Mail         []*mail.Account // read-only
+	Mail         []*mail.Account
 	Web          *web.Client
 	Flights      *flights.Client                        // knows of delays and gates
 	Trains       *trains.Client                         // finds journeys
