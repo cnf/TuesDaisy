@@ -66,6 +66,13 @@ func New(address, token, sleep, person string) (*Client, error) {
 	return c, nil
 }
 
+// Use has another transport carry the requests.
+func (c *Client) Use(t http.RoundTripper) {
+	if c != nil {
+		c.http.Transport = t
+	}
+}
+
 func parseWatched(sleep, person string) (out []watched, err error) {
 	for pair := range strings.SplitSeq(sleep, ",") {
 		if pair = strings.TrimSpace(pair); pair == "" {

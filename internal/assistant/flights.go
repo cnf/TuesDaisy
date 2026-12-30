@@ -226,23 +226,27 @@ func (a *Assistant) lookup(ctx context.Context, number, date, from string, limit
 	return got, err
 }
 
+// FlightLookups is how many of this month's lookups are used, and how many there are.
+func (a *Assistant) FlightLookups() (used, limit int, err error) {
+	kept, err := a.Store.State(lookupsKey)
+	var in string
+	if _, serr := fmt.Sscan(kept, &in, &used); serr != nil || in != a.Now().Format("2006-01") {
+		used = 0
+	}
+	return used, lookupsAll, err
+}
+
 func (a *Assistant) spend(limit int) error {
 	a.flightMu.Lock()
 	defer a.flightMu.Unlock()
-	kept, err := a.Store.State(lookupsKey)
+	used, _, err := a.FlightLookups()
 	if err != nil {
 		return err
-	}
-	month := a.Now().Format("2006-01")
-	var in string
-	var used int
-	if _, err := fmt.Sscan(kept, &in, &used); err != nil || in != month {
-		used = 0
 	}
 	if used >= limit {
 		return errors.New("this month's flight lookups are used up")
 	}
-	return a.Store.SetState(lookupsKey, fmt.Sprint(month, " ", used+1))
+	return a.Store.SetState(lookupsKey, fmt.Sprint(a.Now().Format("2006-01"), " ", used+1))
 }
 
 func (a *Assistant) flightStatus(ctx context.Context, t *turn, in input) (string, error) {

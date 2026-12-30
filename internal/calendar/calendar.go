@@ -135,6 +135,7 @@ func Encode(events []Event, now time.Time) ([]byte, error) {
 type feed struct {
 	name string // may be empty
 	url  string
+	http http.Client
 	cal  *ical.Calendar // last good copy
 	read time.Time
 }
@@ -176,6 +177,24 @@ func NewFeeds(links string) *Feeds {
 	return f
 }
 
+// Names returns what each feed is called: its name, or its place in the list.
+func (f *Feeds) Names() (out []string) {
+	if f == nil {
+		return nil
+	}
+	for i, one := range f.feeds {
+		out = append(out, cmp.Or(one.name, strconv.Itoa(i+1)))
+	}
+	return out
+}
+
+// Use has another transport carry the requests of each feed, by its name.
+func (f *Feeds) Use(via func(name string) http.RoundTripper) {
+	for i, name := range f.Names() {
+		f.feeds[i].http.Transport = via(name)
+	}
+}
+
 // Refresh reads every feed. A feed that fails keeps its last good copy.
 func (f *Feeds) Refresh(ctx context.Context, now time.Time) error {
 	if f == nil {
@@ -183,7 +202,7 @@ func (f *Feeds) Refresh(ctx context.Context, now time.Time) error {
 	}
 	var failed []error
 	for i := range f.feeds { // the list and its links never change
-		cal, err := fetch(ctx, f.feeds[i].url)
+		cal, err := fetch(ctx, &f.feeds[i].http, f.feeds[i].url)
 		if err != nil {
 			failed = append(failed, fmt.Errorf("calendar %s: %w", cmp.Or(f.feeds[i].name, strconv.Itoa(i+1)), err))
 			continue
@@ -195,14 +214,14 @@ func (f *Feeds) Refresh(ctx context.Context, now time.Time) error {
 	return errors.Join(failed...)
 }
 
-func fetch(ctx context.Context, link string) (cal *ical.Calendar, err error) {
+func fetch(ctx context.Context, client *http.Client, link string) (cal *ical.Calendar, err error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchLimit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return nil, errors.New("not a valid link")
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		// A url.Error repeats the link.
 		var withURL *url.Error

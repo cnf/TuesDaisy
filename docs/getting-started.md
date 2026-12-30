@@ -54,7 +54,7 @@ and are refused.
 
 ## Turn on notifications
 
-On each device, open the `https://` address, then **Timers** and **Notify this device**.
+On each device, open the `https://` address, then **☰**, **Timers** and **Notify this device**.
 On an iPhone, add the page to the home screen first and open it from there.
 
 ## Without the built-in Tailscale

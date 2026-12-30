@@ -41,6 +41,7 @@ type Server struct {
 	Archive   *archive.Archive
 	Assistant *assistant.Assistant
 	Push      *push.Sender
+	Services  []Service // shown to the user
 }
 
 // Handler returns the routes.
@@ -69,6 +70,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/push", s.pushKey)
 	mux.HandleFunc("POST /api/push", s.subscribe)
 	mux.HandleFunc("GET /api/fetches", s.fetches)
+	mux.HandleFunc("GET /api/services", s.services)
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /calendar.ics", s.calendar)
 	mux.HandleFunc("GET /api/cleanups", s.cleanups)

@@ -1,0 +1,70 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"time"
+)
+
+// Services that know more than their number of requests.
+const (
+	PushService   = "push"
+	FlightService = "flightbyte"
+)
+
+// Service is an outside service, set up or not. None of it may be a secret.
+type Service struct {
+	ID        string `json:"id"` // what its requests are counted under
+	Name      string `json:"name"`
+	For       string `json:"for"`
+	On        bool   `json:"on"`
+	Detail    string `json:"detail,omitempty"`
+	Dashboard string `json:"dashboard,omitempty"`
+	Setting   string `json:"setting,omitempty"` // variable that sets it up
+	Uncounted bool   `json:"uncounted,omitempty"`
+}
+
+type serviceState struct {
+	Service
+	Today     int       `json:"today"`
+	Month     int       `json:"month"`
+	Failed    int       `json:"failed"` // this month
+	LastOK    time.Time `json:"last_ok,omitzero"`
+	LastBad   time.Time `json:"last_failed,omitzero"`
+	Problem   string    `json:"problem,omitempty"`
+	Allowance string    `json:"allowance,omitempty"`
+}
+
+func (s *Server) services(w http.ResponseWriter, _ *http.Request) {
+	used, since, err := s.Store.Usage(time.Now())
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	out := []serviceState{}
+	for _, one := range s.Services {
+		u := used[one.ID]
+		state := serviceState{Service: one, Today: u.Today, Month: u.Month, Failed: u.Failed, LastOK: u.OK, LastBad: u.Bad, Problem: u.Problem}
+		if err := s.more(&state); err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		out = append(out, state)
+	}
+	reply(w, http.StatusOK, map[string]any{"services": out, "since": since})
+}
+
+// more adds what only some services have.
+func (s *Server) more(state *serviceState) error {
+	switch {
+	case state.ID == PushService:
+		devices, err := s.Store.Subscriptions()
+		state.On, state.Detail = len(devices) > 0, fmt.Sprintf("devices: %d", len(devices))
+		return err
+	case state.ID == FlightService && state.On:
+		used, limit, err := s.Assistant.FlightLookups()
+		state.Allowance = fmt.Sprintf("%d of %d free lookups used this month", used, limit)
+		return err
+	}
+	return nil
+}

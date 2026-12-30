@@ -44,4 +44,5 @@ chat. Don't.
 
 One folder holds the database with the whole conversation, the backups, the list of what
 was forgotten (without its content), the notification keys and the Tailscale login. It is
-not encrypted by Tuesdaisy.
+not encrypted by Tuesdaisy. The number of requests to each service is kept per day for 400
+days, without what was asked, and is not in backups.

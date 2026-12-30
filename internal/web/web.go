@@ -27,6 +27,9 @@ type Client struct {
 	BraveKey     string
 	BraveURL     string // only set by tests
 	FirecrawlURL string // base address of the Firecrawl service
+
+	// These carry the requests to each, if set.
+	BraveTransport, FirecrawlTransport http.RoundTripper
 }
 
 // Result is one search hit.
@@ -64,7 +67,7 @@ func (c *Client) Search(ctx context.Context, query string) ([]Result, error) {
 			Results []Result `json:"results"`
 		} `json:"web"`
 	}
-	if err := do(ctx, req, &out); err != nil {
+	if err := do(ctx, c.BraveTransport, req, &out); err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
 	strip := strings.NewReplacer("<strong>", "", "</strong>", "")
@@ -97,7 +100,7 @@ func (c *Client) Fetch(ctx context.Context, address string) (Page, error) {
 			} `json:"metadata"`
 		} `json:"data"`
 	}
-	if err := do(ctx, req, &out); err != nil {
+	if err := do(ctx, c.FirecrawlTransport, req, &out); err != nil {
 		return Page{}, fmt.Errorf("fetch: %w", err)
 	}
 	title, _ := out.Data.Metadata.Title.(string)
@@ -113,10 +116,10 @@ func (c *Client) Fetch(ctx context.Context, address string) (Page, error) {
 	return page, nil
 }
 
-func do(ctx context.Context, req *http.Request, into any) (err error) {
+func do(ctx context.Context, via http.RoundTripper, req *http.Request, into any) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, timeLimit)
 	defer cancel()
-	res, err := http.DefaultClient.Do(req.WithContext(ctx))
+	res, err := (&http.Client{Transport: via}).Do(req.WithContext(ctx))
 	if err != nil {
 		return err
 	}

@@ -15,6 +15,8 @@ buildGoModule {
       ../go.sum
       ../main.go
       ../main_test.go
+      ../services.go
+      ../services_test.go
       ../internal
       ../secretspec.toml
     ];

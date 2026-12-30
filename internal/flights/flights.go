@@ -50,6 +50,13 @@ func New(key, base string) *Client {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
+// Use has another transport carry the requests.
+func (c *Client) Use(t http.RoundTripper) {
+	if c != nil {
+		c.http.Transport = t
+	}
+}
+
 // End is one end of a flight. Clock and Planned are local to the airport.
 type End struct {
 	Airport  string    `json:"airport"`
