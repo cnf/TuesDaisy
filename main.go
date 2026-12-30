@@ -18,6 +18,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata" // containers and Windows may not have time zones
 
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"

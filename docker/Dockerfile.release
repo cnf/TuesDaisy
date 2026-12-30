@@ -1,0 +1,20 @@
+FROM alpine:3.25
+
+ARG UID=1234
+ARG GID=1234
+ARG TARGETARCH
+
+RUN apk add --no-cache ca-certificates && \
+    addgroup -g ${GID} -S tuesdaisy && \
+    adduser -u ${UID} -S tuesdaisy -G tuesdaisy && \
+    mkdir /data && \
+    chown tuesdaisy:tuesdaisy /data
+
+# The release workflow puts the program here.
+COPY dist/tuesdaisy-linux-${TARGETARCH}/ /app/
+
+ENV TUESDAISY_DATA=/data
+VOLUME ["/data"]
+
+USER tuesdaisy:tuesdaisy
+ENTRYPOINT ["/app/tuesdaisy"]

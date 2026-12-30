@@ -32,6 +32,25 @@ program from a service of your own with the same [variables](configuration.md).
 Leave it running at night: that is when she tidies up. Timers that come due while it is
 off are sent at the next start.
 
+## In a container
+
+Each release has an image for amd64 and arm64:
+
+    docker run -d --name daisy --restart unless-stopped \
+      -v daisy:/data \
+      -e TZ=Europe/Brussels \
+      -e TUESDAISY_MODEL_URL=http://MODEL-HOST:8080/v1 \
+      -e TUESDAISY_MODEL=NAME \
+      -e TUESDAISY_TAILSCALE=daisy \
+      ghcr.io/cnf/tuesdaisy:latest
+
+- `docker logs daisy` shows the link to [join your Tailscale network](#use-it-from-your-phone).
+  Without Tailscale the page cannot be reached from outside the container.
+- `TZ` is your time zone. Without it, times are in UTC.
+- `127.0.0.1` in `TUESDAISY_MODEL_URL` would be the container itself, not your machine.
+- `/data` holds everything, backups and the Tailscale login too. If you mount a folder of
+  your own there, user 1234 must be able to write to it.
+
 ## Use it from your phone
 
 The address above works on this computer only, and has no sign-in. For other devices, let
