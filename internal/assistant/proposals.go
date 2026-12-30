@@ -50,7 +50,7 @@ type alteration struct {
 // harmless reports whether a change may be made without the user, even if a web
 // page may have led to it: new plain entries in the own and shared calendars.
 func harmless(c store.Change) bool {
-	return c.Remote == nil && c.Mail == nil && len(c.Add)+len(c.Retire)+len(c.RetireEvents) == 0 &&
+	return c.Remote == nil && c.Mail == nil && c.Data == nil && len(c.Add)+len(c.Retire)+len(c.RetireEvents) == 0 &&
 		!slices.ContainsFunc(c.AddEvents, func(e store.Event) bool { return e.Repeat != "" || e.Remind })
 }
 
@@ -280,6 +280,9 @@ func (a *Assistant) carryOut(p store.Proposal, now time.Time) error {
 	}
 	if change.Mail != nil {
 		return a.approveMail(p.ID, *change.Mail)
+	}
+	if change.Data != nil {
+		return a.approveData(p, *change.Data)
 	}
 	// It takes effect now, which also keeps it out of this day's system prompt.
 	created := now.UTC().Truncate(time.Millisecond)

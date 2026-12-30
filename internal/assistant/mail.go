@@ -95,7 +95,7 @@ func (t *turn) refuses(name string, in input) error {
 		return nil
 	}
 	// These could carry out what a mail says. A check could do so later.
-	if name == "web_search" || name == "fetch_page" {
+	if slices.Contains([]string{"web_search", "fetch_page", "data_find", "data_run"}, name) {
 		return errors.New("the web is closed after reading mail; tell the user to ask for it in a new message")
 	}
 	if name == "schedule" && in.Kind == "check" {

@@ -21,6 +21,7 @@ import (
 	"time"
 	_ "time/tzdata" // containers and Windows may not have time zones
 
+	"tuesdaisy/internal/alexandria"
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/caldav"
@@ -222,6 +223,21 @@ func mailboxes() (out []*mail.Account, err error) {
 	return out, nil
 }
 
+// library is where data for the user's questions comes from, or nil.
+func library() (*alexandria.Client, error) {
+	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
+	}
+	set := file.Alexandria
+	if set == nil {
+		return nil, nil
+	}
+	client := alexandria.New(set.Key, "")
+	client.Block, client.AskAbove, client.Daily, client.Monthly = set.Block, *set.Ask, *set.Daily, *set.Monthly
+	return client, nil
+}
+
 func connect(c config.Calendar) (assistant.Writable, error) {
 	if c.Type == config.CalDAV {
 		client, err := caldav.New(c.Name, c.URL, c.User, c.Secret, c.Calendar)
@@ -268,6 +284,10 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, nil, err
 	}
+	data, err := library()
+	if err != nil {
+		return nil, nil, err
+	}
 	rail, err := trains.New(os.Getenv("TUESDAISY_TRAINS"), "")
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_TRAINS: %w", err)
@@ -277,6 +297,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
 		Outside:   mine,
 		Mail:      post,
+		Data:      data,
 		Trains:    rail,
 		Flights:   flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
 		Home:      hass}

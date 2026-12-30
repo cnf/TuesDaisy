@@ -35,7 +35,8 @@ those by telling her.
 ## Configuration file
 
 Optional, in [TOML](https://toml.io), and for now only for
-[several calendars](calendars.md#several-calendars) and [mail](mail.md). Set `TUESDAISY_CONFIG` to its
+[several calendars](calendars.md#several-calendars), [mail](mail.md) and
+[Alexandria](connections.md#alexandria). Set `TUESDAISY_CONFIG` to its
 path, which may start with `~/`. It is read at the start, and a mistake in it stops the start. It holds no secrets, only
 the names of the variables that do. In a container, mount it as well.
 

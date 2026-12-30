@@ -1,12 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
 	"time"
 
+	"tuesdaisy/internal/alexandria"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/caldav"
 	"tuesdaisy/internal/google"
@@ -80,6 +82,15 @@ func mailServices(asst *assistant.Assistant) (out []server.Service) {
 	return out
 }
 
+func dataService(c *alexandria.Client) server.Service {
+	out := server.Service{ID: "alexandria", Name: "Firecrawl Alexandria", For: "data for your questions", On: c != nil,
+		Dashboard: "https://www.firecrawl.dev/app", Setting: "TUESDAISY_CONFIG"}
+	if c != nil {
+		out.Detail = fmt.Sprintf("up to %d credits a day and %d a month, then she asks", c.Daily, c.Monthly)
+	}
+	return out
+}
+
 // count has the requests of every service counted.
 func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 	meter := &usage.Meter{Store: db, Now: time.Now}
@@ -94,6 +105,7 @@ func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 	asst.Flights.Use(meter.Transport(server.FlightService, http.StatusNotFound))
 	asst.Trains.Use(meter.Transport("transitous"))
 	asst.Home.Use(meter.Transport("home"))
+	asst.Data.Use(meter.Transport("alexandria", http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity))
 	asst.Web.BraveTransport, asst.Web.FirecrawlTransport = meter.Transport("brave"), meter.Transport("firecrawl")
 	return meter
 }
@@ -135,6 +147,7 @@ func services(asst *assistant.Assistant) []server.Service {
 		server.Service{ID: "brave", Name: "Brave", For: "searching the web", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY"},
 		server.Service{ID: "firecrawl", Name: "Firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL"},
+		dataService(asst.Data),
 		server.Service{ID: server.FlightService, Name: "FlightByte", For: "flight delays and gates", On: asst.Flights != nil,
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY"},
 		server.Service{ID: "transitous", Name: "Transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS"},

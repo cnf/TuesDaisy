@@ -67,51 +67,54 @@ var tools = []json.RawMessage{
 
 // input holds the arguments of any tool.
 type input struct {
-	Query        string   `json:"query"`
-	Text         string   `json:"text"`
-	Kind         string   `json:"kind"`
-	Until        string   `json:"until"`
-	Replaces     string   `json:"replaces"`
-	ID           string   `json:"id"`
-	Reason       string   `json:"reason"`
-	Items        []string `json:"items"`
-	Title        string   `json:"title"`
-	Location     string   `json:"location"`
-	Calendar     string   `json:"calendar"`
-	Start        string   `json:"start"`
-	End          string   `json:"end"`
-	Tentative    *bool    `json:"tentative"`
-	From         string   `json:"from"`
-	To           string   `json:"to"`
-	URL          string   `json:"url"`
-	Repeat       string   `json:"repeat"`
-	RemindBefore *int     `json:"remind_before"`
-	Occurrence   string   `json:"occurrence"`
-	At           string   `json:"at"`
-	EventStart   string   `json:"event_start"`
-	Key          string   `json:"key"`
-	Value        string   `json:"value"`
-	Status       string   `json:"status"`
-	Sky          string   `json:"sky"`
-	Temp         *float64 `json:"temp"`
-	High         *float64 `json:"high"`
-	Low          *float64 `json:"low"`
-	Flight       string   `json:"flight"`
-	Trip         string   `json:"trip"`
-	Arrive       bool     `json:"arrive"`
-	InMinutes    int      `json:"in_minutes"`
-	Account      string   `json:"account"`
-	Folder       string   `json:"folder"`
-	Unread       bool     `json:"unread"`
-	Days         int      `json:"days"`
-	Mails        []string `json:"mails"`
-	Cc           string   `json:"cc"`
-	Subject      string   `json:"subject"`
-	ReplyTo      string   `json:"reply_to"`
-	ReplyAll     bool     `json:"reply_all"`
-	QuoteBelow   bool     `json:"quote_below"`
-	Files        []string `json:"files"`
-	Action       string   `json:"action"`
+	Query        string          `json:"query"`
+	Text         string          `json:"text"`
+	Kind         string          `json:"kind"`
+	Until        string          `json:"until"`
+	Replaces     string          `json:"replaces"`
+	ID           string          `json:"id"`
+	Reason       string          `json:"reason"`
+	Items        []string        `json:"items"`
+	Title        string          `json:"title"`
+	Location     string          `json:"location"`
+	Calendar     string          `json:"calendar"`
+	Start        string          `json:"start"`
+	End          string          `json:"end"`
+	Tentative    *bool           `json:"tentative"`
+	From         string          `json:"from"`
+	To           string          `json:"to"`
+	URL          string          `json:"url"`
+	Repeat       string          `json:"repeat"`
+	RemindBefore *int            `json:"remind_before"`
+	Occurrence   string          `json:"occurrence"`
+	At           string          `json:"at"`
+	EventStart   string          `json:"event_start"`
+	Key          string          `json:"key"`
+	Value        string          `json:"value"`
+	Status       string          `json:"status"`
+	Sky          string          `json:"sky"`
+	Temp         *float64        `json:"temp"`
+	High         *float64        `json:"high"`
+	Low          *float64        `json:"low"`
+	Flight       string          `json:"flight"`
+	Trip         string          `json:"trip"`
+	Arrive       bool            `json:"arrive"`
+	InMinutes    int             `json:"in_minutes"`
+	Account      string          `json:"account"`
+	Folder       string          `json:"folder"`
+	Unread       bool            `json:"unread"`
+	Days         int             `json:"days"`
+	Mails        []string        `json:"mails"`
+	Cc           string          `json:"cc"`
+	Subject      string          `json:"subject"`
+	ReplyTo      string          `json:"reply_to"`
+	ReplyAll     bool            `json:"reply_all"`
+	QuoteBelow   bool            `json:"quote_below"`
+	Files        []string        `json:"files"`
+	Provider     string          `json:"provider"`
+	Capability   string          `json:"capability"`
+	Options      json.RawMessage `json:"options"`
+	Action       string          `json:"action"`
 }
 
 // turn is the state of one exchange.
@@ -130,14 +133,15 @@ type turn struct {
 	web    []string // addresses that text came from
 	// unattended marks a check the model runs on its own, depth how many such
 	// checks led to it.
-	unattended bool
-	depth      int
-	followed   bool   // a timer has been set in this turn
-	due        string // ID of the timer being run
-	brief      bool   // the morning brief is part of this turn
-	proposed   int
-	flights    int // looked up
-	trains     int // searches
+	unattended          bool
+	depth               int
+	followed            bool   // a timer has been set in this turn
+	due                 string // ID of the timer being run
+	brief               bool   // the morning brief is part of this turn
+	proposed            int
+	flights             int // looked up
+	trains              int // searches
+	dataFinds, dataRuns int // lookups in the data library, and requests
 }
 
 func (t *turn) ref(id string) string {
@@ -230,6 +234,10 @@ func (a *Assistant) lookUp(ctx context.Context, t *turn, name string, in input) 
 		return a.sortMail(ctx, t, in)
 	case "mail_draft":
 		return a.draftMail(ctx, t, in)
+	case "data_find":
+		return a.findData(ctx, t, in.Query)
+	case "data_run":
+		return a.runData(ctx, t, in)
 	case "flight_status":
 		return a.flightStatus(ctx, t, in)
 	case "train_search":
