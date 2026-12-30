@@ -56,12 +56,16 @@ func services(asst *assistant.Assistant) []server.Service {
 	if len(feeds) == 0 {
 		out = append(out, server.Service{ID: "calendar", Name: "Calendar links", For: "reading your calendars", Setting: "TUESDAISY_CALENDAR_URL"})
 	}
+	crawl := asst.Web.FirecrawlURL != ""
+	if !crawl {
+		out = append(out, server.Service{ID: "pages", Name: "Built-in page reader", For: "reading web pages", On: true, Uncounted: true})
+	}
 	return append(out,
 		server.Service{ID: "google", Name: "Google Calendar", For: "writing to your calendar", On: asst.Google != nil,
 			Dashboard: "https://console.cloud.google.com/apis/dashboard", Setting: "TUESDAISY_GOOGLE_CALENDAR"},
 		server.Service{ID: "brave", Name: "Brave", For: "searching the web", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY"},
-		server.Service{ID: "firecrawl", Name: "Firecrawl", For: "reading web pages", On: asst.Web.CanFetch(), Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL"},
+		server.Service{ID: "firecrawl", Name: "Firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL"},
 		server.Service{ID: server.FlightService, Name: "FlightByte", For: "flight delays and gates", On: asst.Flights != nil,
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY"},
 		server.Service{ID: "transitous", Name: "Transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS"},

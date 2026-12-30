@@ -5,9 +5,14 @@ All are optional.
 ## Web
 
 - **Searching** uses Brave: set `TUESDAISY_BRAVE_API_KEY`.
-- **Reading pages** uses Firecrawl: set `TUESDAISY_FIRECRAWL_URL`.
+- **Reading pages** works without setup. The built-in reader runs no JavaScript, so some
+  pages come out empty, and it reads no PDFs. It opens only addresses on the public
+  internet, not private ones or your tailnet. In a container it cannot recognise devices at
+  home that have a public IPv6 address.
+- **Firecrawl** reads more pages. Set `TUESDAISY_FIRECRAWL_URL` and it is used instead. What
+  it can reach on your network is then up to Firecrawl.
 
-Either works without the other. **Links** lists every page she opened, with the message
+**Links** lists every page she opened, with the message
 that led to it.
 
 She opens only addresses that you wrote, search results, and pages she opened before. That

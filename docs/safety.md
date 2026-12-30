@@ -32,7 +32,9 @@ program and is exactly what will be done.
   cards in view, what she looks up in the log and on the web, and the latest state of the
   Home Assistant entities you chose. If your model runs at home, none of this leaves it.
 - **To Brave:** search queries. She is told to keep private details out of them.
-- **To Firecrawl:** the addresses of the pages to read.
+- **To the sites she reads:** a request from your own internet address, unless you use
+  Firecrawl.
+- **To Firecrawl,** if set up: the addresses of the pages to read.
 - **To FlightByte:** the numbers, dates and airports of flights to look up.
 - **To Transitous:** the stations and times of trains to look up.
 - **To Google:** the changes you approve.

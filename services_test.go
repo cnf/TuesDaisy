@@ -89,4 +89,13 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	if _, on := seen["google"]; on {
 		t.Error("google is not set up")
 	}
+	if _, on := seen["pages"]; on {
+		t.Error("the built-in reader is on beside Firecrawl")
+	}
+	asst.Web.FirecrawlURL = ""
+	for _, s := range services(asst) {
+		if (s.ID == "pages" && !s.On) || (s.ID == "firecrawl" && s.On) {
+			t.Errorf("without Firecrawl: %+v", s)
+		}
+	}
 }

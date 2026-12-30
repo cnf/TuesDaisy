@@ -28,7 +28,7 @@ in
       description = "Addresses to listen on. They have no sign-in, so keep them to localhost.";
     };
     tailscale = optional "Name of the machine to join your tailnet as, with sign-in. Off if null.";
-    firecrawlUrl = optional "Address of Firecrawl, for reading web pages.";
+    firecrawlUrl = optional "Address of Firecrawl, to read web pages instead of the built-in reader.";
     trains = optional "Service that finds trains: transitous. Off if null.";
     googleCalendar = optional "ID of the Google calendar to write to. Needs the secret TUESDAISY_GOOGLE_KEY.";
     homeAssistant = {
