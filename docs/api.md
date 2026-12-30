@@ -19,7 +19,7 @@ The other addresses are in [Getting started](getting-started.md).
 | `DELETE /api/timers/ID` | cancel a pending one |
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |
-| `GET /api/choice` | what is kept above the message box: trains to pick from, a list of results, or null |
+| `GET /api/choice` | what is in the panel: trains to pick from, a list or comparison, or null |
 | `POST /api/choice/pick/ID` | pick an option, by its ID; it becomes a card |
 | `POST /api/choice/earlier/ID` | look up earlier options, by the choice's ID |
 | `POST /api/choice/later/ID` | look up later ones |

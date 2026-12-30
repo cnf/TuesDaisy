@@ -43,7 +43,7 @@ func (a *Assistant) dataRights() string {
 		return ""
 	}
 	return "\nFor what the web answers badly, there are sources of structured data: see data_find and data_run. Search the web first, unless the question clearly asks for such data (records, listings, places such as restaurants and shops, events, prices, papers). " +
-		"Your own tools for calendars, mail, flights and trains go first. Take a source that has what the answer needs, and the cheapest of those: for places to go to, one with address, opening hours, phone and website, not just ratings. Name the provider and the credits it cost in your answer. Offer several results with show_results rather than in a table."
+		"Your own tools for calendars, mail, flights and trains go first. Take a source that has what the answer needs, and the cheapest of those: for places to go to, one with address, opening hours, phone and website, not just ratings. Name the provider and the credits it cost in your answer. Offer several results with show_results rather than in a table, and with compare when they ask which of a few is best; look up on the web what the data lacks."
 }
 
 // mayUseData keeps the library to questions that the user asks.

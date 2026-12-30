@@ -54,6 +54,7 @@ type Item struct {
 type Field struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+	Own   bool   `json:"own,omitempty"` // the assistant filled it in; not from a source
 }
 
 // List is what goes with a reply.
@@ -62,6 +63,7 @@ type List struct {
 	Source string `json:"source,omitempty"`
 	Lead   string `json:"lead,omitempty"` // what to compare by: "score", "price", "when" or nothing
 	Items  []Item `json:"items"`
+	Rows   []Row  `json:"rows,omitempty"` // if they are shown side by side
 	// From is where the list starts in the text of the message, which has it too.
 	From int `json:"from"`
 }
@@ -194,10 +196,20 @@ func (r Record) Item(day time.Time, extra []string) Item {
 func (r Record) fields(keys []string) (out []Field) {
 	for _, key := range keys {
 		if text := r.text(key); text != "" {
-			out = append(out, Field{strings.ReplaceAll(clean(key), "_", " "), text})
+			out = append(out, Field{Name: strings.ReplaceAll(clean(key), "_", " "), Value: text})
 		}
 	}
 	return out
+}
+
+// Value is a field of the record, or of a part of it: "specs.memory".
+func (r Record) Value(path string) string {
+	var at any = r.Fields
+	for key := range strings.SplitSeq(path, ".") {
+		part, _ := at.(map[string]any)
+		at = part[key]
+	}
+	return clean(at)
 }
 
 func (r Record) price() string {

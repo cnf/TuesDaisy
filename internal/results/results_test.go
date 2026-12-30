@@ -31,10 +31,13 @@ func TestRecords(t *testing.T) {
 		t.Fatal(found)
 	}
 	got := found["r5"].Item(friday, []string{"seller", "nothing"})
-	want := Item{Title: "Old (b)Station", Kind: "Scottish, Bar, Pub", Score: "4.4", Count: "923", Fields: []Field{{"seller", "me"}}, Closed: "Temporarily closed", Address: "Station Road, Spean Bridge",
+	want := Item{Title: "Old (b)Station", Kind: "Scottish, Bar, Pub", Score: "4.4", Count: "923", Fields: []Field{{Name: "seller", Value: "me"}}, Closed: "Temporarily closed", Address: "Station Road, Spean Bridge",
 		Phone: "01397 712535", Call: "+441397712535", Links: []string{"https://x.test/a"}, Map: "https://www.google.com/maps/search/?api=1&query=Old+%28b%29Station%2C+Station+Road%2C+Spean+Bridge"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
+	}
+	if got := (Record{Fields: map[string]any{"specs": map[string]any{"memory": "16 GB"}}}); got.Value("specs.memory") != "16 GB" || got.Value("specs.x.y") != "" || (Record{}).Value("x") != "" {
+		t.Fatal(got)
 	}
 	if got := found["r6"].Item(friday, nil); !reflect.DeepEqual(got, Item{Title: "Pi 5", Price: "\u20ac184.95", Links: []string{"https://shop.test/pi"}}) {
 		t.Fatalf("%+v", got)

@@ -49,7 +49,7 @@ var tools = []json.RawMessage{
 	tool("calendar_cancel", "Remove an event that is off.", `"id":{"type":"string"},"occurrence":{"type":"string","description":"yyyy-mm-dd, to take out only that date of a repeating event"},"reason":{"type":"string"}`, `"id","reason"`),
 	tool("calendar_list", "Look up all calendars between two dates, both included.",
 		`"from":{"type":"string","description":"yyyy-mm-dd"},"to":{"type":"string","description":"yyyy-mm-dd"}`, `"from","to"`),
-	tool("show_card", "Keep something in view on the user's screen for a while: a title and a line. Current cards are listed in the context; to update one, pass its id as replaces. For an appointment, pass event_start and its title only.",
+	tool("show_card", "Put up a card, which keeps something in view with the user's day for a while: a title and a line. Current cards are listed in the context; to update one, pass its id as replaces. For an appointment, pass event_start and its title only.",
 		`"title":{"type":"string"},"text":{"type":"string","description":"one short line, plain text"},`+
 			`"until":{"type":"string","description":"when it stops being useful, usually within hours; local yyyy-mm-dd HH:MM"},`+
 			`"at":{"type":"string","description":"the time it is about, such as a departure; yyyy-mm-dd HH:MM; omit if none"},`+
@@ -57,7 +57,7 @@ var tools = []json.RawMessage{
 			skyHelp()+
 			`"trip":{"type":"string","description":"id of a train journey that was found; the title and times then come from it"},`+
 			`"event_start":{"type":"string","description":"start of an event in any calendar, as listed"},"replaces":{"type":"string","description":"card id"}`, `"title","until"`),
-	tool("remove_card", "Take one of your cards off the screen.", `"id":{"type":"string"}`, `"id"`),
+	tool("remove_card", "Take one of your cards down.", `"id":{"type":"string"}`, `"id"`),
 	tool("change_setting", "Change one of your settings, only when the user asks for it. "+settingsHelp(), `"key":{"type":"string"},"value":{"type":"string"}`, `"key","value"`),
 	tool("sleep_status", "Record it when the user says that they are still up (have not slept yet) or already up (for the day). Not for guesses.",
 		`"status":{"type":"string","enum":["still_up","already_up"]}`, `"status"`),
@@ -116,6 +116,7 @@ type input struct {
 	Options      json.RawMessage `json:"options"`
 	Results      []chosenResult  `json:"results"`
 	Day          string          `json:"day"`
+	Compare      []comparedRow   `json:"compare"`
 	Show         []string        `json:"show"`
 	Action       string          `json:"action"`
 }

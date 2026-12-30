@@ -53,7 +53,7 @@ type offered struct {
 	List      json.RawMessage `json:"list,omitempty"`
 }
 
-var suggestTool = tool("suggest_option", "Mark the option you would take, of those on the user's screen to pick from. It only marks it; they decide.",
+var suggestTool = tool("suggest_option", "Mark the option you would take, of the trains in the panel. It only marks it; they decide.",
 	`"id":{"type":"string","description":"id of the option"}`, `"id"`)
 
 // offer puts journeys on screen in place of what was there.
@@ -120,7 +120,7 @@ func (a *Assistant) pin(reply store.Message) error {
 	return a.Store.SetChoice(store.Choice{ID: store.NewID("o"), Source: reply.ID, Data: string(data), Created: reply.At})
 }
 
-var closeTool = tool("close_results", "Put the list of results on the user's screen back in the chat, once they have settled on something or have moved on to another subject. Not while they may still be comparing.", "", "")
+var closeTool = tool("close_results", "Close the panel: put the list or comparison in it back in the chat, when the user asks, or once they have settled on something or have moved on to another subject. Not while they may still be comparing.", "", "")
 
 func (a *Assistant) closeResults() (string, error) {
 	c, err := a.Choice()
@@ -128,7 +128,7 @@ func (a *Assistant) closeResults() (string, error) {
 		return "", err
 	}
 	if c == nil || c.Kind != "results" {
-		return "", errors.New("there is no list on screen")
+		return "", errors.New("there is no list or comparison in the panel")
 	}
 	return "put back in the chat", a.closeChoice()
 }
@@ -222,9 +222,9 @@ func (a *Assistant) choiceLines() (string, error) {
 		return "", err
 	}
 	if c.Kind == "results" {
-		return "The list '" + c.Title + "' of an earlier reply is still on the user's screen, above the message box.\n", nil
+		return "In the panel now: '" + c.Title + "', from an earlier reply.\n", nil
 	}
-	return "Trains on the user's screen to pick from, looked up " + c.AsOf.Local().Format(stamp) + ":\n" + c.lines(), nil
+	return "In the panel now: trains to pick from, looked up " + c.AsOf.Local().Format(stamp) + ":\n" + c.lines(), nil
 }
 
 func (c *Choice) lines() string {

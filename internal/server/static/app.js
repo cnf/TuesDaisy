@@ -70,13 +70,43 @@ const scoreOf = (r) => r.score && `★ ${r.score}${r.count ? ` (${r.count})` : "
 // foundDetail has all that is known. Only the note is Daisy's.
 function foundDetail(r) {
   const facts = [["When", r.when], ["Where", r.place], ["Kind", r.kind], ["Rating", scoreOf(r)], ["Price", r.price],
-    ...(r.fields || []).map((f) => [f.name, f.value]), ["Address", r.address], ["Phone", !r.call && r.phone]];
+    ...(r.fields || []).map((f) => [f.own ? `${f.name} *` : f.name, f.value]), ["Address", r.address], ["Phone", !r.call && r.phone]];
   const list = make("dl", "");
   for (const [name, value] of facts) {
     if (value) list.append(make("dt", "", name), make("dd", "", value));
   }
   if (r.week) list.append(make("dt", "", "Open"), make("dd", "week", ...r.week.flatMap((h) => [make("span", "", h.day), make("span", "", h.hours)])));
-  return make("div", "about-result", make("h3", "", r.title), make("div", "", r.note || ""), list, foundLinks(r));
+  const about = make("div", "about-result", make("h3", "", r.title), make("div", "", r.note || ""), list);
+  if (r.fields?.some((f) => f.own)) about.append(make("div", "when", ownWords));
+  about.append(foundLinks(r));
+  return about;
+}
+
+const ownWords = "* Filled in by Daisy, not copied from the source.";
+
+// foundTable puts results side by side. The server found the best of each row.
+function foundTable({ items, rows }) {
+  const cell = (tag, i, ...children) => make(tag, items[i].pick ? "mine" : "", ...children);
+  const line = (name, cells) => make("tr", "", make("th", "", name), ...cells);
+  const best = () => {
+    const mark = make("span", "best", "●");
+    mark.title = "Best";
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", "Best:");
+    return mark;
+  };
+  const table = make("table", "", line("", items.map((r, i) => cell("th", i, make("b", "", r.title), ...(r.pick ? [make("span", "pick", "Daisy's pick")] : [])))));
+  for (const row of rows) {
+    table.append(line(row.own ? `${row.name} *` : row.name, row.cells.map((text, i) => {
+      const wins = row.best?.includes(i);
+      return cell("td", i, ...(wins ? [best(), make("b", "", text)] : [text || "–"]));
+    })));
+  }
+  if (items.some((r) => r.note)) table.append(line("Daisy says", items.map((r, i) => cell("td", i, r.note || ""))));
+  if (items.some((r) => r.map || r.call || r.links)) table.append(line("", items.map((r, i) => cell("td", i, foundLinks(r)))));
+  const side = make("div", "side", table);
+  if (rows.some((r) => r.own)) side.append(make("div", "when", ownWords));
+  return side;
 }
 
 // foundState says whether it is open, without a break within a time.
@@ -125,7 +155,7 @@ function foundParts(m) {
 }
 
 const foundList = (m) => make("li", m.list.lead ? "found" : "found plain",
-  make("div", "head", make("b", "", m.list.title), make("span", "when", m.list.source || "")), make("div", "both", ...foundParts(m)));
+  make("div", "head", make("b", "", m.list.title), make("span", "when", m.list.source || "")), m.list.rows ? foundTable(m.list) : make("div", "both", ...foundParts(m)));
 
 function aside(line, name = "noted") {
   const li = document.createElement("li");
@@ -662,7 +692,7 @@ function optionList(now) {
 
 // drawListed keeps the results of a reply in view while they are talked about.
 function drawListed() {
-  const [rows, detail] = foundParts({ id: choice.message, list: choice.list });
+  const [rows, detail] = choice.list.rows ? [foundTable(choice.list), ""] : foundParts({ id: choice.message, list: choice.list });
   $("choosing").textContent = choice.title;
   $("source").replaceChildren(make("span", "when", [`as of ${stampOf(choice.as_of)}`, choice.list.source].filter(Boolean).join(" · ")));
   $("options").replaceChildren(rows);
@@ -676,7 +706,8 @@ function drawChoice() {
   const listed = choice.kind === "results";
   $("choice").classList.toggle("found", listed);
   $("choice").classList.toggle("plain", listed && !choice.list.lead);
-  $("dismiss").title = listed ? "Put back in the chat" : "Dismiss";
+  $("choice").classList.toggle("compared", Boolean(listed && choice.list.rows));
+  $("dismiss").title = listed ? "Close the panel; this goes back in the chat" : "Close the panel";
   if (listed) return drawListed();
   const now = new Date(), top = $("options").scrollTop;
   if (!tapped || !choice.options.some((o) => o.id === selected)) selected = wide.matches ? choice.suggested || choice.options[0].id : "";
