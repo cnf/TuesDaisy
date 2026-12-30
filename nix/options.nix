@@ -29,6 +29,7 @@ in
     };
     tailscale = optional "Name of the machine to join your tailnet as, with sign-in. Off if null.";
     firecrawlUrl = optional "Address of Firecrawl, for reading web pages.";
+    trains = optional "Service that finds trains: transitous. Off if null.";
     googleCalendar = optional "ID of the Google calendar to write to. Needs the secret TUESDAISY_GOOGLE_KEY.";
     homeAssistant = {
       url = optional "Address of Home Assistant. Needs the secret TUESDAISY_HOME_ASSISTANT_TOKEN.";
@@ -56,6 +57,7 @@ in
         TUESDAISY_LISTEN = lib.concatStringsSep "," cfg.listen;
         TUESDAISY_TAILSCALE = cfg.tailscale;
         TUESDAISY_FIRECRAWL_URL = cfg.firecrawlUrl;
+        TUESDAISY_TRAINS = cfg.trains;
         TUESDAISY_GOOGLE_CALENDAR = cfg.googleCalendar;
         TUESDAISY_HOME_ASSISTANT_URL = cfg.homeAssistant.url;
         TUESDAISY_HOME_ASSISTANT_SLEEP = cfg.homeAssistant.sleep;

@@ -292,7 +292,51 @@ function flying(c, now) {
   return { ...out, rest: soon && `Leaves ${soon}`, time: [`${on}${from.clock} local time`, soon].filter(Boolean).join(", ") };
 }
 
+function trainEnd(name, at, planned, track) {
+  const time = make("time", "", at);
+  if (planned !== at) time.append(" ", make("s", "", planned));
+  return make("div", "end", time, make("b", "", name), make("span", "when", track ? `Track ${track}` : ""));
+}
+
+function trainLeg(l, before, several) {
+  const out = [];
+  if (several) {
+    const wait = before ? `${Math.round((new Date(l.leaves) - new Date(before.arrives)) / 60000)} min to change · ` : "";
+    out.push(make("div", "leg", wait + [l.train, l.operator].filter(Boolean).join(", ")));
+  }
+  const arrow = make("span", "plane", "→");
+  arrow.setAttribute("aria-label", "to");
+  arrow.setAttribute("role", "img");
+  out.push(make("div", "route", trainEnd(l.from, l.depart, l.planned_depart, l.track), arrow, trainEnd(l.to, l.arrive, l.planned_arrive, l.to_track)));
+  return out;
+}
+
+// trainTicket draws a train journey, one row for each train.
+function trainTicket(c, next) {
+  const legs = c.trip.legs, changes = legs.length - 1;
+  const head = changes ? [`${changes} change${changes > 1 ? "s" : ""}`, ""] : [legs[0].train, legs[0].operator || ""];
+  const li = make("li", next ? "ticket train next" : "ticket train",
+    make("div", "stub", make("b", "", head[0]), make("span", "", head[1]), hideButton(c)),
+    ...legs.flatMap((l, i) => trainLeg(l, legs[i - 1], changes > 0)));
+  if (c.text) li.append(make("div", "note", c.text));
+  li.append(small(c, [c.rest, legs.every((l) => l.live) ? "live times" : "timetable", c.asOf]));
+  return li;
+}
+
+// riding replaces a journey's times, which this device would show in its own zone.
+function riding(c, now) {
+  if (!c.trip) return {};
+  const first = c.trip.legs[0], last = c.trip.legs[c.trip.legs.length - 1];
+  const at = new Date(c.at), minutes = Math.ceil((at - now) / 60000);
+  const out = { trip: c.trip, title: `${first.from} → ${last.to}` };
+  if (minutes <= 0) return { ...out, rest: "Under way, if on time", time: `arrives ${last.arrive} local time, if on time` };
+  const soon = minutes < 60 ? `in ${minutes} min` : "";
+  const on = day(at) === day(now) ? "" : `${dayName(day(at), now)} `;
+  return { ...out, rest: soon && `Leaves ${soon}`, time: [`${on}${first.depart} local time`, soon].filter(Boolean).join(", ") };
+}
+
 function cardItem(c, next) {
+  if (c.trip) return trainTicket(c, next);
   if (c.flight) return ticket(c, next);
   const body = make("div", "body", make("div", "title", c.title));
   if (c.text) body.append(make("div", "title", c.text));
@@ -365,6 +409,7 @@ function cardView(c, now) {
     title: ({ check: "⏰ Check: ", remind: "⏰ " }[c.kind] || "") + c.title + (c.tentative ? " (tentative)" : ""),
     time: cardTime(c, now), hour, rest,
     ...flying(c, now),
+    ...riding(c, now),
     on: day(at > now ? at : now),
     ...written(c, now),
     ahead: timed && at > now,

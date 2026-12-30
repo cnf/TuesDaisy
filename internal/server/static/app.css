@@ -124,6 +124,11 @@ li.ticket.next { border: 2px solid var(--orange); }
 .state { font-weight: 700; color: var(--text); }
 .state.good { font-weight: 400; color: var(--muted); font-size: .85rem; }
 .state.bad { background: var(--orange); color: var(--ink); border-radius: .5rem; padding: .05rem .5rem; }
+.train .end b { font-size: 1rem; overflow-wrap: anywhere; }
+.train .end time { font-size: 1.4rem; }
+.leg { padding: .4rem .8rem 0; font-size: .85rem; font-weight: 600; }
+.leg ~ .leg { border-top: 1px dashed var(--line); }
+.note { padding: 0 .8rem .4rem; overflow-wrap: anywhere; }
 .plane { font-size: 1.4rem; line-height: 1.5; }
 .ticket > .when { padding: .35rem .8rem; border-top: 1px dashed var(--line); }
 /* The weather: the sky is the card. */

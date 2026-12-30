@@ -19,6 +19,7 @@ import (
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/store"
+	"tuesdaisy/internal/trains"
 	"tuesdaisy/internal/web"
 )
 
@@ -53,7 +54,7 @@ type Replier interface {
 }
 
 // Assistant holds the conversation. Exported fields other than Calendars, Google,
-// Web, Flights, Home and Notify are required.
+// Web, Flights, Trains, Home and Notify are required.
 type Assistant struct {
 	Store        *store.Store
 	Archive      *archive.Archive
@@ -64,6 +65,7 @@ type Assistant struct {
 	Google       *google.Client  // one that can be written to, with the user's approval
 	Web          *web.Client
 	Flights      *flights.Client                        // knows of delays and gates
+	Trains       *trains.Client                         // finds journeys
 	Home         *home.Client                           // tells when the user sleeps and is at home
 	Notify       func(ctx context.Context, text string) // tells devices a timer sent something
 
@@ -71,8 +73,9 @@ type Assistant struct {
 	// one decision on a proposal at a time
 	deciding sync.Mutex
 	bg       sync.WaitGroup
-	failed   time.Time       // last failed cleanup, to space retries
-	found    map[string]bool // addresses that searches have turned up
+	failed   time.Time                 // last failed cleanup, to space retries
+	found    map[string]bool           // addresses that searches have turned up
+	trips    map[string]trains.Journey // by the ID the model knows them by
 
 	briefTries int // failed attempts at the brief that is due
 	briefRetry time.Time

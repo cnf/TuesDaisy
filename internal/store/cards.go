@@ -62,12 +62,13 @@ type Card struct {
 	Expires time.Time `json:"expires_at"`
 	Source  string    `json:"source,omitempty"` // message it came from
 	Weather Weather   `json:"weather,omitzero"`
+	Trip    string    `json:"trip,omitempty"` // a train journey, as JSON
 }
 
 func putCard(x execer, c Card) (bool, error) {
-	return inserted(x.Exec("INSERT INTO cards (id, title, text, url, event, at, created, expires, source, sky, temp, high, low) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+	return inserted(x.Exec("INSERT INTO cards (id, title, text, url, event, at, created, expires, source, sky, temp, high, low, trip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
 		c.ID, c.Title, c.Text, c.URL, c.Event, millis(c.At), millis(c.Created), millis(c.Expires), c.Source,
-		c.Weather.Sky, c.Weather.Temp, c.Weather.High, c.Weather.Low))
+		c.Weather.Sky, c.Weather.Temp, c.Weather.High, c.Weather.Low, c.Trip))
 }
 
 // PutCard inserts an existing card (restore). It reports false if present.
@@ -97,7 +98,7 @@ func (s *Store) RemoveCard(id string) error {
 
 // Cards returns the assistant's cards, oldest first, expired ones included.
 func (s *Store) Cards() (out []Card, err error) {
-	rows, err := s.db.Query("SELECT id, title, text, url, event, at, created, expires, source, sky, temp, high, low FROM cards ORDER BY created, n")
+	rows, err := s.db.Query("SELECT id, title, text, url, event, at, created, expires, source, sky, temp, high, low, trip FROM cards ORDER BY created, n")
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +108,7 @@ func (s *Store) Cards() (out []Card, err error) {
 		var c Card
 		var at, created, expires int64
 		if err := rows.Scan(&c.ID, &c.Title, &c.Text, &c.URL, &c.Event, &at, &created, &expires, &c.Source,
-			&c.Weather.Sky, &c.Weather.Temp, &c.Weather.High, &c.Weather.Low); err != nil {
+			&c.Weather.Sky, &c.Weather.Temp, &c.Weather.High, &c.Weather.Low, &c.Trip); err != nil {
 			return nil, err
 		}
 		c.At, c.Created, c.Expires = fromMillis(at), fromMillis(created), fromMillis(expires)

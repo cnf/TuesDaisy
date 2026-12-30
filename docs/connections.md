@@ -1,4 +1,4 @@
-# Web, flights and Home Assistant
+# Web, flights, trains and Home Assistant
 
 All are optional.
 
@@ -32,6 +32,23 @@ knows about delays and gates. The free plan is enough and needs no card.
   in following a flight.
 
 The airport's screens are right when they differ.
+
+## Trains
+
+Set `TUESDAISY_TRAINS=transitous` to have Daisy find trains, in many countries. It needs no
+key.
+
+- **Ask** for trains between two stations, to leave or arrive at a time. She can put the one
+  you pick on screen as a ticket, which stays until an hour after it arrives. The program
+  fills in the times, not the model.
+- **Times** are as they were when she looked. Some railways give live times, others only the
+  timetable, and the ticket says which. It is not followed, so check before you leave.
+- **What it sees:** the stations and times you ask about.
+- **Its rules:** [Transitous](https://transitous.org/api/) is run by volunteers, for open source
+  and non-commercial use only. They want to be asked before a program sends requests on its
+  own, so Daisy searches only when you ask in the chat.
+- **Its data** comes from [these sources](https://transitous.org/sources/), OpenStreetMap among
+  them.
 
 ## Home Assistant
 

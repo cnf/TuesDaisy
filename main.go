@@ -30,6 +30,7 @@ import (
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/tailnet"
+	"tuesdaisy/internal/trains"
 	"tuesdaisy/internal/usage"
 	"tuesdaisy/internal/web"
 )
@@ -184,10 +185,15 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_GOOGLE_*: %w", err)
 	}
+	rail, err := trains.New(os.Getenv("TUESDAISY_TRAINS"), "")
+	if err != nil {
+		return nil, nil, fmt.Errorf("TUESDAISY_TRAINS: %w", err)
+	}
 	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
 		Calendars: calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")),
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
 		Google:    mine,
+		Trains:    rail,
 		Flights:   flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
 		Home:      hass}
 	meter := count(asst, db)

@@ -12,6 +12,7 @@ import (
 	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/store"
+	"tuesdaisy/internal/trains"
 )
 
 const (
@@ -45,6 +46,8 @@ type Card struct {
 	Weather store.Weather   `json:"weather,omitzero"`
 	Flight  calendar.Flight `json:"flight,omitzero"`
 	Live    *flights.Status `json:"live,omitempty"` // how that flight is doing
+
+	Trip *trains.Journey `json:"trip,omitempty"`
 
 	own  string    // ID of the assistant's card behind it, if any
 	over time.Time // when what it stands for is over, if that is after Expires
@@ -126,7 +129,7 @@ func (a *Assistant) ownCards(now time.Time) ([]Card, error) {
 	}
 	var out []Card
 	for _, s := range stored {
-		c := Card{ID: s.ID, Kind: "note", Title: s.Title, Text: s.Text, URL: s.URL, AsOf: s.Created, At: s.At, Expires: s.Expires, Weather: s.Weather}
+		c := Card{ID: s.ID, Kind: "note", Title: s.Title, Text: s.Text, URL: s.URL, AsOf: s.Created, At: s.At, Expires: s.Expires, Weather: s.Weather, Trip: tripOf(s)}
 		if s.Event != "" {
 			e, err := a.eventFor(s, now.Location())
 			if err != nil {
@@ -161,6 +164,9 @@ func cardLines(cards []Card) string {
 		if c.Text != "" {
 			b.WriteString(": " + c.Text)
 		}
+		if c.Trip != nil {
+			b.WriteString(" " + tripText(*c.Trip))
+		}
 		if !c.AsOf.IsZero() {
 			b.WriteString(" (as of " + c.AsOf.Local().Format(stamp) + ")")
 		}
@@ -174,8 +180,35 @@ func cardText(text string) string {
 	return strings.Join(strings.Fields(strings.NewReplacer("<", "(", ">", ")").Replace(text)), " ")
 }
 
+// noteCard fills in a card that does not stand for an event.
+func (a *Assistant) noteCard(t *turn, in input, card *store.Card) (err error) {
+	card.Title, card.Text, card.Weather = cardText(in.Title), cardText(in.Text), in.weather()
+	if card.Title == "" || len([]rune(card.Title)) > maxCardTitle || len([]rune(card.Text)) > maxCardText {
+		return fmt.Errorf("a card has a title of at most %d characters and a text of at most %d", maxCardTitle, maxCardText)
+	}
+	if in.Trip != "" {
+		if len(t.web) > 0 {
+			card.Text = "" // it could come from a page, which the card would not name
+		}
+		return a.tripCard(card, in.Trip)
+	}
+	card.Expires = weatherEnd(*card)
+	if in.At != "" {
+		_, at, allDay, err := when(in.At, a.Now().Location())
+		if err != nil || allDay {
+			return errors.New("at must be yyyy-mm-dd HH:MM")
+		}
+		card.At = at.UTC().Truncate(time.Millisecond)
+	}
+	card.URL, err = a.cardSource(t, in.URL)
+	return err
+}
+
 func (a *Assistant) showCard(t *turn, in input) (string, error) {
 	now := a.Now()
+	if in.Trip != "" {
+		in.EventStart, in.Until = "", now.Add(time.Hour).Format(time.RFC3339) // the journey tells
+	}
 	_, until, allDay, err := when(in.Until, now.Location())
 	if err != nil || allDay {
 		return "", errors.New("until must be yyyy-mm-dd HH:MM")
@@ -192,19 +225,7 @@ func (a *Assistant) showCard(t *turn, in input) (string, error) {
 		}
 		card.Event, card.At, shown = eventKey(e), e.Start.UTC(), eventCard(e).ID
 	} else {
-		card.Title, card.Text, card.Weather = cardText(in.Title), cardText(in.Text), in.weather()
-		card.Expires = weatherEnd(card)
-		if card.Title == "" || len([]rune(card.Title)) > maxCardTitle || len([]rune(card.Text)) > maxCardText {
-			return "", fmt.Errorf("a card has a title of at most %d characters and a text of at most %d", maxCardTitle, maxCardText)
-		}
-		if in.At != "" {
-			_, at, allDay, err := when(in.At, now.Location())
-			if err != nil || allDay {
-				return "", errors.New("at must be yyyy-mm-dd HH:MM")
-			}
-			card.At = at.UTC().Truncate(time.Millisecond)
-		}
-		if card.URL, err = a.cardSource(t, in.URL); err != nil {
+		if err := a.noteCard(t, in, &card); err != nil {
 			return "", err
 		}
 	}
