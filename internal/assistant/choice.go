@@ -33,10 +33,21 @@ type Choice struct {
 	Options []Option  `json:"options"`
 	Earlier bool      `json:"earlier"` // more can be asked for
 	Later   bool      `json:"later"`
+	// Suggested is the ID of the option the assistant would take, if it said so.
+	Suggested string `json:"suggested,omitempty"`
 
 	stored store.Choice
-	found  trains.Found
+	found  offered
 }
+
+// offered is how a choice is stored.
+type offered struct {
+	trains.Found
+	Suggested string `json:"suggested,omitempty"`
+}
+
+var suggestTool = tool("suggest_option", "Mark the option you would take, of those on the user's screen to pick from. It only marks it; they decide.",
+	`"id":{"type":"string","description":"id of the option"}`, `"id"`)
 
 // offer puts journeys on screen in place of what was there.
 func (a *Assistant) offer(found trains.Found, source string) error {
@@ -62,6 +73,9 @@ func (a *Assistant) Choice() (*Choice, error) {
 	for _, j := range c.found.Journeys {
 		if j.Leaves().After(now) {
 			c.Options = append(c.Options, Option{j.ID(), j})
+			if j.ID() == c.found.Suggested {
+				c.Suggested = c.found.Suggested
+			}
 		}
 	}
 	if len(c.Options) == 0 {
@@ -125,19 +139,33 @@ func (a *Assistant) More(ctx context.Context, id string, later bool) error {
 	if c == nil || c.ID != id {
 		return ErrNoChoice
 	}
-	found, err := a.Trains.More(ctx, c.found, later)
+	if c.found.Found, err = a.Trains.More(ctx, c.found.Found, later); err != nil {
+		return err
+	}
+	return a.update(c)
+}
+
+// update stores what was changed in a choice.
+func (a *Assistant) update(c *Choice) error {
+	data, err := json.Marshal(c.found)
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(found)
-	if err != nil {
-		return err
-	}
-	// It can have been picked, or added to elsewhere, in the meantime.
+	// It can have been picked, or changed elsewhere, in the meantime.
 	if ok, err := a.Store.UpdateChoice(c.stored, string(data)); err != nil || ok {
 		return err
 	}
 	return ErrNoChoice
+}
+
+// suggest marks the option the assistant would take.
+func (a *Assistant) suggest(id string) (string, error) {
+	c, _, err := a.option(id)
+	if err != nil {
+		return "", err
+	}
+	c.found.Suggested = id
+	return "marked as your pick", a.update(c)
 }
 
 // choiceLines tells the model what is waiting to be picked.
@@ -152,7 +180,11 @@ func (a *Assistant) choiceLines() (string, error) {
 func (c *Choice) lines() string {
 	var b strings.Builder
 	for _, o := range c.Options {
-		fmt.Fprintf(&b, "- [%s] %s\n", o.ID, tripText(o.Journey))
+		mark := ""
+		if o.ID == c.Suggested {
+			mark = " (your pick)"
+		}
+		fmt.Fprintf(&b, "- [%s] %s%s\n", o.ID, tripText(o.Journey), mark)
 	}
 	return b.String()
 }

@@ -186,3 +186,35 @@ func TestChoiceGoesAway(t *testing.T) {
 	f.now = f.now.Add(6 * time.Hour)
 	gone("left")
 }
+
+func TestSuggestATrain(t *testing.T) {
+	f := setup(t)
+	withTrains(t, f, f.now.Add(5*time.Hour))
+	f.do(t, "train_search", `{"from":"A","to":"B"}`)
+	c, err := f.Choice()
+	if err != nil || c == nil || c.Suggested != "" {
+		t.Fatal(c, err)
+	}
+	if got := f.do(t, "suggest_option", `{"id":"j0"}`); !strings.HasPrefix(got, "error: ") {
+		t.Fatal(got)
+	}
+	id := c.Options[0].ID
+	if got := f.do(t, "suggest_option", `{"id":"`+id+`"}`); got != "marked as your pick" {
+		t.Fatal(got)
+	}
+	// Looking further keeps the mark, and marking does not pick.
+	if err := f.More(t.Context(), c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = f.Choice(); err != nil || len(c.Options) != 2 || c.Suggested != id || !strings.Contains(c.lines(), "(your pick)") {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if got := f.titles(t); got != "" {
+		t.Fatal(got)
+	}
+	// A pick that has left is no longer one.
+	f.now = f.now.Add(5 * time.Hour)
+	if c, err = f.Choice(); err != nil || len(c.Options) != 1 || c.Suggested != "" {
+		t.Fatalf("%+v %v", c, err)
+	}
+}

@@ -51,7 +51,7 @@ func (a *Assistant) trainSearch(ctx context.Context, t *turn, in input) (string,
 	if c == nil {
 		return "all trains found have left; search for a later time", nil
 	}
-	return c.lines() + "The user now sees these on screen, with all details, and can pick one there. Do not list them again: say in a line or two which you would take and why. Times are local to each station.", nil
+	return c.lines() + "The user now sees these on screen, with all details, and can pick one there. If you would take one, mark it with suggest_option first. Do not list them again: say in a line or two which you would take and why. Times are local to each station.", nil
 }
 
 func tripText(j trains.Journey) string {

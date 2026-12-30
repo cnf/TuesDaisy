@@ -144,18 +144,20 @@ li.ticket.next { border: 2px solid var(--orange); }
 #picker { min-height: 0; display: flex; }
 #options { flex: 1; min-width: 0; overflow-y: auto; }
 #detail { display: none; }
-.on { padding: .25rem .8rem; background: var(--mine); font-size: .85rem; font-weight: 600; }
+.on { padding: .25rem .8rem; background: var(--bg); color: var(--muted); font-size: .85rem; font-weight: 600; }
 .more { display: block; width: 100%; border: 0; border-radius: 0; background: none; color: var(--muted); padding: .35rem; font-size: .9rem; }
 .choice-item { border-bottom: 1px solid var(--line); }
 .option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .6rem; width: 100%; padding: .5rem .8rem; border: 0; border-radius: 0; background: none; text-align: left; }
 .option:hover { background: var(--mine); }
 .option:focus-visible { outline-offset: -2px; }
 .picked > .option { box-shadow: inset 4px 0 var(--orange); background: var(--mine); }
-.option .state { justify-self: start; font-size: .8rem; }
+.marks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem; padding-top: .2rem; font-size: .8rem; }
+.pick { background: var(--blue); color: var(--ink); border-radius: .5rem; padding: .05rem .5rem; font-weight: 700; }
 .times { grid-column: 1 / -1; display: flex; align-items: center; gap: .7rem; }
 .times time { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 #choice s { color: var(--muted); font-size: .8em; font-weight: 400; }
-.ride { flex: 1; display: flex; align-items: center; gap: 3px; }
+.room { flex: 1; }
+.ride { display: flex; align-items: center; gap: 3px; }
 .ride i { flex: 1 1 4px; height: 6px; border-radius: 3px; background: var(--blue); }
 .ride .wait { height: 0; border-top: 3px dotted var(--muted); background: none; border-radius: 0; }
 .trip { padding: .7rem .8rem; }

@@ -449,6 +449,7 @@ async function refreshCards() {
 // --- What there is to pick from. It stays until something is picked or it is dismissed.
 
 let choice = null, selected = "", offered = "";
+let tapped = false; // the user has looked at one themselves
 const wide = matchMedia("(min-width: 60rem)");
 const tight = 5; // minutes to change trains
 const minutesBetween = (from, to) => Math.round((new Date(to) - new Date(from)) / 60000);
@@ -465,10 +466,14 @@ function clockOf(at, planned) {
   return time;
 }
 
-// rideLine draws the ride as a line, each train as long as it takes.
+const tripMinutes = (o) => minutesBetween(outer(o)[0].leaves, outer(o)[1].arrives);
+
+// rideLine draws the ride as a line, as long as it takes beside the others.
 function rideLine(legs) {
-  const line = make("span", "ride");
-  line.setAttribute("aria-hidden", "true");
+  const line = make("span", "ride"), room = make("span", "room", line);
+  room.setAttribute("aria-hidden", "true");
+  const longest = Math.max(...choice.options.map(tripMinutes));
+  line.style.width = `${Math.round((100 * tripMinutes({ legs })) / longest)}%`;
   legs.forEach((l, i) => {
     if (i) {
       const wait = make("i", "wait");
@@ -479,7 +484,7 @@ function rideLine(legs) {
     part.style.flexGrow = Math.max(1, minutesBetween(l.leaves, l.arrives));
     line.append(part);
   });
-  return line;
+  return room;
 }
 
 function waits(legs) {
@@ -491,12 +496,16 @@ function optionRow(o) {
   const row = make("button", "option",
     make("span", "times", clockOf(first.depart, first.planned_depart), rideLine(o.legs), clockOf(last.arrive, last.planned_arrive)),
     make("span", "when", [first.track && `Track ${first.track}`, changes ? "" : first.train].filter(Boolean).join(" · ")),
-    make("span", "when", `${lasting(minutesBetween(first.leaves, last.arrives))}, ${changes ? `${changes} change${changes > 1 ? "s" : ""}` : "direct"}`));
-  if (waits(o.legs).some((m) => m < tight)) row.append(make("span", "state bad", "Tight change"));
+    make("span", "when", `${lasting(tripMinutes(o))}, ${changes ? `${changes} change${changes > 1 ? "s" : ""}` : "direct"}`));
+  const marks = [];
+  if (o.id === choice.suggested) marks.push(make("span", "pick", "Daisy's pick"));
+  if (waits(o.legs).some((m) => m < tight)) marks.push(make("span", "state bad", "Tight change"));
+  if (marks.length) row.append(make("span", "marks", ...marks));
   row.type = "button";
   row.dataset.id = o.id;
   row.setAttribute("aria-pressed", String(o.id === selected));
   row.addEventListener("click", () => {
+    tapped = true;
     // Where the detail unfolds in the list, a second tap folds it.
     selected = selected === o.id && !wide.matches ? "" : o.id;
     drawChoice();
@@ -573,7 +582,7 @@ function drawChoice() {
   $("choice").hidden = !choice;
   if (!choice) return $("picker").querySelectorAll("#options, #detail").forEach((e) => e.replaceChildren());
   const now = new Date(), top = $("options").scrollTop;
-  if (!choice.options.some((o) => o.id === selected)) selected = wide.matches ? choice.options[0].id : "";
+  if (!tapped || !choice.options.some((o) => o.id === selected)) selected = wide.matches ? choice.suggested || choice.options[0].id : "";
   $("choosing").textContent = choice.title;
   const link = make("a", "when", new URL(choice.url).host);
   link.href = choice.url;
@@ -592,7 +601,7 @@ async function refreshChoice() {
     const key = JSON.stringify(now);
     if (key === offered) return; // keeps the focus, the scroll position and what is unfolded
     offered = key;
-    if (now?.id !== choice?.id) selected = "";
+    if (now?.id !== choice?.id) tapped = false;
     choice = now;
     keepBottom(drawChoice);
   } catch {

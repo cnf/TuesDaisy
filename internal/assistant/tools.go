@@ -206,6 +206,8 @@ func (a *Assistant) lookUp(ctx context.Context, t *turn, name string, in input) 
 		return a.flightStatus(ctx, t, in)
 	case "train_search":
 		return a.trainSearch(ctx, t, in)
+	case "suggest_option":
+		return a.suggest(in.ID)
 	}
 	return "", fmt.Errorf("no tool %q", name)
 }

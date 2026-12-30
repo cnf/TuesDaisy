@@ -44,7 +44,7 @@ key.
 - **Pick one** with **Use this one** and it becomes a ticket with your day, until an hour after
   it arrives. It is not a booking. **Earlier** and **Later** look up more. The panel stays until
   you pick, dismiss it with ×, search again, or the last train has left.
-- **The model** suggests one, but the program fills in all times.
+- **Daisy's pick** marks the one she would take. The program fills in all times, not the model.
 - **Times** are as they were when she looked. Some railways give live times, others only the
   timetable, and the ticket says which. It is not followed, so check before you leave.
 - **What it sees:** the stations and times you ask about.
