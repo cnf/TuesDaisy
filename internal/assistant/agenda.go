@@ -36,7 +36,10 @@ func (a *Assistant) calendarEvents(from, to time.Time) ([]calendar.Event, error)
 		out = o.Without(out)
 	}
 	for _, o := range a.Outside {
-		out = append(out, o.Events(from, to)...)
+		for _, e := range o.Events(from, to) {
+			e.ReadOnly = o.ReadOnly
+			out = append(out, e)
+		}
 	}
 	for _, s := range stored {
 		found, err := calendar.Occurrences(s, from, to)
@@ -108,6 +111,9 @@ func eventLine(b *strings.Builder, e calendar.Event) {
 	}
 	if e.Remind {
 		fmt.Fprintf(b, ", reminder %d min before", e.Lead)
+	}
+	if e.ReadOnly {
+		b.WriteString(", read-only")
 	}
 	b.WriteString("]\n")
 }

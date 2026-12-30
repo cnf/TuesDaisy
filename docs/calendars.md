@@ -33,6 +33,9 @@ Use no spaces. In Google Calendar the link is called "Secret address in iCal for
 the settings of the calendar. A link is a password: keep it out of the repository and the
 chat. They are read every 10 minutes and held in memory only.
 
+The links can also go in the [configuration file](#calendars-she-only-reads), where you can say
+what each is for.
+
 A flight in a TripIt link is shown as a ticket, with the local time at each airport, and
 the terminal and gate if TripIt has them. For that, turn on "Display individual plans
 within a trip" in TripIt's calendar feed settings. The link does not tell about delays,
@@ -103,6 +106,32 @@ Put them in a [configuration file](configuration.md#configuration-file), each wi
   into something.
 - A calendar set with `TUESDAISY_GOOGLE_CALENDAR` keeps working beside these, as `google`.
 - Events cannot move from one calendar to another. If one cannot be read, the rest still work.
+
+## Calendars she only reads
+
+These go in the same file. A link is a secret, so the file names the variable that holds it:
+
+    [calendars.tripit]
+    type = "ics"
+    url_env = "TUESDAISY_TRIPIT_URL"
+    for = "my flights and hotels"
+
+A Google or CalDAV calendar becomes read-only with `access`:
+
+    [calendars.holidays]
+    type = "caldav"
+    url = "https://caldav.icloud.com"
+    user = "me@example.com"
+    password_env = "TUESDAISY_ICLOUD_PASSWORD"
+    calendar = "Holidays"
+    access = "read"
+
+- **`access = "read"`** means Daisy never writes there, not even with your tap. It also lets
+  her read a calendar that your account itself can only read. For Google, sharing it with
+  **See all event details** is then enough.
+- **`for`** is optional here. `ask` has no meaning and is refused.
+- Links in `TUESDAISY_CALENDAR_URL` keep working beside these. The same link in both places is
+  refused.
 
 ## An Apple calendar
 

@@ -23,6 +23,8 @@ const occurrence = "20060102T150405Z" // what tells the dates of a series apart
 
 // Client is one calendar.
 type Client struct {
+	ReadOnly bool // nothing will be written, so the account need not be allowed to
+
 	name, title    string // what it is called here, and there
 	user, password string
 	root           *url.URL

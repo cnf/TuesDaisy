@@ -30,6 +30,7 @@ const (
 // auth gets access tokens for a service account.
 type auth struct {
 	email, keyID, tokenURL string
+	scope                  string
 	key                    *rsa.PrivateKey
 
 	mu      *sync.Mutex
@@ -61,7 +62,7 @@ func parseKey(text string) (out auth, err error) {
 	if err != nil || !ok {
 		return out, errors.New("the key file has no usable private key")
 	}
-	return auth{email: file.Email, keyID: file.KeyID, tokenURL: file.TokenURL, key: key, mu: &sync.Mutex{}}, nil
+	return auth{email: file.Email, keyID: file.KeyID, tokenURL: file.TokenURL, scope: scope, key: key, mu: &sync.Mutex{}}, nil
 }
 
 // assertion is a signed statement of who asks for what.
@@ -70,7 +71,7 @@ func (a *auth) assertion(now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	claims, err := json.Marshal(map[string]any{"iss": a.email, "scope": scope, "aud": a.tokenURL, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
+	claims, err := json.Marshal(map[string]any{"iss": a.email, "scope": a.scope, "aud": a.tokenURL, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
 	if err != nil {
 		return "", err
 	}
@@ -163,7 +164,11 @@ func (c *Client) call(ctx context.Context, method, event string, q url.Values, e
 		c.auth.expires = time.Time{}
 		c.auth.mu.Unlock()
 	case http.StatusForbidden:
-		return fmt.Errorf("%w; is the calendar shared with %s, with the right to make changes, and the Calendar API enabled?", err, c.auth.email)
+		right := "to make changes"
+		if c.auth.scope != scope {
+			right = "to see all event details"
+		}
+		return fmt.Errorf("%w; is the calendar shared with %s, with the right %s, and the Calendar API enabled?", err, c.auth.email, right)
 	case http.StatusNotFound:
 		return fmt.Errorf("%w; not there, or the calendar is not shared with %s", err, c.auth.email)
 	}

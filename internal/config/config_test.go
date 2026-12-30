@@ -58,6 +58,25 @@ func TestCalendars(t *testing.T) {
 			t.Errorf("%s: %v", text, err)
 		}
 	}
+	const link = "[calendars.trips]\ntype = \"ics\"\nurl_env = \"KEY\"\n"
+	got, err = read(t, link+strings.Replace(dav, "for = \"us\"\n", "access = \"read\"\n", 1))
+	if err != nil || len(got) != 2 || !got[0].ReadOnly() || !got[1].ReadOnly() || got[0].Ask+got[1].Ask != "" || got[0].Secret != "secret" {
+		t.Fatal(got, err)
+	}
+	for text, want := range map[string]string{
+		link + "ask = \"never\"\n":                             "ask is for",
+		link + "access = \"write\"\n":                          "only be read",
+		link + "url = \"https://secret-text\"\n":               "is a secret",
+		link + "user = \"me\"\n":                               "takes only",
+		link + "access = \"raed\"\n":                           "access must be",
+		dav + "access = \"read\"\nask = \"always\"\n":          "ask is for",
+		dav + "url_env = \"KEY\"\n":                            "for the type ics",
+		strings.Replace(link, "KEY", "https://secret-text", 1): "url_env must",
+	} {
+		if _, err := read(t, text); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret-text") {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	if err := os.WriteFile(filepath.Join(home, "c.toml"), nil, 0o600); err != nil {

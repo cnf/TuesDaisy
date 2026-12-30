@@ -155,6 +155,8 @@ func (f *Fake) calendars(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "PROPFIND" && r.URL.Path == shelf && r.Header.Get("Depth") == "1":
 		f.list(w, one(shelf, `<resourcetype><collection/></resourcetype>`), calendarOf("family/", "Family", "VEVENT", "write"),
 			calendarOf("holidays/", "Holidays", "VEVENT", "read-acl"), calendarOf("todo/", "Reminders", "VTODO", "write"))
+	case r.Method == "REPORT" && r.URL.Path == shelf+"holidays/":
+		f.list(w)
 	case !inside:
 		w.WriteHeader(http.StatusNotFound)
 	case r.Method == "REPORT" && name == "":

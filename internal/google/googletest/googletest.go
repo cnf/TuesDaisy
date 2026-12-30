@@ -28,7 +28,9 @@ type Event = map[string]any
 // Fake is one calendar.
 type Fake struct {
 	Key string // of its service account
-	URL string
+	// ReadOnly expects to be asked for no more than reading.
+	ReadOnly bool
+	URL      string
 
 	t      *testing.T
 	key    *rsa.PrivateKey
@@ -238,8 +240,12 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 	if err := rsa.VerifyPKCS1v15(&f.key.PublicKey, crypto.SHA256, sum[:], signature); err != nil {
 		f.t.Error(err)
 	}
+	scope := `/auth/calendar.events"`
+	if f.ReadOnly {
+		scope = `/auth/calendar.events.readonly"`
+	}
 	claims, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil || !strings.Contains(string(claims), `"iss":"daisy@robot.test"`) || !strings.Contains(string(claims), `/auth/calendar.events"`) {
+	if err != nil || !strings.Contains(string(claims), `"iss":"daisy@robot.test"`) || !strings.Contains(string(claims), scope) {
 		f.t.Error(string(claims), err)
 	}
 	f.answer(w, map[string]any{"access_token": "access", "expires_in": 3600})

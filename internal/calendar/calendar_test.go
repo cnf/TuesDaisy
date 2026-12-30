@@ -227,3 +227,19 @@ func TestNamedFeeds(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestAddFeed(t *testing.T) {
+	var none *Feeds
+	f, err := none.Add("trips", "webcal://h.test/a", "my flights")
+	if err != nil || f.feeds[0].url != "https://h.test/a" || f.Uses()["trips"] != "my flights" || len(none.Uses()) != 0 {
+		t.Fatal(f, err)
+	}
+	for _, bad := range [][2]string{{"trips", "https://h.test/private"}, {"other", "https://h.test/a"}, {"other", "private"}, {"other", "http://[bad/private"}} {
+		if _, err := f.Add(bad[0], bad[1], ""); err == nil || strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "h.test") {
+			t.Error(bad, err)
+		}
+	}
+	if len(f.Names()) != 1 {
+		t.Fatal(f.Names())
+	}
+}

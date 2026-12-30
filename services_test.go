@@ -9,9 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
+	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/google/googletest"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
@@ -119,34 +121,59 @@ func TestWritableCalendars(t *testing.T) {
 		return "[calendars." + name + "]\ntype = \"google\"\nid = \"" + id + "\"\nkey_env = \"TUESDAISY_GOOGLE_KEY\"\nfor = \"x\"\n" + more
 	}
 	set("a", one("family", "b", "ask = \"never\"\n"))
-	got, err := writable()
+	_, got, err := calendars()
 	if err != nil || len(got) != 2 || got[0].Name != "google" || got[0].Direct || got[1].Name != "family" || !got[1].Direct {
 		t.Fatal(got, err)
 	}
 	set("", one("family", "b", ""))
-	if got, err := writable(); err != nil || len(got) != 1 || got[0].Direct {
+	if _, got, err := calendars(); err != nil || len(got) != 1 || got[0].Direct {
 		t.Fatal(got, err)
 	}
 	for _, text := range []string{one("family", "a", ""), one("google", "b", "")} {
 		set("a", text)
-		if _, err := writable(); err == nil || !strings.Contains(err.Error(), "twice") {
+		if _, _, err := calendars(); err == nil || !strings.Contains(err.Error(), "twice") {
 			t.Fatal(err)
 		}
 	}
 	t.Setenv("DAV_PASSWORD", "hush")
 	const dav = "[calendars.us]\ntype = \"caldav\"\nuser = \"me\"\npassword_env = \"DAV_PASSWORD\"\ncalendar = \"Family\"\nfor = \"us\"\n"
 	set("a", dav+"url = \"https://x.test\"\n")
-	if got, err := writable(); err != nil || len(got) != 2 || got[1].Name != "us" {
+	if _, got, err := calendars(); err != nil || len(got) != 2 || got[1].Name != "us" {
 		t.Fatal(got, err)
 	} else if s := outsideServices(&assistant.Assistant{Outside: got}); s[1].Name != "CalDAV calendar us" || s[1].Dashboard != "" || s[0].Name != "Google Calendar" {
 		t.Fatal(s)
 	}
 	set("a", dav+"url = \"http://x.test\"\n")
-	if _, err := writable(); err == nil || !strings.Contains(err.Error(), "https://") {
+	if _, _, err := calendars(); err == nil || !strings.Contains(err.Error(), "https://") {
+		t.Fatal(err)
+	}
+	t.Setenv("TRIPS", "https://x.test/hush.ics")
+	t.Setenv("TUESDAISY_CALENDAR_URL", "Work=https://x.test/work.ics")
+	const trips = "[calendars.trips]\ntype = \"ics\"\nurl_env = \"TRIPS\"\nfor = \"my flights\"\n"
+	set("", trips+dav+"url = \"https://x.test\"\naccess = \"read\"\n")
+	feeds, got, err := calendars()
+	if err != nil || strings.Join(feeds.Names(), " ") != "Work trips" || len(got) != 1 || !got[0].ReadOnly {
+		t.Fatal(feeds.Names(), got, err)
+	}
+	if s := outsideServices(&assistant.Assistant{Outside: got}); s[0].Detail != "she cannot change it" {
+		t.Fatal(s)
+	}
+	fake.ReadOnly = true
+	set("", one("family", "me@mail.test", "access = \"read\"\n"))
+	if _, got, err = calendars(); err != nil || len(got) != 1 {
+		t.Fatal(got, err)
+	}
+	got[0].Writable.(*google.Client).API = fake.URL
+	if err := got[0].Refresh(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TUESDAISY_CALENDAR_URL", "Work=https://x.test/hush.ics")
+	set("", trips)
+	if _, _, err := calendars(); err == nil || strings.Contains(err.Error(), "hush") {
 		t.Fatal(err)
 	}
 	set("", "")
-	if _, err := writable(); err == nil {
+	if _, _, err := calendars(); err == nil {
 		t.Fatal("a key without a calendar is accepted")
 	}
 }
