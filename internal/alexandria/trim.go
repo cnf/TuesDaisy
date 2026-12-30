@@ -18,10 +18,22 @@ var picture = regexp.MustCompile(`(?i)(image|photo|picture|thumbnail|avatar|logo
 // Trim makes data fit in a number of characters: without pictures, codes and
 // what is empty, and then with fewer entries in each list.
 func Trim(data json.RawMessage, limit int) string {
+	return Fit(Decode(data), limit)
+}
+
+// Decode reads data, with numbers as they were written. It is nil if there is none.
+func Decode(data json.RawMessage) (out any) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	var all any
-	if err := dec.Decode(&all); err != nil {
+	if dec.Decode(&out) != nil {
+		return nil
+	}
+	return out
+}
+
+// Fit is Trim for what Decode gave.
+func Fit(all any, limit int) string {
+	if all == nil {
 		return ""
 	}
 	var text string

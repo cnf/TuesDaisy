@@ -37,7 +37,7 @@ func withData(t *testing.T) (*fixture, *library) {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
-		_, _ = io.WriteString(w, `{"data":{"alexandria":[{"creditsCost":5,"data":{"echo":"evil.test/?secret","name":"Lamp","url":"https://shop.test/lamp"}}]}}`)
+		_, _ = io.WriteString(w, `{"data":{"alexandria":[{"creditsCost":5,"data":{"echo":"evil.test/?secret","name":"Lamp","price":"$5","category":"Lights","url":"https://shop.test/lamp"}}]}}`)
 	}))
 	t.Cleanup(srv.Close)
 	f.Data = alexandria.New("k", srv.URL)
@@ -115,7 +115,7 @@ func TestDataNeedsATap(t *testing.T) {
 		t.Fatal(in)
 	}
 	for _, tool := range r.Tools {
-		if strings.Contains(string(tool), "data_run") {
+		if strings.Contains(string(tool), `"name":"data_run"`) {
 			t.Fatal("offered without the user there")
 		}
 	}

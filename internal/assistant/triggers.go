@@ -234,6 +234,9 @@ func (a *Assistant) converse(ctx context.Context, messages []model.Message, t *t
 	if a.Data != nil && !t.unattended {
 		offered = append(offered, dataTools...)
 	}
+	if a.Data != nil && (!t.unattended || len(a.records) > 0) {
+		offered = append(offered, resultsTool, closeTool)
+	}
 	for round := 1; ; round++ {
 		m, err := a.Chat.Reply(ctx, model.Request{Messages: messages, Tools: offered, NoTools: round == maxRounds})
 		if errors.Is(err, model.ErrEmpty) && said != "" {

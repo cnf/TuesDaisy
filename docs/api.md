@@ -5,7 +5,7 @@ The other addresses are in [Getting started](getting-started.md).
 
 | | |
 |---|---|
-| `GET /api/messages?before=ID` | 50 newest, or 50 before ID |
+| `GET /api/messages?before=ID` | 50 newest, or 50 before ID; `list` has the results shown with a reply, which `content` has as text |
 | `POST /api/messages` `{"content": "..."}` | send, returns the reply |
 | `DELETE /api/messages/ID` | forget for good (also on restores) |
 | `GET /api/search?q=words` | messages with all words (prefixes match) |
@@ -19,7 +19,7 @@ The other addresses are in [Getting started](getting-started.md).
 | `DELETE /api/timers/ID` | cancel a pending one |
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |
-| `GET /api/choice` | what there is to pick from now, or null |
+| `GET /api/choice` | what is kept above the message box: trains to pick from, a list of results, or null |
 | `POST /api/choice/pick/ID` | pick an option, by its ID; it becomes a card |
 | `POST /api/choice/earlier/ID` | look up earlier options, by the choice's ID |
 | `POST /api/choice/later/ID` | look up later ones |

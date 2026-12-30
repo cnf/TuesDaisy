@@ -1,8 +1,10 @@
 package server
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+	"tuesdaisy/internal/store"
 )
 
 func TestRender(t *testing.T) {
@@ -39,5 +41,17 @@ func TestRenderIsRestricted(t *testing.T) {
 				t.Errorf("%s: %q in %s", in, never, got)
 			}
 		}
+	}
+}
+
+func TestShowsAList(t *testing.T) {
+	m := store.Message{Role: "assistant", Content: "Here.\n\nLamps:\n- Lamp", List: `{"title":"Lamps","items":[{"title":"Lamp"}],"from":5}`}
+	data, err := json.Marshal(show(m))
+	if err != nil || !strings.Contains(string(data), `"list":{"title":"Lamps"`) || strings.Contains(show(m).HTML, "Lamp") {
+		t.Fatal(string(data), err)
+	}
+	m.List = `{"from":99}`
+	if got := show(m); got.List != nil || !strings.Contains(got.HTML, "Lamp") {
+		t.Fatal(got)
 	}
 }
