@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/emersion/go-imap/v2/imapserver"
 	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
 
@@ -24,8 +25,9 @@ import (
 // Fake is one mailbox with the folders INBOX, Receipts, Private, Archive, Drafts
 // and Trash.
 type Fake struct {
-	t    *testing.T
-	user *imapmemserver.User
+	t       *testing.T
+	user    *imapmemserver.User
+	account mail.Account
 }
 
 // New starts one, and an account that may open INBOX and Receipts.
@@ -59,8 +61,43 @@ func New(t *testing.T, name string) (*Fake, *mail.Account) {
 	t.Cleanup(func() { _ = srv.Close() })
 	roots := x509.NewCertPool()
 	roots.AddCert(web.Certificate())
-	return &Fake{t, user}, &mail.Account{Name: name, Server: l.Addr().String(), User: "me@mail.test", Password: "pw",
+	account := mail.Account{Name: name, Server: l.Addr().String(), User: "me@mail.test", Password: "pw",
 		Folders: []string{"INBOX", "Receipts"}, TLS: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
+	return &Fake{t, user, account}, &account
+}
+
+// Raw is all that was added to a folder through the server, as it was sent.
+func (f *Fake) Raw(folder string) string {
+	f.t.Helper()
+	conn, err := tls.Dial("tcp", f.account.Server, f.account.TLS)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	c := imapclient.New(conn, nil)
+	defer func() { _ = c.Close() }()
+	if err := c.Login(f.account.User, f.account.Password).Wait(); err != nil {
+		f.t.Fatal(err)
+	}
+	box, err := c.Select(folder, &imap.SelectOptions{ReadOnly: true}).Wait()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if box.NumMessages == 0 {
+		return ""
+	}
+	var all imap.SeqSet
+	all.AddRange(1, box.NumMessages)
+	got, err := c.Fetch(all, &imap.FetchOptions{BodySection: []*imap.FetchItemBodySection{{Peek: true}}}).Collect()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, m := range got {
+		for _, section := range m.BodySection {
+			b.Write(section.Bytes)
+		}
+	}
+	return b.String()
 }
 
 // Put adds a message. The text holds the headers too.

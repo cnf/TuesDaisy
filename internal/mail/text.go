@@ -42,16 +42,13 @@ func fill(c *imapclient.Client, uid imap.UID, body imap.BodyStructure, out *Mess
 		out.Cut = out.Cut || p.is.Size > maxPart
 	}
 	out.Text = strings.Join(texts, "\n\n")
-	body.Walk(func(_ []int, b imap.BodyStructure) bool {
-		if one, ok := b.(*imap.BodyStructureSinglePart); ok && (one.Filename() != "" || attached(one)) {
-			name := one.Filename()
-			if name == "" {
-				name = one.MediaType()
-			}
-			out.Attachments = append(out.Attachments, name)
+	for _, one := range attachments(body) {
+		name := one.is.Filename()
+		if name == "" {
+			name = one.is.MediaType()
 		}
-		return true
-	})
+		out.Attachments = append(out.Attachments, name)
+	}
 	return nil
 }
 

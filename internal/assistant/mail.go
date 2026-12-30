@@ -82,7 +82,7 @@ func sortRights(sorts, free []string) string {
 	if len(free) > 0 {
 		out += ", except that adding a label that exists is done at once in " + strings.Join(free, ", ")
 	}
-	return out + ". There you can also write a draft or a reply (to the sender or to all, with the mail quoted below or point by point) with mail_draft. Once they approve it, it is in their drafts folder, and they send it themselves from their mail program. " +
+	return out + ". There you can also write a draft or a reply (to the sender or to all, with the mail quoted below or point by point, and with files from other mails) with mail_draft. Once they approve it, it is in their drafts folder, and they send it themselves from their mail program. " +
 		"Write it as the user would, in the language of the mail it answers, and make up no facts or promises: ask, or leave a gap in [brackets]. "
 }
 
@@ -205,7 +205,7 @@ func (a *Assistant) readMail(ctx context.Context, t *turn, id string) (string, e
 		if i == maxShown {
 			break
 		}
-		fmt.Fprintf(&b, "Attachment, not opened: %s\n", calendar.Plain(name))
+		fmt.Fprintf(&b, "Attachment, not opened: [%s] %s\n", mail.FileID(id, i), calendar.Plain(name))
 	}
 	text := []rune(m.Text)
 	if len(text) > mailChars {

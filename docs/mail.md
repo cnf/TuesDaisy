@@ -109,7 +109,11 @@ the plumber about the boiler".
   address is left out if it is the `user` of the account; an alias is not.
 - **Quotes:** ask for the mail quoted below your reply, or for an answer point by point. The program
   checks that each quote is in the mail, word for word.
-- **Plain text only,** without attachments.
+- **Files from other mails:** "send Tom the bill that Lena mailed me" puts a copy of that attachment in the
+  draft. You see its name, size and which mail it is from. It works within one account, for up to 10
+  files of about 11 MB together. Daisy does not see what is in them. If you move or archive that mail
+  before you approve, ask again.
+- **Plain text only.** Files of your own you add in your mail program.
 - **Without an address** the draft is addressed to nobody, and you fill that in.
 - **At Gmail** the folder must be shown to mail programs: **Show in IMAP** next to Drafts, under Labels
   in the settings.
