@@ -110,6 +110,7 @@ type input struct {
 	ReplyTo      string   `json:"reply_to"`
 	ReplyAll     bool     `json:"reply_all"`
 	QuoteBelow   bool     `json:"quote_below"`
+	Files        []string `json:"files"`
 	Action       string   `json:"action"`
 }
 

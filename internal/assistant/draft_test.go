@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"tuesdaisy/internal/mail"
+	"tuesdaisy/internal/mail/mailtest"
 )
 
 func TestDraftingMail(t *testing.T) {
@@ -46,6 +47,32 @@ func TestDraftingMail(t *testing.T) {
 	}
 	alone := &turn{unattended: true, readWeb: true}
 	if _, err := f.draftMail(t.Context(), alone, input{Account: mail.AccountOf(id), Text: "x"}); err == nil || !strings.Contains(err.Error(), "only when they ask") {
+		t.Fatal(err)
+	}
+}
+
+func TestDraftWithFiles(t *testing.T) {
+	f := setup(t)
+	fake, box := mailtest.New(t, "personal")
+	box.Sorts = true
+	f.Mail = []*mail.Account{box}
+	fake.Put("INBOX", f.now, "From: Lena <lena@x.test>\nSubject: Bill\nContent-Type: application/pdf; name=bill.pdf\nContent-Transfer-Encoding: base64\n\nUERG\n")
+	list, _, err := box.List(t.Context(), mail.Query{})
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	file := mail.FileID(list[0].ID, 0)
+	if got := f.do(t, "mail_read", `{"id":"`+list[0].ID+`"}`); !strings.Contains(got, "Attachment, not opened: ["+file+"] bill.pdf\n") {
+		t.Fatal(got)
+	}
+	if got := f.do(t, "mail_draft", `{"account":"personal","to":"tom@x.test","subject":"The bill","text":"Here it is.","files":["`+file+`"]}`); !strings.Contains(got, "not done yet") {
+		t.Fatal(got)
+	}
+	p := f.proposals(t)[0]
+	if p.Text != "Save a draft: your mail 'personal'\nTo: (tom@x.test)\nSubject: The bill\nFile: bill.pdf (1 kB), from the mail of Lena (lena@x.test): Bill\n\nHere it is." {
+		t.Fatalf("%q", p.Text)
+	}
+	if err := f.Decide(p.ID, true); err != nil || !strings.Contains(fake.Raw("Drafts"), "UERG") {
 		t.Fatal(err)
 	}
 }

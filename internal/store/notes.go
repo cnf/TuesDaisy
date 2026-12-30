@@ -68,7 +68,19 @@ type MailChange struct {
 type MailDraft struct {
 	To, Cc        []Person
 	Subject, Text string
-	Refers        []string // the messages it follows, the one it answers last
+	Refers        []string   // the messages it follows, the one it answers last
+	Files         []MailFile `json:",omitempty"`
+}
+
+// MailFile is an attachment of a mail that is there, to be copied.
+type MailFile struct {
+	Folder     string
+	Validity   uint32 // as in MailChange
+	UID        uint32
+	Path       []int // of the part in that mail
+	Name, Kind string
+	Encoding   string
+	Size       uint32 // as sent
 }
 
 // Person is someone with a mail address.

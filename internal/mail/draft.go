@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -120,11 +121,15 @@ func (a *Account) Save(ctx context.Context, m store.MailChange) error {
 	if m.Draft == nil {
 		return errors.New("there is no draft to save")
 	}
-	text, err := a.compose(*m.Draft, time.Now())
-	if err != nil {
-		return err
-	}
 	return a.visit(ctx, func(c *imapclient.Client) error {
+		files, err := a.load(c, m.Draft.Files)
+		if err != nil {
+			return err
+		}
+		text, err := a.compose(*m.Draft, files, time.Now())
+		if err != nil {
+			return err
+		}
 		all, err := folders(c)
 		if err != nil {
 			return err
@@ -162,8 +167,8 @@ func drafts(all []*imap.ListData) (string, error) {
 	return "", errors.New("this account shows no drafts folder; at Gmail, the user can show it to mail programs under Labels in the settings")
 }
 
-// compose writes the message out.
-func (a *Account) compose(d store.MailDraft, now time.Time) ([]byte, error) {
+// compose writes the message out. files are the contents of those in the draft.
+func (a *Account) compose(d store.MailDraft, files [][]byte, now time.Time) ([]byte, error) {
 	var h letter.Header
 	h.SetDate(now)
 	h.SetSubject(d.Subject)
@@ -187,13 +192,41 @@ func (a *Account) compose(d store.MailDraft, now time.Time) ([]byte, error) {
 		h.SetMsgIDList("In-Reply-To", d.Refers[n-1:])
 		h.SetMsgIDList("References", d.Refers)
 	}
-	h.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
 	var b bytes.Buffer
-	w, err := letter.CreateSingleInlineWriter(&b, h)
+	if len(files) == 0 {
+		h.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
+		w, err := letter.CreateSingleInlineWriter(&b, h)
+		err = put(w, err, []byte(d.Text))
+		return b.Bytes(), err
+	}
+	w, err := letter.CreateWriter(&b, h)
 	if err != nil {
 		return nil, err
 	}
-	_, err = w.Write([]byte(d.Text))
-	err = errors.Join(err, w.Close()) // which writes the rest
+	var text letter.InlineHeader
+	text.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
+	body, err := w.CreateSingleInline(text)
+	if err := put(body, err, []byte(d.Text)); err != nil {
+		return nil, err
+	}
+	for i, data := range files {
+		var h letter.AttachmentHeader
+		h.SetContentType(d.Files[i].Kind, nil)
+		h.SetFilename(d.Files[i].Name)
+		part, err := w.CreateAttachment(h)
+		if err := put(part, err, data); err != nil {
+			return nil, err
+		}
+	}
+	err = w.Close() // which writes the rest
 	return b.Bytes(), err
+}
+
+// put fills a part of a message and closes it, if it could be made.
+func put(w io.WriteCloser, err error, data []byte) error {
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(data)
+	return errors.Join(err, w.Close())
 }
