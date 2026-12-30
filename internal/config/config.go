@@ -80,8 +80,9 @@ var (
 
 // File is what the configuration file says, by name.
 type File struct {
-	Calendars []Calendar
-	Mail      []Mail
+	Calendars  []Calendar
+	Mail       []Mail
+	Alexandria *Alexandria // nil if it is not set up
 }
 
 // Read reads the file. Anything it does not know is an error, so that a typing
@@ -99,8 +100,9 @@ func Read(path string, getenv func(string) string) (out File, err error) {
 		path = filepath.Join(home, rest)
 	}
 	var file struct {
-		Calendars map[string]Calendar `toml:"calendars"`
-		Mail      map[string]Mail     `toml:"mail"`
+		Calendars  map[string]Calendar `toml:"calendars"`
+		Mail       map[string]Mail     `toml:"mail"`
+		Alexandria *Alexandria         `toml:"alexandria"`
 	}
 	meta, err := toml.DecodeFile(path, &file)
 	if err != nil {
@@ -124,6 +126,12 @@ func Read(path string, getenv func(string) string) (out File, err error) {
 			return File{}, fmt.Errorf("mail %q: %w", name, err)
 		}
 		out.Mail = append(out.Mail, m)
+	}
+	if file.Alexandria != nil {
+		if err := file.Alexandria.check(getenv); err != nil {
+			return File{}, fmt.Errorf("alexandria: %w", err)
+		}
+		out.Alexandria = file.Alexandria
 	}
 	return out, nil
 }

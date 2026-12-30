@@ -1,4 +1,4 @@
-# Web, flights, trains and Home Assistant
+# Web, data, flights, trains and Home Assistant
 
 All are optional.
 
@@ -18,6 +18,36 @@ that led to it.
 She opens only addresses that you wrote, search results, and pages she opened before. That
 way a web page cannot make her build a link that carries your data out. What else changes
 after she reads the web is in [Safety and privacy](safety.md).
+
+## Alexandria
+
+[Alexandria](https://docs.firecrawl.dev/features/alexandria) is a library of data providers at
+Firecrawl: company registers, events, shops and reviews, prices, places to stay, research papers and
+more. It needs an account and key there, and is separate from reading pages through Firecrawl. In the
+[configuration file](configuration.md#configuration-file):
+
+    [alexandria]
+    key_env = "TUESDAISY_FIRECRAWL_KEY"
+    block = []
+    ask_above = 25
+    daily_credits = 200
+    monthly_credits = 1000
+
+Only `key_env` is required; the rest shows what you get without it.
+
+- **Only for your questions** in the chat, never in a check, in the brief or for following flights. She
+  searches the web first, unless you clearly ask for such data.
+- **`block`** names providers she may not use, such as `["airbnb-com"]`.
+- **`ask_above`:** a request that costs more credits needs your tap, and so does one with a price per
+  result. After the tap she answers by herself.
+- **`daily_credits` and `monthly_credits`:** past these, each request that costs something needs your
+  tap. She counts only what she uses herself, per calendar month. Firecrawl's own month may start on
+  another day.
+- **Terms:** some providers have terms that you must accept on Firecrawl's site. She cannot do that.
+- **What it sees:** the question and what she fills in go to Firecrawl, and may go on to the provider.
+  After she has looked at mail it is closed, like the web.
+
+**Links** lists each request and its credits.
 
 ## Flights
 

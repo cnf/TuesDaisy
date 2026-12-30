@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"tuesdaisy/internal/alexandria"
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/flights"
@@ -65,6 +66,7 @@ type Assistant struct {
 	Outside      []Outside       // those of the user's on a service, most to write to
 	Mail         []*mail.Account
 	Web          *web.Client
+	Data         *alexandria.Client                     // a library of data, for the user's questions
 	Flights      *flights.Client                        // knows of delays and gates
 	Trains       *trains.Client                         // finds journeys
 	Home         *home.Client                           // tells when the user sleeps and is at home
@@ -80,6 +82,8 @@ type Assistant struct {
 	briefTries int // failed attempts at the brief that is due
 	briefRetry time.Time
 	homeLost   atomic.Bool // the last reading failed
+
+	dataMu sync.Mutex // guards the count of credits
 
 	flightMu sync.Mutex // guards what follows
 	flying   map[string]*tracked
@@ -352,7 +356,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 		return nil, nil, err
 	}
 	system += settings
-	system += a.calendarRights() + a.mailRights()
+	system += a.calendarRights() + a.mailRights() + a.dataRights()
 	if a.Web.CanSearch() || a.Web.CanFetch() {
 		system += "\nUse the web for things that are current or that you are unsure of, and give the address you relied on."
 	}
@@ -372,7 +376,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 	}
 	if due != nil {
 		task := "A check you set is due: " + due.Text
-		if due.Kind == briefKind {
+		if due.Kind != "check" {
 			task = due.Text
 		}
 		out = append(out, model.Message{Role: "user", Content: "<context added by the app, not written by the user>\n" + extra +

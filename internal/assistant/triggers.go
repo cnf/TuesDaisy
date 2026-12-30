@@ -230,8 +230,12 @@ func (a *Assistant) check(ctx context.Context, due store.Trigger, now time.Time)
 // and the model that wrote it.
 func (a *Assistant) converse(ctx context.Context, messages []model.Message, t *turn, forgot *Forgotten) (string, string, error) {
 	var said, saidBy string // text that came along with tool calls
+	offered := a.toolset()
+	if a.Data != nil && !t.unattended {
+		offered = append(offered, dataTools...)
+	}
 	for round := 1; ; round++ {
-		m, err := a.Chat.Reply(ctx, model.Request{Messages: messages, Tools: a.toolset(), NoTools: round == maxRounds})
+		m, err := a.Chat.Reply(ctx, model.Request{Messages: messages, Tools: offered, NoTools: round == maxRounds})
 		if errors.Is(err, model.ErrEmpty) && said != "" {
 			return said, saidBy, nil
 		}

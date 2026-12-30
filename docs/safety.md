@@ -9,6 +9,7 @@
 | Save, change or drop a note | done | needs your tap |
 | Anything in a calendar of yours | needs your tap, unless you [set otherwise](calendars.md#several-calendars) | needs your tap |
 | Search the web, open a page | done | done; after mail, not possible |
+| Get data from [Alexandria](connections.md#alexandria) | done, up to your limits | after the web, the same; after mail or on her own, not possible |
 | Sort mail | needs your tap; adding a label, unless you [set otherwise](mail.md#let-her-sort-it) | the same |
 | Save a [draft of a mail](mail.md#let-her-write-drafts) | needs your tap | the same |
 | Set a reminder or check | done | after mail, only reminders; a check: one, three in a row at most; the brief: several |
@@ -38,6 +39,7 @@ program and is exactly what will be done.
 - **To the sites she reads:** a request from your own internet address, unless you use
   Firecrawl.
 - **To Firecrawl,** if set up: the addresses of the pages to read.
+- **To Firecrawl Alexandria,** if set up: what data to find, and what she fills in for it.
 - **To FlightByte:** the numbers, dates and airports of flights to look up.
 - **To Transitous:** the stations and times of trains to look up.
 - **To Google, Apple or another calendar server:** the changes to your calendars there.

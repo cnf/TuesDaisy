@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -50,6 +51,16 @@ type Change struct {
 	Cleanup      *Cleanup
 	Remote       *Remote     `json:",omitempty"`
 	Mail         *MailChange `json:",omitempty"`
+	Data         *DataCall   `json:",omitempty"`
+}
+
+// DataCall is a request for data that costs something. Like Remote it is only
+// kept here, in a proposal.
+type DataCall struct {
+	Provider, Capability string
+	Options              json.RawMessage
+	Credits              int // the price that was shown
+	PerRecord, Unpriced  bool
 }
 
 // MailChange sorts messages in a mailbox, or adds a draft. Like Remote it is only kept here, in a
@@ -169,7 +180,7 @@ func (s *Store) Apply(c Change, now time.Time) error {
 }
 
 func apply(tx *sql.Tx, c Change, now time.Time) error {
-	if c.Remote != nil || c.Mail != nil {
+	if c.Remote != nil || c.Mail != nil || c.Data != nil {
 		return errors.New("that change is not one to the database")
 	}
 	for _, n := range c.Add {
