@@ -17,14 +17,19 @@ import (
 const (
 	maxResults = 12 // in a list
 	maxExtra   = 4  // more fields to show of each
+	maxRows    = 10 // of a comparison, besides the usual
 )
 
 // resultsTool names records by their ref, so that no fact in the list comes from
 // the model.
-var resultsTool = tool("show_results", "Put results of data_run in your reply as a list, with their rating, price, address, map, opening hours, phone and links as far as known. The app copies these from the data. Use it whenever you offer the user several results, such as restaurants, shops, events or products. One list per reply.",
+var resultsTool = tool("show_results", "Put results of data_run in the panel as a list, with their rating, price, address, map, opening hours, phone and links as far as known. The app copies these from the data. Use it whenever you offer the user several results, such as restaurants, shops, events or products. One per reply. With compare it is a comparison, side by side, with the best of each row marked: for 2 to 5 things, when the user asks which is best or what the difference is.",
 	`"title":{"type":"string"},"results":{"type":"array","description":"in the order to show, best first","items":{"type":"object","properties":{`+
-		`"ref":{"type":"string","description":"the ref of the result in the data"},"note":{"type":"string","description":"a few words of your own on why, if useful"},`+
-		`"pick":{"type":"boolean","description":"true for the one you would take"}},"required":["ref"]}},`+
+		`"ref":{"type":"string","description":"the ref of the result in the data"},"name":{"type":"string","description":"only with compare, for something that is not in the data"},"note":{"type":"string","description":"a few words of your own on why, if useful"},`+
+		`"pick":{"type":"boolean","description":"true for the one you would take"}}}},`+
+		`"compare":{"type":"array","description":"the rows that decide the matter, such as memory and power use for graphics cards; price and rating are there already","items":{"type":"object","properties":{`+
+		`"name":{"type":"string","description":"with the unit in the values, not here"},"field":{"type":"string","description":"the field in the data to copy it from, such as specs.memory"},`+
+		`"values":{"type":"array","items":{"type":"string"},"description":"without field: what you found elsewhere, one for each result in the same order, empty if you do not know. Marked as yours, so look it up first"},`+
+		`"better":{"type":"string","enum":["high","low"],"description":"which is best, if that is clear"}},"required":["name"]}},`+
 		`"day":{"type":"string","description":"yyyy-mm-dd, the day whose opening hours matter; today if omitted"},`+
 		`"show":{"type":"array","items":{"type":"string"},"description":"names of other fields in the data worth showing"}`, `"title","results"`)
 
@@ -32,7 +37,58 @@ var resultsTool = tool("show_results", "Put results of data_run in your reply as
 type chosenResult struct {
 	Ref  string `json:"ref"`
 	Note string `json:"note"`
+	Name string `json:"name"`
 	Pick bool   `json:"pick"`
+}
+
+// comparedRow is a row that the model wants in a comparison.
+type comparedRow struct {
+	Name   string   `json:"name"`
+	Field  string   `json:"field"`
+	Values []string `json:"values"`
+	Better string   `json:"better"`
+}
+
+// checkRows returns which value is best in each row, by its name.
+func checkRows(rows []comparedRow, items int) (map[string]string, error) {
+	if len(rows) > maxRows {
+		return nil, fmt.Errorf("at most %d rows in compare", maxRows)
+	}
+	better := map[string]string{}
+	for i, row := range rows {
+		rows[i].Name = shorten(row.Name)
+		if rows[i].Name == "" || (row.Field == "") == (len(row.Values) == 0) || (row.Field == "" && len(row.Values) != items) {
+			return nil, fmt.Errorf("each row in compare has a name, and either field or values with one for each of the %d results", items)
+		}
+		better[rows[i].Name] = row.Better
+	}
+	return better, nil
+}
+
+// result finds what the model wants shown. Something without a ref has only what
+// the model says of it, which a comparison marks as such.
+func (a *Assistant) result(one chosenResult, compared bool) (results.Record, error) {
+	if record, ok := a.records[one.Ref]; ok {
+		return record, nil
+	}
+	if name := shorten(one.Name); one.Ref == "" && name != "" && compared {
+		return results.Record{Fields: map[string]any{"name": name}}, nil
+	}
+	return results.Record{}, fmt.Errorf("there is no result %q; use the refs in what data_run gave you for this message", one.Ref)
+}
+
+// rowsOf are the rows of a comparison for one result.
+func rowsOf(record results.Record, rows []comparedRow, at int) (out []results.Field) {
+	for _, row := range rows {
+		field := results.Field{Name: row.Name, Value: record.Value(row.Field)}
+		if row.Field == "" {
+			field.Value, field.Own = shorten(row.Values[at]), true
+		}
+		if field.Value != "" {
+			out = append(out, field)
+		}
+	}
+	return out
 }
 
 // keepRecords makes the records in an answer available for a list.
@@ -58,21 +114,27 @@ func (a *Assistant) showResults(in input) (string, error) {
 			return "", errors.New("day must be yyyy-mm-dd")
 		}
 	}
+	better, err := checkRows(in.Compare, len(in.Results))
+	if err != nil {
+		return "", err
+	}
 	list := results.List{Title: shorten(title)}
 	seen, sources := map[string]bool{}, []string{}
-	for _, one := range in.Results {
-		record, ok := a.records[one.Ref]
-		if !ok {
-			return "", fmt.Errorf("there is no result %q; use the refs in what data_run gave you for this message", one.Ref)
+	for i, one := range in.Results {
+		record, err := a.result(one, len(in.Compare) > 0)
+		if err != nil {
+			return "", err
 		}
-		if seen[one.Ref] {
+		if key := one.Ref + one.Name; seen[key] {
 			continue
+		} else {
+			seen[key] = true
 		}
-		seen[one.Ref] = true
 		item := record.Item(day, in.Show)
 		item.Note, item.Pick = shorten(one.Note), one.Pick
+		item.Fields = append(item.Fields, rowsOf(record, in.Compare, i)...)
 		list.Items = append(list.Items, item)
-		if !slices.Contains(sources, record.Source) {
+		if record.Source != "" && !slices.Contains(sources, record.Source) {
 			sources = append(sources, record.Source)
 		}
 	}
@@ -81,8 +143,11 @@ func (a *Assistant) showResults(in input) (string, error) {
 	}
 	list.Source = strings.Join(sources, ", ")
 	list.Arrange()
+	if len(in.Compare) > 0 {
+		list.Compare(better)
+	}
 	a.list = &list
-	return fromWeb(list.Text()) + "\nThe user sees this list below your reply, so do not repeat it: say in a line or two which you would take and why, and what they should check.", nil
+	return fromWeb(list.Text()) + "\nThe user sees this in the panel, so do not repeat it: say in a line or two which you would take and why, and what they should check.", nil
 }
 
 // answer adds a reply to the log, with the list that goes with it. The text has

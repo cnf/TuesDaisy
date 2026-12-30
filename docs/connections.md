@@ -47,12 +47,20 @@ Only `key_env` is required; the rest shows what you get without it.
 - **What it sees:** the question and what she fills in go to Firecrawl, and may go on to the provider.
   After she has looked at mail it is closed, like the web.
 
-**Results** such as restaurants, shops or events can come as a list with her reply. Tap one for all that
-is known: rating, price, address, opening hours, links. On a wide screen that is beside the list. The
-program copies these facts from the source; only the choice and the short note are hers. If a source has
-little more than a rating, there is no list. Hours may not count holidays. **Map** opens Google Maps, and
-nothing loads from there before you tap. The list stays above the message box while you talk about it.
-Tap **×** to put it back in the chat; Daisy can do so when you are done, and a new list or a new day does too.
+**Results** such as restaurants, shops or events can come as a list in the
+[panel](using-daisy.md#what-things-are-called):
+
+- **Tap one** for all that is known: rating, price, address, opening hours, links. On a wide screen that
+  is beside the list.
+- **The program copies the facts** from the source. Only the choice and the short note are Daisy's. If a
+  source has little more than a rating, there is no list.
+- **Ask which of a few is best** and you get a **comparison**, side by side, with the best of each row
+  marked. The program works that out, and marks nothing if the values cannot be compared.
+- **Rows with a \*** are filled in by Daisy, from the web or what she knows, so check what matters.
+- **Hours** may not count holidays.
+- **Map** opens Google Maps, and nothing loads from there before you tap.
+- **It stays** while you talk about it. Tap **×** to put it back in the chat. Daisy can do so when you are
+  done, and a new list or a new day does too.
 
 **Links** lists each request and its credits.
 
@@ -80,7 +88,7 @@ The airport's screens are right when they differ.
 Set `TUESDAISY_TRAINS=transitous` to have Daisy find trains, in many countries. It needs no
 key.
 
-- **Ask** for trains between two stations, to leave or arrive at a time. They open in a panel
+- **Ask** for trains between two stations, to leave or arrive at a time. They open in the [panel](using-daisy.md#what-things-are-called)
   above the message box, with platforms, stops and time to change. An orange label means less
   than 5 minutes to change.
 - **Pick one** with **Use this one** and it becomes a ticket with your day, until an hour after

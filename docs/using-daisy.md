@@ -19,6 +19,25 @@ In the menu:
   links to the dashboards. It shows no keys. The numbers are Daisy's own count, so other
   programs that use the same account are not in it.
 
+## What things are called
+
+| | |
+|---|---|
+| **Card** | something in view [with your day](#cards), beside the chat or in the strip above it: an appointment, a reminder, the weather |
+| **Ticket** | a card for a flight, or for a train you picked |
+| **Approval** | a box with **Approve** and **Reject**, for [a change that needs your tap](#approvals) |
+| **Panel** | the area above the message box. What is in it stays while you talk about it, one thing at a time |
+
+The panel can show:
+
+- **Trains** to [pick from](connections.md#trains). The one you pick becomes a ticket.
+- **List**: [results](connections.md#alexandria), such as restaurants or shops, with the details of one
+  beside it.
+- **Comparison**: two to five things side by side, if you ask which is best.
+
+× closes the panel. A list or comparison then goes back to its place in the chat. If you forget what is
+what, ask Daisy.
+
 ## Memory
 
 She sees her **notes**, which are dated sentences about lasting facts and open matters, and
@@ -91,7 +110,7 @@ Later days have a heading of their own.
   after six. Otherwise it is a plain card.
 - **A flight** from [TripIt](calendars.md#let-her-read-yours) is drawn as a ticket. With
   [flight tracking](connections.md#flights) it shows delays and the gate.
-- **A train** you picked in the [train panel](connections.md#trains) is a ticket too.
+- **A train** you picked in the [panel](connections.md#trains) is a ticket too.
 - Ask about an appointment further off and she can put that up too. The card follows
   her own and the shared calendar; an entry of yours that moves loses it.
 - A card goes when the event ends or the timer fires. If the end is not known, it

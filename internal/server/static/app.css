@@ -64,6 +64,17 @@ li.found { flex: none; align-self: stretch; background: var(--panel); border: 1p
 .links { display: flex; flex-wrap: wrap; gap: .5rem; }
 .links a { color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: .7rem; padding: .55rem .8rem; }
 .links a:hover { background: var(--tint); }
+/* Side by side. The names of the rows stay in view when it scrolls. */
+.side { overflow-x: auto; }
+.side table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.side th, .side td { min-width: 9rem; padding: .45rem .8rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
+.side tr > :first-child { position: sticky; left: 0; z-index: 1; min-width: 0; max-width: 7.5rem; background: var(--panel); color: var(--muted); font-size: .85rem; }
+.side .mine { background: color-mix(in srgb, var(--blue) 12%, transparent); }
+.side .pick { display: table; font-size: .8rem; }
+.side .best { color: var(--blue); margin-right: .35rem; }
+.side > .when { padding: .4rem .8rem; }
+#choice.compared #options { flex: 1; border: 0; }
+#choice.compared #detail { display: none; }
 /* Rendered replies. The list rules undo the ones for the chat itself. */
 .md { white-space: normal; --rule: color-mix(in srgb, currentColor 30%, transparent); }
 li.message { min-width: 0; }

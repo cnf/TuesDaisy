@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -83,5 +84,35 @@ func TestListStaysOnScreen(t *testing.T) {
 	f.now = f.now.AddDate(0, 0, 1)
 	if c, err := f.Choice(); err != nil || c != nil {
 		t.Fatal(c, err)
+	}
+}
+
+func TestComparing(t *testing.T) {
+	f, _ := withData(t)
+	f.Data.Daily = 100
+	compare := func(rows string) string {
+		f.chat.then(call("data_run", args(`{"provider":"shop","capability":"search","options":{"q":"lamp"}}`)),
+			call("show_results", args(`{"title":"Lamps","results":[{"ref":"r1","pick":true},{"name":"Torch"}],"compare":%s}`, json.RawMessage(rows))), say("This one."))
+		f.send(t, "which is best")
+		got := f.results()
+		return got[len(got)-1]
+	}
+	for _, bad := range []string{`[]`, `[{"name":"Light"}]`, `[{"name":"Light","values":["5 lm"]}]`, `[{"name":"Light","field":"x","values":["1","2"]}]`} {
+		if got := compare(bad); !strings.HasPrefix(got, "error: ") {
+			t.Error(bad, got)
+		}
+	}
+	got := compare(`[{"name":"Light","values":["500 lm","800 lm"],"better":"high"},{"name":"Echo","field":"echo"},{"name":"Weight","values":["1 kg","2 kg"],"better":"low"},{"name":"Price","values":["$1","$2"]},{"name":"Warm","values":["yes","no"]}]`)
+	if !strings.Contains(got, "Torch: Light: 800 lm") {
+		t.Fatal(got)
+	}
+	c, err := f.Choice()
+	if err != nil || c == nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`{"name":"Price","cells":["$5",""]}`, `{"name":"Light","cells":["500 lm","800 lm"],"best":[1],"own":true}`, `{"name":"Echo","cells":["evil.test/?secret",""]}`} {
+		if !strings.Contains(string(c.List), want) {
+			t.Error(want, string(c.List))
+		}
 	}
 }
