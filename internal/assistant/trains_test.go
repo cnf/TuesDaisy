@@ -43,7 +43,7 @@ func TestTrainTicket(t *testing.T) {
 	withTrains(t, f, leaves)
 	got := f.do(t, "train_search", `{"from":"A","to":"B","start":"2027-06-13 12:00"}`)
 	id := regexp.MustCompile(`j[0-9a-f]{6,}`).FindString(got)
-	if !strings.Contains(got, "Fast 1, Rail: Aa 12:05 track 4 to Bb 13:05 (timetable)") || !strings.Contains(got, trains.Sources) || id == "" {
+	if !strings.Contains(got, "Fast 1, Rail: Aa 12:05 track 4 to Bb 13:05 (timetable)") || !strings.Contains(got, trains.Sources) || !strings.Contains(got, "Markdown table") || id == "" {
 		t.Fatal(got)
 	}
 	if got := f.do(t, "show_card", `{"title":"x","until":"never","trip":"j0"}`); !strings.Contains(got, "search again") {

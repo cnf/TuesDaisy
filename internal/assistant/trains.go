@@ -51,7 +51,7 @@ func (a *Assistant) trainSearch(ctx context.Context, t *turn, in input) (string,
 		a.trips[id] = j
 		fmt.Fprintf(&b, "- [%s] %s\n", id, tripText(j))
 	}
-	return b.String() + "Times are local to each station. The data is from Transitous; when you list trains in your reply, end with this link: [sources](" + trains.Sources + ")", nil
+	return b.String() + "Times are local to each station. Show several as a Markdown table with the columns Leaves, Arrives, Train and Changes, and leave out the ids; say below it whether the times are live or from the timetable. The data is from Transitous; when you list trains in your reply, end with this link: [sources](" + trains.Sources + ")", nil
 }
 
 func tripText(j trains.Journey) string {
