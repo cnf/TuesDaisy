@@ -278,8 +278,8 @@ func (c *Client) pick(found []response, at *url.URL) (*url.URL, error) {
 		return nil, fmt.Errorf("there is no calendar %q; there are: %s", c.title, strings.Join(names, ", "))
 	case len(match) > 1:
 		return nil, fmt.Errorf("there are %d calendars called %q; rename one", len(match), c.title)
-	case match[0].found().readOnly():
-		return nil, fmt.Errorf("the calendar %q can only be read by this account", c.title)
+	case !c.ReadOnly && match[0].found().readOnly():
+		return nil, fmt.Errorf("the calendar %q can only be read by this account; for that, set access to \"read\"", c.title)
 	}
 	home, err := at.Parse(strings.TrimSpace(match[0].Href))
 	if err != nil {

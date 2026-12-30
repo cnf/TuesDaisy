@@ -20,7 +20,7 @@ const (
 	writableService = "writable " // and the name of the calendar
 )
 
-// outsideService is what a calendar that can be written to is counted as.
+// outsideService is what a calendar on a service is counted as.
 func outsideService(name string) string {
 	if name == google.Name {
 		return name
@@ -46,6 +46,9 @@ func outsideServices(asst *assistant.Assistant) (out []server.Service) {
 		}
 		if o.Direct {
 			each.Detail = "changes you ask for are made at once"
+		}
+		if o.ReadOnly {
+			each.For, each.Detail = "reading your calendar", "she cannot change it"
 		}
 		out = append(out, each)
 	}

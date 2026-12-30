@@ -301,3 +301,33 @@ func TestCalDAVCalendar(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadOnlyCalendar(t *testing.T) {
+	f, fake := withGoogle(t)
+	f.do(t, "calendar_cancel", `{"id":"g:dentist","reason":"r"}`)
+	f.Outside[0].ReadOnly = true
+	for tool, arguments := range map[string]string{
+		"calendar_add":    `{"title":"x","start":"2027-06-13","calendar":"google"}`,
+		"calendar_change": `{"id":"g:dentist","title":"x"}`,
+		"calendar_cancel": `{"id":"g:dentist","reason":"r"}`,
+	} {
+		if got := f.do(t, tool, arguments); !strings.Contains(got, "is read-only") {
+			t.Error(tool, got)
+		}
+	}
+	// One that was proposed before.
+	if err := f.Decide(f.proposals(t)[0].ID, true); err == nil || !strings.Contains(err.Error(), "read-only") || fake.Writes() != 0 || len(f.proposals(t)) != 1 {
+		t.Fatal(err)
+	}
+	if got := f.do(t, "calendar_list", `{"from":"2027-06-07","to":"2027-06-20"}`); !strings.Contains(got, "[g:dentist, google, read-only]") {
+		t.Fatal(got)
+	}
+	for _, tool := range f.toolset() {
+		if strings.Contains(string(tool), `"google"`) {
+			t.Fatal(string(tool))
+		}
+	}
+	if got := f.calendarRights(); strings.Contains(got, "can be written to") || !strings.Contains(got, `only read, in their words:`+"\n"+`- 'google': "appointments"`) || strings.Contains(got, "cannot see") {
+		t.Fatal(got)
+	}
+}

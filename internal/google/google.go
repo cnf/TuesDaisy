@@ -58,6 +58,9 @@ func New(name, key, calendarID string) (*Client, error) {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
+// OnlyRead asks Google for no more than the right to read, from now on.
+func (c *Client) OnlyRead() { c.auth.scope = scope + ".readonly" }
+
 // Use has another transport carry the requests.
 func (c *Client) Use(t http.RoundTripper) {
 	if c != nil {

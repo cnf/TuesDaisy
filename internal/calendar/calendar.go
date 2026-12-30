@@ -48,6 +48,7 @@ type Event struct {
 	Remind    bool   // our own events only
 	Lead      int    // minutes before the start
 	Flight    Flight // empty unless a feed says it is one
+	ReadOnly  bool   // in a calendar outside that we may not write to
 }
 
 // Overlaps reports whether the event falls partly within [from, to).
@@ -134,6 +135,7 @@ func Encode(events []Event, now time.Time) ([]byte, error) {
 
 type feed struct {
 	name string // may be empty
+	use  string // what is in it, in the user's words; may be empty
 	url  string
 	http http.Client
 	cal  *ical.Calendar // last good copy
@@ -166,15 +168,52 @@ func NewFeeds(links string) *Feeds {
 		if m := named.FindStringSubmatch(link); m != nil {
 			name, link = m[1], m[2]
 		}
-		if rest, ok := strings.CutPrefix(link, "webcal://"); ok {
-			link = "https://" + rest
-		}
-		f.feeds = append(f.feeds, feed{name: name, url: link})
+		f.feeds = append(f.feeds, feed{name: name, url: overHTTPS(link)})
 	}
 	if len(f.feeds) == 0 {
 		return nil
 	}
 	return f
+}
+
+func overHTTPS(link string) string {
+	if rest, ok := strings.CutPrefix(link, "webcal://"); ok {
+		return "https://" + rest
+	}
+	return link
+}
+
+// Add returns the feeds with one more, which has a name and may say what is in
+// it. It works on a nil Feeds. No error repeats the link.
+func (f *Feeds) Add(name, link, use string) (*Feeds, error) {
+	link = overHTTPS(strings.TrimSpace(link))
+	u, err := url.Parse(link)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return f, errors.New("that is not a link to a calendar")
+	}
+	if f == nil {
+		f = &Feeds{}
+	}
+	for _, one := range f.feeds {
+		if one.name == name || one.url == link {
+			return f, errors.New("that name or link is there already")
+		}
+	}
+	f.feeds = append(f.feeds, feed{name: name, use: use, url: link})
+	return f, nil
+}
+
+// Uses returns what is in each feed that says so, by its name.
+func (f *Feeds) Uses() map[string]string {
+	out := map[string]string{}
+	if f != nil {
+		for _, one := range f.feeds {
+			if one.use != "" {
+				out[one.name] = one.use
+			}
+		}
+	}
+	return out
 }
 
 // Names returns what each feed is called: its name, or its place in the list.

@@ -61,7 +61,7 @@ type Assistant struct {
 	ContextChars int // unprocessed log beyond this triggers a cleanup
 	Now          func() time.Time
 	Calendars    *calendar.Feeds // the user's own, read-only
-	Outside      []Outside       // those of the user's that can be written to
+	Outside      []Outside       // those of the user's on a service, most to write to
 	Web          *web.Client
 	Flights      *flights.Client                        // knows of delays and gates
 	Trains       *trains.Client                         // finds journeys

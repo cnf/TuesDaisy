@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -29,11 +30,13 @@ type Writable interface {
 	Use(t http.RoundTripper)
 }
 
-// Outside is a calendar of the user's that can be written to.
+// Outside is a calendar of the user's on some service.
 type Outside struct {
 	Name string
 	Writable
-	For string // what belongs in it, in the user's words
+	For string // what belongs in it, in the user's words; may be empty if ReadOnly
+	// ReadOnly has it never written to, not even with a tap.
+	ReadOnly bool
 	// Direct has what the user asks for in the chat done without a tap.
 	Direct bool
 }
@@ -44,25 +47,37 @@ var ErrNotReached = errors.New("not done, try again")
 
 // calendarRights tells the model about the user's own calendars.
 func (a *Assistant) calendarRights() string {
-	if len(a.Outside) > 0 {
-		var b strings.Builder
-		b.WriteString("\nThese calendars of the user's can be written to, each with what it is for in their words:\n")
-		for _, o := range a.Outside {
-			rule := "Each change waits for their approval."
-			if o.Direct {
-				rule = "What they ask for is done at once; change nothing there unasked."
-			}
-			fmt.Fprintf(&b, "- '%s': %q. %s\n", o.Name, o.For, rule)
+	var written strings.Builder
+	read := a.Calendars.Uses()
+	for _, o := range a.Outside {
+		rule := "Each change waits for their approval."
+		switch {
+		case o.ReadOnly && o.For != "":
+			read[o.Name] = o.For
+			continue
+		case o.ReadOnly:
+			continue
+		case o.Direct:
+			rule = "What they ask for is done at once; change nothing there unasked."
 		}
-		b.WriteString("When they want something in their calendar, pick one of these by what it is for, or 'shared' for information. If it is not clear which, ask. " +
-			"Of an entry that repeats there only the date given is changed. Entries there cannot get a repeat or a reminder from you; their calendar app reminds them.")
-		return b.String()
+		fmt.Fprintf(&written, "- '%s': %q. %s\n", o.Name, o.For, rule)
 	}
-	const theirs = "\nWhen the user asks for something in their calendar, that is 'shared'."
-	if a.Calendars == nil {
-		return theirs + "\nYou cannot see the user's own calendars."
+	out := "\nWhen the user asks for something in their calendar, that is 'shared'."
+	if written.Len() > 0 {
+		out = "\nThese calendars of the user's can be written to, each with what it is for in their words:\n" + written.String() +
+			"When they want something in their calendar, pick one of these by what it is for, or 'shared' for information. If it is not clear which, ask. " +
+			"Of an entry that repeats there only the date given is changed. Entries there cannot get a repeat or a reminder from you; their calendar app reminds them."
 	}
-	return theirs
+	if len(read) > 0 {
+		out += "\nWhat is in some of their calendars that you can only read, in their words:"
+		for _, name := range slices.Sorted(maps.Keys(read)) {
+			out += fmt.Sprintf("\n- '%s': %q", name, read[name])
+		}
+	}
+	if a.Calendars == nil && len(a.Outside) == 0 {
+		out += "\nYou cannot see the user's own calendars."
+	}
+	return out
 }
 
 func (a *Assistant) outside(name string) (Outside, bool) {
@@ -97,6 +112,9 @@ func (a *Assistant) target(name string, in input) (o Outside, there bool, err er
 
 // alterOutside changes one of the user's calendars, or proposes to.
 func (a *Assistant) alterOutside(ctx context.Context, t *turn, o Outside, name string, in input) (string, error) {
+	if o.ReadOnly {
+		return "", fmt.Errorf("the calendar '%s' is read-only; only the user can change it, in their calendar app", o.Name)
+	}
 	plan, err := a.planOutside(ctx, o, name, in)
 	if err != nil {
 		return "", err
@@ -217,6 +235,10 @@ func (a *Assistant) writeOutside(id string, r store.Remote) error {
 	o, ok := a.outside(remoteName(r))
 	if !ok {
 		return fmt.Errorf("%w: the calendar %q is not set up", ErrNotReached, remoteName(r))
+	}
+	if o.ReadOnly {
+		// It was proposed before the user changed that.
+		return fmt.Errorf("%w: the calendar %q is read-only now", ErrNotReached, o.Name)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), decideTimeout)
 	defer cancel()

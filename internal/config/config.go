@@ -27,14 +27,22 @@ const maxFor = 200
 const (
 	Google = "google"
 	CalDAV = "caldav"
+	ICS    = "ics" // a link, which can only be read
 )
 
-// Calendar is one that Daisy can write to.
+// What Daisy may do with a calendar.
+const (
+	accessRead  = "read"
+	accessWrite = "write"
+)
+
+// Calendar is one of the user's.
 type Calendar struct {
-	Name string `toml:"-"`
-	Type string `toml:"type"`
-	For  string `toml:"for"`
-	Ask  string `toml:"ask"`
+	Name   string `toml:"-"`
+	Type   string `toml:"type"`
+	For    string `toml:"for"`
+	Access string `toml:"access"`
+	Ask    string `toml:"ask"` // empty if it can only be read
 
 	// For Google.
 	ID     string `toml:"id"`
@@ -46,10 +54,16 @@ type Calendar struct {
 	PasswordEnv string `toml:"password_env"`
 	Calendar    string `toml:"calendar"` // what it is called there
 
-	Secret string `toml:"-"` // what the variable for the key or password holds
+	// For a link, which is a secret itself.
+	URLEnv string `toml:"url_env"`
+
+	Secret string `toml:"-"` // what the variable for the key, password or link holds
 }
 
-// Place tells calendars apart, whatever they are called here.
+// ReadOnly reports whether Daisy may never write to it.
+func (c Calendar) ReadOnly() bool { return c.Access == accessRead }
+
+// Place tells calendars that are no links apart, whatever they are called here.
 func (c Calendar) Place() string {
 	if c.Type == Google {
 		return c.ID
@@ -101,24 +115,56 @@ func Calendars(path string, getenv func(string) string) ([]Calendar, error) {
 
 func (c *Calendar) check(getenv func(string) string) error {
 	c.For = strings.Join(strings.Fields(c.For), " ")
-	if c.Ask == "" {
-		c.Ask = AskAlways
-	}
-	switch {
-	case !calendarName.MatchString(c.Name) || slices.Contains(taken, c.Name):
+	if !calendarName.MatchString(c.Name) || slices.Contains(taken, c.Name) {
 		return errors.New("a name has up to 20 small letters, digits and dashes, starts with a letter, and is not own, shared or g")
-	case c.For == "" || len([]rune(c.For)) > maxFor:
+	}
+	if err := c.rules(); err != nil {
+		return err
+	}
+	if (c.For == "" && !c.ReadOnly()) || len([]rune(c.For)) > maxFor {
 		return fmt.Errorf("for must say in at most %d characters what belongs in it", maxFor)
-	case c.Ask != AskAlways && c.Ask != AskNever:
-		return errors.New(`ask must be "always" or "never"`)
+	}
+	if c.Name == Google && c.Type != Google {
+		return errors.New("only a Google calendar can be called google")
+	}
+	if c.URLEnv != "" && c.Type != ICS {
+		return errors.New("url_env is for the type ics")
 	}
 	switch c.Type {
 	case Google:
 		return c.google(getenv)
 	case CalDAV:
 		return c.caldav(getenv)
+	case ICS:
+		return c.ics(getenv)
 	}
-	return errors.New(`type must be "google" or "caldav"`)
+	return errors.New(`type must be "google", "caldav" or "ics"`)
+}
+
+// rules fills in and checks what Daisy may do.
+func (c *Calendar) rules() error {
+	if c.Access == "" {
+		c.Access = accessWrite
+		if c.Type == ICS {
+			c.Access = accessRead
+		}
+	}
+	switch {
+	case c.Access != accessRead && c.Access != accessWrite:
+		return errors.New(`access must be "read" or "write"`)
+	case c.Type == ICS && !c.ReadOnly():
+		return errors.New("a link can only be read")
+	case c.ReadOnly() && c.Ask != "":
+		return errors.New("ask is for calendars that can be written to")
+	case c.ReadOnly():
+		return nil
+	case c.Ask == "":
+		c.Ask = AskAlways
+	}
+	if c.Ask != AskAlways && c.Ask != AskNever {
+		return errors.New(`ask must be "always" or "never"`)
+	}
+	return nil
 }
 
 func (c *Calendar) google(getenv func(string) string) error {
@@ -133,14 +179,22 @@ func (c *Calendar) google(getenv func(string) string) error {
 
 func (c *Calendar) caldav(getenv func(string) string) error {
 	switch {
-	case c.Name == Google:
-		return errors.New("only a Google calendar can be called google")
 	case c.ID+c.KeyEnv != "":
 		return errors.New("id and key_env are for the type google")
 	case c.URL == "" || c.User == "" || c.Calendar == "":
 		return errors.New("url, user and calendar are all needed")
 	}
 	return c.secret("password_env", c.PasswordEnv, getenv)
+}
+
+func (c *Calendar) ics(getenv func(string) string) error {
+	if c.URL != "" {
+		return errors.New("a link is a secret: put it in a variable, and the name of that in url_env")
+	}
+	if c.ID+c.KeyEnv+c.User+c.PasswordEnv+c.Calendar != "" {
+		return errors.New("the type ics takes only url_env and for")
+	}
+	return c.secret("url_env", c.URLEnv, getenv)
 }
 
 // secret reads the variable that a setting names.

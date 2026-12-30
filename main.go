@@ -166,12 +166,12 @@ func run(args []string) (err error) {
 	return serve(db, arch)
 }
 
-// writable are the calendars that can be written to: the one from the variables
-// and those in the configuration file.
-func writable() (out []assistant.Outside, err error) {
+// calendars are the user's: links, and those on a service. They come from the
+// variables and from the configuration file.
+func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
 	listed, err := config.Calendars(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
 	if err != nil {
-		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
+		return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
 	}
 	key, id := os.Getenv("TUESDAISY_GOOGLE_KEY"), os.Getenv("TUESDAISY_GOOGLE_CALENDAR")
 	if id == "" && len(listed) > 0 {
@@ -179,32 +179,51 @@ func writable() (out []assistant.Outside, err error) {
 	}
 	first, err := google.New(google.Name, key, id)
 	if err != nil {
-		return nil, fmt.Errorf("TUESDAISY_GOOGLE_*: %w", err)
+		return nil, nil, fmt.Errorf("TUESDAISY_GOOGLE_*: %w", err)
 	}
 	names := map[string]string{} // by place
 	if first != nil {
 		out = append(out, assistant.Outside{Name: google.Name, Writable: first, For: "my actual appointments"})
 		names[id] = google.Name
 	}
+	feeds = calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL"))
 	for _, c := range listed {
+		if c.Type == config.ICS {
+			if feeds, err = feeds.Add(c.Name, c.Secret, c.For); err != nil {
+				return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
+			}
+			continue
+		}
 		if other, ok := names[c.Place()]; ok || (first != nil && c.Name == google.Name) {
-			return nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q is there twice, also as %q", c.Name, cmp.Or(other, google.Name))
+			return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q is there twice, also as %q", c.Name, cmp.Or(other, google.Name))
 		}
 		names[c.Place()] = c.Name
 		client, err := connect(c)
 		if err != nil {
-			return nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
+			return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
 		}
-		out = append(out, assistant.Outside{Name: c.Name, Writable: client, For: c.For, Direct: c.Ask == config.AskNever})
+		out = append(out, assistant.Outside{Name: c.Name, Writable: client, For: c.For, ReadOnly: c.ReadOnly(), Direct: c.Ask == config.AskNever})
 	}
-	return out, nil
+	return feeds, out, nil
 }
 
 func connect(c config.Calendar) (assistant.Writable, error) {
 	if c.Type == config.CalDAV {
-		return caldav.New(c.Name, c.URL, c.User, c.Secret, c.Calendar)
+		client, err := caldav.New(c.Name, c.URL, c.User, c.Secret, c.Calendar)
+		if err != nil {
+			return nil, err
+		}
+		client.ReadOnly = c.ReadOnly()
+		return client, nil
 	}
-	return google.New(c.Name, c.Secret, c.ID)
+	client, err := google.New(c.Name, c.Secret, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if c.ReadOnly() {
+		client.OnlyRead()
+	}
+	return client, nil
 }
 
 // newAssistant sets the assistant up from the environment.
@@ -226,7 +245,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_HOME_ASSISTANT_*: %w", err)
 	}
-	mine, err := writable()
+	feeds, mine, err := calendars()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -235,7 +254,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		return nil, nil, fmt.Errorf("TUESDAISY_TRAINS: %w", err)
 	}
 	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
-		Calendars: calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")),
+		Calendars: feeds,
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
 		Outside:   mine,
 		Trains:    rail,

@@ -47,6 +47,18 @@ func TestSetupProblems(t *testing.T) {
 	}
 }
 
+func TestReadOnlyCalendar(t *testing.T) {
+	f, _ := caldavtest.New(t, "family")
+	c, err := f.Client("holidays", "pw", "Holidays")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.ReadOnly = true
+	if err := c.Refresh(t.Context(), now); err != nil || c.Problem(now, now, now) != "" {
+		t.Fatal(err)
+	}
+}
+
 func TestPasswordStaysOnTheServer(t *testing.T) {
 	asked := false
 	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked = true }))

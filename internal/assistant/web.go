@@ -32,7 +32,9 @@ func (a *Assistant) toolset() []json.RawMessage {
 	if len(a.Outside) > 0 {
 		names := `"enum":["own","shared"`
 		for _, o := range a.Outside {
-			names += `,"` + o.Name + `"`
+			if !o.ReadOnly {
+				names += `,"` + o.Name + `"`
+			}
 		}
 		out = slices.Clone(out)
 		for i := range out {
