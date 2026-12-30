@@ -1,0 +1,4 @@
+**
+!dist/
+!dist/tuesdaisy-linux-*/
+!dist/tuesdaisy-linux-*/**

@@ -1,0 +1,124 @@
+name: Release binaries
+
+on:
+  release:
+    types: [published]
+  # A manual run publishes the :develop image only.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || 'develop' }}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+
+  build:
+    needs: check
+    strategy:
+      matrix:
+        # When enabling docker builds, make sure to also update the docker buildx platforms in the publish-container job.
+        include:
+          - goos: linux
+            goarch: amd64
+            docker: true
+          - goos: linux
+            goarch: arm64
+            docker: true
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: 0
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build and package
+        run: |
+          name="tuesdaisy-${{ matrix.goos }}-${{ matrix.goarch }}"
+          pkg="dist/${name}"
+          mkdir -p "${pkg}"
+
+          ext=""
+          if [ "${{ matrix.goos }}" = "windows" ]; then ext=".exe"; fi
+
+          go build -trimpath -ldflags "-s -w" -o "${pkg}/tuesdaisy${ext}" .
+          cp LICENSE "${pkg}/"
+
+          (cd dist && zip -r "${name}.zip" "${name}")
+
+      - uses: docker/setup-qemu-action@v4
+        if: matrix.docker == true
+
+      - uses: docker/setup-buildx-action@v4
+        if: matrix.docker == true
+
+      - name: Log in to GitHub Container Registry
+        if: matrix.docker == true
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the image
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV" # must be lowercase
+
+      - name: Build and publish architecture image
+        if: matrix.docker == true
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile.release
+          platforms: linux/${{ matrix.goarch }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}-${{ matrix.goarch }}
+
+      - name: Upload release assets
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*.zip
+
+  publish-container:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the image
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV" # must be lowercase
+
+      - name: Publish multi-arch tags
+        env:
+          LATEST: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
+        run: |
+          tags=(--tag "${IMAGE}:${TAG}")
+          if [ "${LATEST}" = "true" ]; then tags+=(--tag "${IMAGE}:latest"); fi
+          docker buildx imagetools create "${tags[@]}" "${IMAGE}:${TAG}-amd64" "${IMAGE}:${TAG}-arm64"
