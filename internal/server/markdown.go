@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/json"
 	"log"
 	"net/url"
 	"strings"
@@ -14,20 +15,28 @@ import (
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
+	"tuesdaisy/internal/results"
 	"tuesdaisy/internal/store"
 )
 
 // shown is a message as the page displays it: replies also as HTML.
 type shown struct {
 	store.Message
-	HTML string `json:"html,omitempty"`
+	HTML string          `json:"html,omitempty"`
+	List json.RawMessage `json:"list,omitempty"` // in place of the text in Message
 }
 
 func show(m store.Message) shown {
 	out := shown{Message: m}
-	if m.Role == "assistant" {
-		out.HTML = render(m.Content)
+	if m.Role != "assistant" {
+		return out
 	}
+	text := m.Content
+	var list results.List
+	if m.List != "" && json.Unmarshal([]byte(m.List), &list) == nil && list.From >= 0 && list.From <= len(text) {
+		text, out.List = text[:list.From], json.RawMessage(m.List)
+	}
+	out.HTML = render(text)
 	return out
 }
 

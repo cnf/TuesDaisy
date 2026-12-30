@@ -114,6 +114,9 @@ type input struct {
 	Provider     string          `json:"provider"`
 	Capability   string          `json:"capability"`
 	Options      json.RawMessage `json:"options"`
+	Results      []chosenResult  `json:"results"`
+	Day          string          `json:"day"`
+	Show         []string        `json:"show"`
 	Action       string          `json:"action"`
 }
 
@@ -238,6 +241,10 @@ func (a *Assistant) lookUp(ctx context.Context, t *turn, name string, in input) 
 		return a.findData(ctx, t, in.Query)
 	case "data_run":
 		return a.runData(ctx, t, in)
+	case "show_results":
+		return a.showResults(in)
+	case "close_results":
+		return a.closeResults()
 	case "flight_status":
 		return a.flightStatus(ctx, t, in)
 	case "train_search":

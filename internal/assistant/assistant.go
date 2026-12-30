@@ -19,6 +19,7 @@ import (
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/results"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/trains"
 	"tuesdaisy/internal/web"
@@ -79,6 +80,9 @@ type Assistant struct {
 	failed   time.Time       // last failed cleanup, to space retries
 	found    map[string]bool // addresses that searches have turned up
 
+	records map[string]results.Record // what this exchange has found, by ref
+	list    *results.List             // to go with the reply
+
 	briefTries int // failed attempts at the brief that is due
 	briefRetry time.Time
 	homeLost   atomic.Bool // the last reading failed
@@ -114,6 +118,7 @@ func (a *Assistant) Wait() { a.bg.Wait() }
 func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.dropRecords()
 	now := a.Now()
 	dawn, err := a.morning(now)
 	if err != nil {
@@ -137,7 +142,7 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 	if err != nil {
 		return out, err
 	}
-	answer, err := a.Store.AppendReply(text, by, a.Now())
+	answer, err := a.answer(text, by)
 	if err != nil {
 		return out, err
 	}

@@ -42,8 +42,8 @@ func (a *Assistant) dataRights() string {
 	if a.Data == nil {
 		return ""
 	}
-	return "\nFor what the web answers badly, there are sources of structured data: see data_find and data_run. Search the web first, unless the question clearly asks for such data (records, listings, events, prices, papers). " +
-		"Your own tools for calendars, mail, flights and trains go first. Take the cheapest source that will do, and name the provider and the credits it cost in your answer."
+	return "\nFor what the web answers badly, there are sources of structured data: see data_find and data_run. Search the web first, unless the question clearly asks for such data (records, listings, places such as restaurants and shops, events, prices, papers). " +
+		"Your own tools for calendars, mail, flights and trains go first. Take a source that has what the answer needs, and the cheapest of those: for places to go to, one with address, opening hours, phone and website, not just ratings. Name the provider and the credits it cost in your answer. Offer several results with show_results rather than in a table."
 }
 
 // mayUseData keeps the library to questions that the user asks.
@@ -263,7 +263,9 @@ func (a *Assistant) callData(ctx context.Context, id, source string, call store.
 // showData is what the model gets to see. Links in it can be opened, but not
 // one that was in the request: that could carry something out.
 func (a *Assistant) showData(t *turn, call store.DataCall, got alexandria.Result) (string, error) {
-	text := alexandria.Trim(got.Data, dataChars)
+	answer := alexandria.Decode(got.Data)
+	a.keepRecords(answer, call.Provider)
+	text := alexandria.Fit(answer, dataChars)
 	if a.found == nil {
 		a.found = map[string]bool{}
 	}
@@ -318,6 +320,7 @@ func (a *Assistant) approveData(p store.Proposal, call store.DataCall) error {
 func (a *Assistant) answerWith(p store.Proposal, call store.DataCall, got alexandria.Result) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.dropRecords()
 	ctx := context.Background()
 	shown, err := a.showData(&turn{}, call, got)
 	if err != nil {
@@ -328,15 +331,17 @@ func (a *Assistant) answerWith(p store.Proposal, call store.DataCall, got alexan
 		Text: "The user has approved your request for data (" + call.Provider + "/" + call.Capability + "). Answer what they asked with it:\n" + shown}
 	var text, by string
 	for range 2 {
+		a.list = nil
 		if text, by, err = a.check(ctx, due, a.Now()); err == nil {
 			break
 		}
 		log.Printf("data: %v", err)
 	}
 	if err != nil {
+		a.list = nil
 		text = "I got the data from " + call.Provider + ", but the model did not answer. Ask me again."
 	}
-	sent, err := a.Store.AppendReply(text, by, a.Now())
+	sent, err := a.answer(text, by)
 	if err != nil {
 		log.Printf("data: %v", err)
 		return

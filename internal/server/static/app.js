@@ -47,6 +47,86 @@ function bubble(m, stamp) {
   return li;
 }
 
+function linkTo(text, address) {
+  const link = make("a", "", text);
+  link.href = address;
+  link.target = "_blank";
+  link.rel = "noreferrer noopener";
+  return link;
+}
+
+const looked = new Map(); // which result is open in each list, by message
+
+function foundLinks(r) {
+  const links = make("div", "links");
+  if (r.map) links.append(linkTo("Map", r.map));
+  if (r.call) links.append(linkTo(`Call ${r.phone}`, `tel:${r.call}`));
+  for (const address of r.links || []) links.append(linkTo(new URL(address).host.replace(/^www\./, ""), address));
+  return links;
+}
+
+const scoreOf = (r) => r.score && `★ ${r.score}${r.count ? ` (${r.count})` : ""}`;
+
+// foundDetail has all that is known. Only the note is Daisy's.
+function foundDetail(r) {
+  const facts = [["When", r.when], ["Where", r.place], ["Kind", r.kind], ["Rating", scoreOf(r)], ["Price", r.price],
+    ...(r.fields || []).map((f) => [f.name, f.value]), ["Address", r.address], ["Phone", !r.call && r.phone]];
+  const list = make("dl", "");
+  for (const [name, value] of facts) {
+    if (value) list.append(make("dt", "", name), make("dd", "", value));
+  }
+  if (r.week) list.append(make("dt", "", "Open"), make("dd", "week", ...r.week.flatMap((h) => [make("span", "", h.day), make("span", "", h.hours)])));
+  return make("div", "about-result", make("h3", "", r.title), make("div", "", r.note || ""), list, foundLinks(r));
+}
+
+// foundState says whether it is open, without a break within a time.
+function foundState(r, timed) {
+  const open = (r.open || "").replace(/\s*([–-])\s*/g, "\u2060$1\u2060");
+  if (r.closed || r.shut) return make("span", "state bad", r.closed || open);
+  return make("span", "when", open || r.place || (timed ? "Hours not listed" : ""));
+}
+
+// foundRow has what results are compared by at the same place in each.
+function foundRow(r, lead, timed) {
+  const first = make("span", `lead ${lead}`, make("b", "", r[lead] || "–"));
+  if (lead === "score" && r.count) first.append(make("span", "when", r.count));
+  const name = make("span", "name", make("b", "", r.title));
+  if (r.pick) name.append(" ", make("span", "pick", "Daisy's pick"));
+  const aside = lead === "price" ? scoreOf(r) : r.price;
+  const row = make("button", "option", ...(lead ? [first] : []), make("span", "", name, make("span", "when", r.kind || ""), foundState(r, timed)), make("span", "when", aside || ""));
+  row.type = "button";
+  return row;
+}
+
+// foundParts draws the results of a reply: all of them, and one in full to go
+// beside them. On a narrow screen that one unfolds in the list.
+function foundParts(m) {
+  const { lead = "", items } = m.list, timed = items.some((r) => r.week);
+  const rows = make("div", "rows"), detail = make("div", "detail");
+  const pick = Math.max(0, items.findIndex((r) => r.pick));
+  const show = () => {
+    const open = looked.get(m.id) ?? (wide.matches ? pick : -1);
+    rows.replaceChildren(...items.map((r, i) => {
+      const row = foundRow(r, lead, timed);
+      row.setAttribute("aria-pressed", String(i === open));
+      row.addEventListener("click", () => {
+        looked.set(m.id, i === open && !wide.matches ? -1 : i);
+        show();
+        rows.children[i].firstChild.focus();
+      });
+      const item = make("div", i === open ? "choice-item picked" : "choice-item", row);
+      if (i === open) item.append(foundDetail(r)); // shown on a narrow screen only
+      return item;
+    }));
+    detail.replaceChildren(foundDetail(items[open] || items[pick]));
+  };
+  show();
+  return [rows, detail];
+}
+
+const foundList = (m) => make("li", m.list.lead ? "found" : "found plain",
+  make("div", "head", make("b", "", m.list.title), make("span", "when", m.list.source || "")), make("div", "both", ...foundParts(m)));
+
 function aside(line, name = "noted") {
   const li = document.createElement("li");
   li.className = name;
@@ -111,7 +191,7 @@ function proposalItem(p) {
 }
 
 function draw({ stick = false } = {}) {
-  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, hasMore]);
+  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, hasMore, wide.matches, choice?.message]);
   if (key === drawn) return;
   drawn = key;
   const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
@@ -133,6 +213,8 @@ function draw({ stick = false } = {}) {
       items.push(li);
     }
     items.push(m.role ? bubble(m, label(clock(at), m)) : m.proposal ? proposalItem(m) : m.timer ? aside(timerText(m, m.timer), m.status === "pending" ? "noted waiting" : "noted") : aside(`Remembered: ${m.text}`));
+    // While it is kept above the message box, it is not here as well.
+    if (m.list) items.push(m.id === choice?.message ? aside(`${m.list.title}: shown below`) : foundList(m));
   }
   if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
   $("log").replaceChildren(...items);
@@ -578,9 +660,24 @@ function optionList(now) {
   return out;
 }
 
+// drawListed keeps the results of a reply in view while they are talked about.
+function drawListed() {
+  const [rows, detail] = foundParts({ id: choice.message, list: choice.list });
+  $("choosing").textContent = choice.title;
+  $("source").replaceChildren(make("span", "when", [`as of ${stampOf(choice.as_of)}`, choice.list.source].filter(Boolean).join(" · ")));
+  $("options").replaceChildren(rows);
+  $("options").scrollTop = 0;
+  $("detail").replaceChildren(detail);
+}
+
 function drawChoice() {
   $("choice").hidden = !choice;
   if (!choice) return $("picker").querySelectorAll("#options, #detail").forEach((e) => e.replaceChildren());
+  const listed = choice.kind === "results";
+  $("choice").classList.toggle("found", listed);
+  $("choice").classList.toggle("plain", listed && !choice.list.lead);
+  $("dismiss").title = listed ? "Put back in the chat" : "Dismiss";
+  if (listed) return drawListed();
   const now = new Date(), top = $("options").scrollTop;
   if (!tapped || !choice.options.some((o) => o.id === selected)) selected = wide.matches ? choice.suggested || choice.options[0].id : "";
   $("choosing").textContent = choice.title;
@@ -604,6 +701,7 @@ async function refreshChoice() {
     if (now?.id !== choice?.id) tapped = false;
     choice = now;
     keepBottom(drawChoice);
+    if (messages.length) keepBottom(draw);
   } catch {
     // The chat reports connection trouble; the next poll tries again.
   }
@@ -611,6 +709,7 @@ async function refreshChoice() {
 
 $("dismiss").addEventListener("click", () => choose($("dismiss"), "DELETE", encodeURIComponent(choice.id), ""));
 wide.addEventListener("change", drawChoice);
+wide.addEventListener("change", () => draw());
 
 $("strip").addEventListener("click", () => {
   const open = $("strip").getAttribute("aria-expanded") === "true";
@@ -725,7 +824,7 @@ $("search").addEventListener("submit", async (event) => {
   try {
     const { messages: hits } = await api(`api/search?q=${encodeURIComponent(q)}`);
     $("found").textContent = hits.length ? `${hits.length} found, newest first` : "Nothing found";
-    $("hits").replaceChildren(...hits.map((m) => bubble(m, label(`${day(new Date(m.at))} ${clock(new Date(m.at))}`, m))));
+    $("hits").replaceChildren(...hits.flatMap((m) => [bubble(m, label(`${day(new Date(m.at))} ${clock(new Date(m.at))}`, m)), ...(m.list ? [foundList(m)] : [])]));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {

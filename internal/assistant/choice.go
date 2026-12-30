@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"tuesdaisy/internal/results"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/trains"
 )
@@ -26,7 +27,7 @@ type Option struct {
 // at a time.
 type Choice struct {
 	ID      string    `json:"id"`
-	Kind    string    `json:"kind"` // "trains"
+	Kind    string    `json:"kind"` // "trains" or "results"
 	Title   string    `json:"title"`
 	URL     string    `json:"url"` // about where it came from
 	AsOf    time.Time `json:"as_of"`
@@ -35,6 +36,10 @@ type Choice struct {
 	Later   bool      `json:"later"`
 	// Suggested is the ID of the option the assistant would take, if it said so.
 	Suggested string `json:"suggested,omitempty"`
+	// Message is the reply that a list of results belongs to. It goes back there
+	// when it is dismissed.
+	Message string          `json:"message,omitempty"`
+	List    json.RawMessage `json:"list,omitempty"`
 
 	stored store.Choice
 	found  offered
@@ -43,7 +48,9 @@ type Choice struct {
 // offered is how a choice is stored.
 type offered struct {
 	trains.Found
-	Suggested string `json:"suggested,omitempty"`
+	Suggested string          `json:"suggested,omitempty"`
+	Message   string          `json:"message,omitempty"`
+	List      json.RawMessage `json:"list,omitempty"`
 }
 
 var suggestTool = tool("suggest_option", "Mark the option you would take, of those on the user's screen to pick from. It only marks it; they decide.",
@@ -70,6 +77,9 @@ func (a *Assistant) Choice() (*Choice, error) {
 		return nil, err
 	}
 	now := a.Now()
+	if c.found.Message != "" {
+		return c.results(now), nil
+	}
 	for _, j := range c.found.Journeys {
 		if j.Leaves().After(now) {
 			c.Options = append(c.Options, Option{j.ID(), j})
@@ -84,6 +94,43 @@ func (a *Assistant) Choice() (*Choice, error) {
 	c.Title = c.found.From + " → " + c.found.To
 	c.Earlier, c.Later = c.found.Earlier != "", c.found.Later != ""
 	return c, nil
+}
+
+// results is the choice as a list of results, or nil once the day is over.
+func (c *Choice) results(now time.Time) *Choice {
+	var list results.List
+	if c.AsOf.Before(dayStart(now)) || json.Unmarshal(c.found.List, &list) != nil {
+		return nil
+	}
+	c.Kind, c.URL, c.Title, c.Message, c.List = "results", "", list.Title, c.found.Message, c.found.List
+	return c
+}
+
+// pin keeps the list of a reply on screen while the user talks about it. Trains
+// stay instead if there are any, as those are nowhere else.
+func (a *Assistant) pin(reply store.Message) error {
+	c, err := a.Choice()
+	if err != nil || (c != nil && c.Kind != "results") {
+		return err
+	}
+	data, err := json.Marshal(offered{Message: reply.ID, List: json.RawMessage(reply.List)})
+	if err != nil {
+		return err
+	}
+	return a.Store.SetChoice(store.Choice{ID: store.NewID("o"), Source: reply.ID, Data: string(data), Created: reply.At})
+}
+
+var closeTool = tool("close_results", "Put the list of results on the user's screen back in the chat, once they have settled on something or have moved on to another subject. Not while they may still be comparing.", "", "")
+
+func (a *Assistant) closeResults() (string, error) {
+	c, err := a.Choice()
+	if err != nil {
+		return "", err
+	}
+	if c == nil || c.Kind != "results" {
+		return "", errors.New("there is no list on screen")
+	}
+	return "put back in the chat", a.closeChoice()
 }
 
 // option finds one that is on screen, by its ID.
@@ -136,7 +183,7 @@ func (a *Assistant) More(ctx context.Context, id string, later bool) error {
 	if err != nil {
 		return err
 	}
-	if c == nil || c.ID != id {
+	if c == nil || c.ID != id || c.Kind != "trains" {
 		return ErrNoChoice
 	}
 	if c.found.Found, err = a.Trains.More(ctx, c.found.Found, later); err != nil {
@@ -173,6 +220,9 @@ func (a *Assistant) choiceLines() (string, error) {
 	c, err := a.Choice()
 	if err != nil || c == nil {
 		return "", err
+	}
+	if c.Kind == "results" {
+		return "The list '" + c.Title + "' of an earlier reply is still on the user's screen, above the message box.\n", nil
 	}
 	return "Trains on the user's screen to pick from, looked up " + c.AsOf.Local().Format(stamp) + ":\n" + c.lines(), nil
 }

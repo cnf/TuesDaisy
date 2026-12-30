@@ -47,6 +47,13 @@ Only `key_env` is required; the rest shows what you get without it.
 - **What it sees:** the question and what she fills in go to Firecrawl, and may go on to the provider.
   After she has looked at mail it is closed, like the web.
 
+**Results** such as restaurants, shops or events can come as a list with her reply. Tap one for all that
+is known: rating, price, address, opening hours, links. On a wide screen that is beside the list. The
+program copies these facts from the source; only the choice and the short note are hers. If a source has
+little more than a rating, there is no list. Hours may not count holidays. **Map** opens Google Maps, and
+nothing loads from there before you tap. The list stays above the message box while you talk about it.
+Tap **×** to put it back in the chat; Daisy can do so when you are done, and a new list or a new day does too.
+
 **Links** lists each request and its credits.
 
 ## Flights

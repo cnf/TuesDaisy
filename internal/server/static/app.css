@@ -40,6 +40,30 @@ ol { list-style: none; margin: 0; padding: .75rem 1rem; display: flex; flex-dire
 li.message { max-width: 85%; padding: .5rem .75rem; border-radius: 1rem 1rem 1rem .25rem; background: var(--tint); align-self: flex-start; }
 li.message.user { background: var(--panel); align-self: flex-end; border-radius: 1rem 1rem .25rem 1rem; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Results that go with a reply, laid out like the trains to pick from. */
+li.found { flex: none; align-self: stretch; background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; overflow: clip; overflow-wrap: anywhere; }
+.found .head { display: flex; justify-content: space-between; gap: .6rem; align-items: baseline; padding: .5rem .8rem; border-bottom: 1px solid var(--line); }
+.found .choice-item:last-child { border-bottom: 0; }
+.found .option { grid-template-columns: 3.8rem minmax(0, 1fr) auto; gap: 0 .7rem; }
+.found.plain .option { grid-template-columns: minmax(0, 1fr) auto; }
+.found .option .when, .found .name, .lead > * { display: block; }
+.found .option .state { display: inline-block; font-size: .8rem; }
+.lead { line-height: 1.25; font-variant-numeric: tabular-nums; }
+.lead b { font-size: 1.15rem; }
+.lead.score b { font-size: 1.5rem; }
+.lead.when { color: inherit; }
+.lead.when b { font-size: .95rem; }
+.name .pick { display: inline-block; white-space: nowrap; font-size: .8rem; }
+.found .detail { display: none; }
+.about-result { padding: .8rem 1rem 1rem; }
+.about-result h3 { margin: 0; font-size: 1.2rem; line-height: 1.3; }
+.about-result dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: .7rem 0; }
+.about-result dt { color: var(--muted); max-width: 9rem; }
+.about-result dd { margin: 0; }
+.week { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 1rem; font-variant-numeric: tabular-nums; }
+.links { display: flex; flex-wrap: wrap; gap: .5rem; }
+.links a { color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: .7rem; padding: .55rem .8rem; }
+.links a:hover { background: var(--tint); }
 /* Rendered replies. The list rules undo the ones for the chat itself. */
 .md { white-space: normal; --rule: color-mix(in srgb, currentColor 30%, transparent); }
 li.message { min-width: 0; }
@@ -205,6 +229,12 @@ li.ticket.next { border: 2px solid var(--orange); }
   #source { grid-row: 1; grid-column: 2; text-align: right; }
   #options { flex: 0 0 21rem; border-right: 1px solid var(--line); }
   #options .trip { display: none; }
+  .both { display: grid; grid-template-columns: 21rem minmax(0, 1fr); }
+  .rows { border-right: 1px solid var(--line); }
+  .rows .about-result { display: none; }
+  #options .rows { border: 0; }
+  .found .detail { display: block; }
+  .detail .about-result { position: sticky; top: 0; }
   #detail { display: block; flex: 1; min-width: 0; overflow-y: auto; }
   body > #cards { grid-column: 1; grid-row: 1 / -1; min-height: 0; display: flex; margin: 1.2rem 0 calc(.6rem + env(safe-area-inset-bottom)) 1.2rem; border-radius: .9rem; }
   #strip { display: none; }
