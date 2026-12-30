@@ -19,6 +19,14 @@ const (
 	briefTime = "brief_time"
 	wakeDelay = "wake_delay"
 	attitude  = "attitude"
+	// pressingMail and mailSummary are for accounts that are watched.
+	pressingMail = "pressing_mail"
+	mailSummary  = "mail_summary"
+
+	maxTimes    = 6
+	maxPressing = 600
+	// usualPressing holds until the user has said what they find pressing.
+	usualPressing = "A real person who needs an answer or a deed from me today; a deadline or appointment today or tomorrow; a trip or booking that was changed or cancelled; a problem with money, security or a delivery that I have to act on now."
 
 	maxWakeDelay = 240
 
@@ -44,6 +52,8 @@ var known = []option{
 	{briefTime, "Morning brief", "10:00", "time of the morning brief, HH:MM, or off", cleanBriefTime},
 	{wakeDelay, "Minutes from getting up to the brief", "15", "minutes between the user getting up, if their home reports that, and the brief; brief_time is then the latest it comes", cleanWakeDelay},
 	{attitude, "Attitude", usualAttitude, "your tone of voice in a sentence or two, the whole of it and not just what changes; default for the usual one", cleanAttitude},
+	{pressingMail, "Pressing mail", usualPressing, "which new mail the user wants to hear of at once, in their words, the whole of it and not just what changes; default for the usual", cleanPressing},
+	{mailSummary, "Mail summary", "14:00, 19:00", "times at which the other new mail is summed up, as HH:MM with commas, or off", cleanTimes},
 }
 
 func settingsHelp() string {
@@ -63,6 +73,32 @@ func cleanAttitude(value string) (string, error) {
 		return "", fmt.Errorf("%s takes a sentence or two, at most %d characters", attitude, maxAttitude)
 	}
 	return value, nil
+}
+
+func cleanPressing(value string) (string, error) {
+	value = strings.Join(strings.Fields(value), " ")
+	if strings.EqualFold(value, "default") {
+		return usualPressing, nil
+	}
+	if value == "" || len([]rune(value)) > maxPressing {
+		return "", fmt.Errorf("%s takes at most %d characters", pressingMail, maxPressing)
+	}
+	return value, nil
+}
+
+func cleanTimes(value string) (string, error) {
+	if strings.EqualFold(value, "off") {
+		return "off", nil
+	}
+	var out []string
+	for one := range strings.SplitSeq(value, ",") {
+		at, err := time.Parse("15:04", strings.TrimSpace(one))
+		if err != nil || len(out) == maxTimes {
+			return "", fmt.Errorf("%s must be off or at most %d times as HH:MM, not %q", mailSummary, maxTimes, value)
+		}
+		out = append(out, at.Format("15:04"))
+	}
+	return strings.Join(out, ", "), nil
 }
 
 func cleanWakeDelay(value string) (string, error) {

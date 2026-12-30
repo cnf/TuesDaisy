@@ -69,6 +69,9 @@ func mailServices(asst *assistant.Assistant) (out []server.Service) {
 		if m.Brief {
 			when = "when you ask, and in the morning brief"
 		}
+		if m.New {
+			when = "new mail every 10 minutes while you are awake, and when you ask"
+		}
 		if m.Sorts {
 			when += "; she can sort it"
 		}

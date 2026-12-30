@@ -11,7 +11,7 @@ those by telling her.
 |---|---|---|
 | `TUESDAISY_MODEL_URL` | required | OpenAI-compatible API, ending in `/v1` |
 | `TUESDAISY_MODEL` | required | model name; must support tool calls |
-| `TUESDAISY_CLEANUP_MODEL` | `TUESDAISY_MODEL` | model that does the cleanup, and the check for [`ask = "smart"`](calendars.md#several-calendars) |
+| `TUESDAISY_CLEANUP_MODEL` | `TUESDAISY_MODEL` | model that does the cleanup, the check for [`ask = "smart"`](calendars.md#several-calendars), and judging [new mail](mail.md#let-her-watch-for-new-mail) |
 | `TUESDAISY_API_KEY` | none | if the API needs one |
 | `TUESDAISY_LISTEN` | `127.0.0.1:8484` | addresses without sign-in, comma separated |
 | `TUESDAISY_TAILSCALE` | none | machine name on your tailnet; off if not set |

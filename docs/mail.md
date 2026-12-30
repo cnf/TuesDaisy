@@ -21,7 +21,8 @@ Each account goes in the [configuration file](configuration.md#configuration-fil
   tells you which there are.
 - **`for`** is optional and tells her what the account is for.
 - **`check`** is `asked` if you leave it out: she looks only when you ask in the chat. With
-  `brief` she also looks for the morning brief, and may do so in a check that you had her set.
+  `brief` she also looks for the morning brief, and may do so in a check that you had her set. With
+  `new` she does that and also [watches for new mail](#let-her-watch-for-new-mail).
 
 ### Passwords
 
@@ -47,6 +48,32 @@ provider to take it back.
 - She looks back a week unless you ask for more, and sees 20 mails at a time.
 - Mail stays unread for you. Attachments are named, not opened. Pictures are not loaded.
 - Of links in formatted mail she sees only the site.
+
+## Let her watch for new mail
+
+With `check = "new"` she looks every 10 minutes while you are awake:
+
+- **Pressing** mail gets you a message at once.
+- **The rest** comes in a summary at 14:00 and 19:00. Newsletters and the like are only counted. If
+  there is nothing worth a line, there is no summary.
+- **While you sleep** nothing comes. That lasts from your usual bedtime until the morning brief,
+  which looks at the mail of the night. If you write to her at night you count as awake.
+
+Tell her how you want it, and she keeps it as a setting:
+
+- "That was not pressing" or "always tell me at once when Lena writes" changes what is pressing.
+- "Mail summary at 12, 5 and 9" changes the times, "no mail summary" turns it off.
+
+Good to know:
+
+- **It starts from now:** mail that was there before is left alone, and so is mail you have read.
+- **Only the inbox** is watched, if it is in `folders`; otherwise all folders there.
+- **Each batch of new mail** is one request to `TUESDAISY_CLEANUP_MODEL`, with the start of each mail
+  and Daisy's notes. No new mail, no request. That model has no tools, so a mail can at worst get
+  itself judged wrongly.
+- **If a router** picks models by the opening words, these are "You sort new mail for the user of a
+  personal assistant." If the model fails three times, the mail goes in the summary.
+- **What waits for a summary** is kept until then: the sender, the subject and a line about it.
 
 ## Let her sort it
 

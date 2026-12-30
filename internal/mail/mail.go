@@ -42,6 +42,7 @@ type Account struct {
 	Folders        []string // the only ones that are opened
 	For            string   // what it is for, in the user's words; may be empty
 	Brief          bool     // may be read without the user there
+	New            bool     // looked at for new mail all day
 	Sorts          bool     // may be sorted, see Plan
 	FreeLabels     bool     // adding a label that exists needs no tap
 
@@ -198,16 +199,8 @@ func (a *Account) Read(ctx context.Context, id string) (out Message, err error) 
 		if box.UIDValidity != validity {
 			return ErrGone
 		}
-		got, err := c.Fetch(imap.UIDSetNum(uid), &imap.FetchOptions{UID: true, Envelope: true, Flags: true, InternalDate: true,
-			BodyStructure: &imap.FetchItemBodyStructure{Extended: true}}).Collect()
-		if err != nil {
-			return err
-		}
-		if len(got) != 1 || got[0].UID != uid || got[0].Envelope == nil || got[0].BodyStructure == nil {
-			return ErrGone
-		}
-		out = a.message(folder, validity, got[0])
-		return fill(c, uid, got[0].BodyStructure, &out)
+		out, err = a.whole(c, folder, validity, uid)
+		return err
 	})
 	return out, err
 }

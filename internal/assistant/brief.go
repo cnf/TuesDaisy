@@ -132,7 +132,7 @@ func (a *Assistant) dawn(now time.Time) (out dawn, err error) {
 func (a *Assistant) settle(d dawn, t *turn) error {
 	date := d.at.Format(time.DateOnly)
 	if t.brief {
-		return a.Store.SetState(briefedOn, date)
+		return errors.Join(a.mailTold(t), a.Store.SetState(briefedOn, date))
 	}
 	if d.ask {
 		return a.Store.SetState(askedOn, date)
@@ -209,6 +209,9 @@ func (a *Assistant) dueBrief(ctx context.Context) (*store.Message, error) {
 		record.Status, text = store.Failed, "I could not do the morning brief: the model did not answer."
 	}
 	a.briefTries, a.briefRetry = 0, time.Time{}
+	if failed == nil {
+		failed = a.mailTold(t)
+	}
 	sent, err := a.Store.AppendReply(briefMark+text+t.notice(), by, a.Now())
 	if err != nil {
 		return nil, errors.Join(failed, err)

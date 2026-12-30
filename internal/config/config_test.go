@@ -110,13 +110,16 @@ func TestMail(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].Brief() || got[0].Folders[0] != "INBOX" || got[0].Password != "secret" || !got[1].Brief() || len(got[1].Folders) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}
+	if got, err := load(good + "check = \"new\"\n"); err != nil || !got[0].New() || !got[0].Brief() {
+		t.Error(got, err)
+	}
 	for text, want := range map[string][2]bool{"": {}, "access = \"write\"\n": {true, false}, "access = \"write\"\nask = \"smart\"\n": {true, true}} {
 		if got, err := load(good + text); err != nil || got[0].Sorts() != want[0] || got[0].FreeLabels() != want[1] {
 			t.Errorf("%s: %+v %v", text, got, err)
 		}
 	}
 	for text, want := range map[string]string{
-		good + "check = \"new\"\n":                           "check must be",
+		good + "check = \"always\"\n":                        "check must be",
 		good + "folders = [\"a\", \"a\"]\n":                  "twice",
 		good + "ask = \"never\"\n":                           "ask is for",
 		good + "access = \"delete\"\n":                       "access must be",
