@@ -776,7 +776,7 @@ function serviceItem(s) {
   const last = s.last_ok ? `last worked ${stampOf(s.last_ok)}` : "";
   li.append(make("span", "address", [serviceCount(s), s.allowance, last].filter(Boolean).join(" · ")));
   if (/^https?:\/\//.test(s.dashboard || "")) {
-    const here = /^(localhost|127\.|\[::1\])/.test(new URL(s.dashboard).hostname);
+    const here = /^(127\.|\[::1\])|(^|\.)localhost$/.test(new URL(s.dashboard).hostname);
     const link = make("a", "address", here ? "Dashboard (only on the computer Daisy runs on)" : "Dashboard");
     link.href = s.dashboard;
     link.target = "_blank";
