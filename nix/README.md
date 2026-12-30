@@ -94,7 +94,7 @@ Under `services.tuesdaisy`:
 | `cleanupModel` | the same model | does the nightly cleanup |
 | `listen` | `[ "127.0.0.1:8484" ]` | addresses without sign-in; keep them local |
 | `tailscale` | `null` | machine name on your tailnet |
-| `firecrawlUrl` | `null` | for reading pages |
+| `firecrawlUrl` | `null` | reads pages instead of the built-in reader |
 | `googleCalendar` | `null` | ID of the calendar to write to |
 | `homeAssistant.url`, `.sleep`, `.person` | `null` | |
 | `environment` | `{ }` | any other variable |

@@ -21,7 +21,7 @@ those by telling her.
 | `TUESDAISY_GOOGLE_CALENDAR` | none | ID of the Google calendar to write to |
 | `TUESDAISY_GOOGLE_KEY` | none | contents of the service account's JSON key |
 | `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
-| `TUESDAISY_FIRECRAWL_URL` | none | enables reading pages |
+| `TUESDAISY_FIRECRAWL_URL` | none | reads pages through [Firecrawl](connections.md#web) instead of the built-in reader |
 | `TUESDAISY_FLIGHTBYTE_KEY` | none | enables [flight tracking](connections.md#flights) |
 | `TUESDAISY_TRAINS` | none | `transitous` enables [finding trains](connections.md#trains) |
 | `TUESDAISY_HOME_ASSISTANT_URL` | none | see [Home Assistant](connections.md#home-assistant) |
