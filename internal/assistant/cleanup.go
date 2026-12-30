@@ -301,7 +301,7 @@ func (a *Assistant) Cleanup(ctx context.Context, cause string) (done []store.Cle
 
 // Tick runs what is due: the night cleanup, else the daily backup.
 func (a *Assistant) Tick(ctx context.Context) {
-	if err := errors.Join(a.Calendars.Refresh(ctx, a.Now()), a.Google.Refresh(ctx, a.Now())); err != nil {
+	if err := errors.Join(a.Calendars.Refresh(ctx, a.Now()), a.refreshOutside(ctx)); err != nil {
 		log.Print(err)
 	}
 	due, err := a.nightDue()

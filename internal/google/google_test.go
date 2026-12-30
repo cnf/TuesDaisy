@@ -12,13 +12,13 @@ import (
 )
 
 func TestNew(t *testing.T) {
-	if c, err := google.New("", ""); c != nil || err != nil || c.Refresh(context.Background(), time.Now()) != nil || c.Events(time.Now(), time.Now()) != nil {
+	if c, err := google.New("x", "", ""); c != nil || err != nil || c.Refresh(context.Background(), time.Now()) != nil || c.Events(time.Now(), time.Now()) != nil {
 		t.Fatal(c, err)
 	}
 	f, _ := googletest.New(t)
 	for _, bad := range [][2]string{{f.Key, ""}, {"", "me"}, {"secret-text", "me"}, {`{"type":"service_account","private_key":"secret-text"}`, "me"},
 		{strings.Replace(f.Key, "BEGIN PRIVATE", "BEGIN secret-text", 1), "me"}} {
-		if _, err := google.New(bad[0], bad[1]); err == nil || strings.Contains(err.Error(), "secret-text") {
+		if _, err := google.New("x", bad[0], bad[1]); err == nil || strings.Contains(err.Error(), "secret-text") {
 			t.Error(err)
 		}
 	}

@@ -96,6 +96,7 @@ Under `services.tuesdaisy`:
 | `tailscale` | `null` | machine name on your tailnet |
 | `firecrawlUrl` | `null` | reads pages instead of the built-in reader |
 | `googleCalendar` | `null` | ID of the calendar to write to |
+| `configFile` | `null` | for [several calendars](../docs/calendars.md#several-calendars) |
 | `homeAssistant.url`, `.sleep`, `.person` | `null` | |
 | `environment` | `{ }` | any other variable |
 | `environmentFile` | `null` | file with secrets |

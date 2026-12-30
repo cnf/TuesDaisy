@@ -7,7 +7,7 @@
 | Add a plain event to her own or the shared calendar | done | done |
 | Change or cancel events, add ones that repeat or remind | done | needs your tap |
 | Save, change or drop a note | done | needs your tap |
-| Anything in your Google calendar | needs your tap | needs your tap |
+| Anything in a calendar of yours | needs your tap, unless you [set otherwise](calendars.md#several-calendars) | needs your tap |
 | Set a reminder or check | done | a check: one, three in a row at most; the brief: several |
 | Put up a card | done | done, naming its source if it came from the web |
 | Erase, cancel timers, change settings | done | not possible |
@@ -16,7 +16,7 @@
 web page could try to give her orders, and nobody is watching when she works alone. The
 program enforces this, not the model.
 
-A tap on **Approve** is the only thing that counts. The text you approve is written by the
+Where a tap is needed, only **Approve** counts. The text you approve is written by the
 program and is exactly what will be done.
 
 ## Who can get in
@@ -37,7 +37,7 @@ program and is exactly what will be done.
 - **To Firecrawl,** if set up: the addresses of the pages to read.
 - **To FlightByte:** the numbers, dates and airports of flights to look up.
 - **To Transitous:** the stations and times of trains to look up.
-- **To Google:** the changes you approve.
+- **To Google:** the changes to your calendars there.
 - **To your phone's push service** (Apple, Google or Mozilla): notifications, encrypted.
 
 Keys, tokens and calendar links are not shown to the model, unless you type them into the

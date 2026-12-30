@@ -13,7 +13,7 @@ func withGoogle(t *testing.T) (*fixture, *googletest.Fake) {
 	t.Helper()
 	f := setup(t) // Monday 2027-06-07 12:00
 	fake, client := googletest.New(t)
-	f.Google = client
+	f.Outside = []Outside{{Client: client, For: "appointments"}}
 	timed := func(day, from, to string) googletest.Event {
 		at := func(clock string) googletest.Event {
 			_, start, _, err := when(day+" "+clock, f.now.Location())
@@ -175,8 +175,8 @@ func TestWhatGoogleDoesNotTake(t *testing.T) {
 	if !strings.Contains(system, "'google'") || !offered() {
 		t.Fatal(system)
 	}
-	f.Google = nil
-	if got := f.do(t, "calendar_add", `{"title":"x","start":"2027-06-13","calendar":"google"}`); !strings.Contains(got, "no google calendar") || offered() {
+	f.Outside = nil
+	if got := f.do(t, "calendar_add", `{"title":"x","start":"2027-06-13","calendar":"google"}`); !strings.Contains(got, `no calendar`) || offered() {
 		t.Fatal(got)
 	}
 }
@@ -190,10 +190,86 @@ func TestCardForAGoogleEvent(t *testing.T) {
 	e := fake.Get("dentist")
 	e["summary"] = "Dental surgeon"
 	fake.Put("dentist", e)
-	if err := f.Google.Refresh(t.Context(), f.now); err != nil {
+	if err := f.Outside[0].Refresh(t.Context(), f.now); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.titles(t); got != "Dental surgeon" {
 		t.Fatal(got)
+	}
+}
+
+func TestCalendarWithoutATap(t *testing.T) {
+	f, fake := withGoogle(t)
+	withWeb(t, f)
+	family, client := googletest.Named(t, "family")
+	f.Outside = append(f.Outside, Outside{Client: client, For: "for my partner too", Direct: true})
+	if err := client.Refresh(t.Context(), f.now); err != nil {
+		t.Fatal(err)
+	}
+	const add = `{"title":"Dinner","start":"2027-06-13 19:00","end":"2027-06-13 21:00","calendar":"family"}`
+	if got := f.do(t, "calendar_add", add); got != "done in the calendar 'family'" {
+		t.Fatal(got)
+	}
+	if p := f.proposals(t); len(p) != 1 || p[0].Status != store.Direct || p[0].Text != "Add: Sun 2027-06-13 19:00-21:00: Dinner (your calendar 'family')" {
+		t.Fatalf("%+v", p)
+	}
+	id := "family:" + family.IDs()[0]
+	if got := f.do(t, "calendar_list", `{"from":"2027-06-07","to":"2027-06-20"}`); !strings.Contains(got, "["+id+", family]") || !strings.Contains(got, "[g:dentist, google]") {
+		t.Fatal(got)
+	}
+	if got := f.do(t, "calendar_change", `{"id":"`+id+`","start":"2027-06-13 20:00"}`); !strings.HasPrefix(got, "done") || family.Writes() != 2 {
+		t.Fatal(got)
+	}
+	// The other one still asks, and nothing moves between them.
+	if got := f.do(t, "calendar_cancel", `{"id":"g:dentist","reason":"r"}`); !strings.Contains(got, "not done yet") {
+		t.Fatal(got)
+	}
+	if got := f.do(t, "calendar_change", `{"id":"`+id+`","calendar":"google"}`); !strings.Contains(got, "cannot move") {
+		t.Fatal(got)
+	}
+	// After reading the web it needs a tap here too.
+	f.chat.then(call("web_search", args(`{"query":"q"}`)), call("calendar_cancel", args(`{"id":%q,"reason":"r"}`, id)), say("ok"))
+	f.send(t, "look it up")
+	if all := f.results(); !strings.Contains(all[len(all)-1], "not done yet") || family.Writes() != 2 || fake.Writes() != 0 {
+		t.Fatal(all[len(all)-1])
+	}
+	if err := f.Decide(f.proposals(t)[0].ID, true); err != nil || len(family.IDs()) != 0 || len(fake.IDs()) != 3 {
+		t.Fatal(err, family.IDs(), fake.IDs())
+	}
+	// Out of reach: it is left as a proposal, and done once.
+	family.LoseAnswer()
+	if got := f.do(t, "calendar_add", add); !strings.HasPrefix(got, "not done, as") {
+		t.Fatal(got)
+	}
+	if err := f.Decide(f.proposals(t)[0].ID, true); err != nil || len(family.IDs()) != 1 {
+		t.Fatal(err, family.IDs())
+	}
+	// One that cannot be read does not hide the other.
+	family.Fail(503)
+	if err := f.refreshOutside(t.Context()); err == nil || !strings.Contains(err.Error(), "calendar family") {
+		t.Fatal(err)
+	}
+	if e, ok := f.Outside[0].Event("g:dentist", f.now.Location()); !ok || e.Calendar != "google" {
+		t.Fatal(e)
+	}
+}
+
+func TestOlderProposalIsForGoogle(t *testing.T) {
+	f, fake := withGoogle(t)
+	f.do(t, "calendar_cancel", `{"id":"g:dentist","reason":"r"}`)
+	stored, err := f.Store.Proposals()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := stored[0]
+	old.ID, old.Change = "p-old", strings.Replace(old.Change, `"Calendar":"google",`, "", 1)
+	if old.Change == stored[0].Change {
+		t.Fatal(old.Change)
+	}
+	if _, err := f.Store.PutProposal(old); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Decide("p-old", true); err != nil || fake.Get("dentist") != nil {
+		t.Fatal(err)
 	}
 }

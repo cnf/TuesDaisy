@@ -15,7 +15,6 @@ import (
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/flights"
-	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/store"
@@ -53,7 +52,7 @@ type Replier interface {
 	Reply(context.Context, model.Request) (model.Message, error)
 }
 
-// Assistant holds the conversation. Exported fields other than Calendars, Google,
+// Assistant holds the conversation. Exported fields other than Calendars, Outside,
 // Web, Flights, Trains, Home and Notify are required.
 type Assistant struct {
 	Store        *store.Store
@@ -62,7 +61,7 @@ type Assistant struct {
 	ContextChars int // unprocessed log beyond this triggers a cleanup
 	Now          func() time.Time
 	Calendars    *calendar.Feeds // the user's own, read-only
-	Google       *google.Client  // one that can be written to, with the user's approval
+	Outside      []Outside       // those of the user's that can be written to
 	Web          *web.Client
 	Flights      *flights.Client                        // knows of delays and gates
 	Trains       *trains.Client                         // finds journeys

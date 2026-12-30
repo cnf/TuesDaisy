@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -23,6 +24,7 @@ import (
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/config"
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/home"
@@ -163,6 +165,40 @@ func run(args []string) (err error) {
 	return serve(db, arch)
 }
 
+// writable are the calendars that can be written to: the one from the variables
+// and those in the configuration file.
+func writable() (out []assistant.Outside, err error) {
+	listed, err := config.Calendars(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
+	}
+	key, id := os.Getenv("TUESDAISY_GOOGLE_KEY"), os.Getenv("TUESDAISY_GOOGLE_CALENDAR")
+	if id == "" && len(listed) > 0 {
+		key = "" // it is there for the file
+	}
+	first, err := google.New(google.Name, key, id)
+	if err != nil {
+		return nil, fmt.Errorf("TUESDAISY_GOOGLE_*: %w", err)
+	}
+	names := map[string]string{} // by calendar ID
+	if first != nil {
+		out = append(out, assistant.Outside{Client: first, For: "my actual appointments"})
+		names[id] = google.Name
+	}
+	for _, c := range listed {
+		if other, ok := names[c.ID]; ok || (first != nil && c.Name == google.Name) {
+			return nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q is there twice, also as %q", c.Name, cmp.Or(other, google.Name))
+		}
+		names[c.ID] = c.Name
+		client, err := google.New(c.Name, c.Key, c.ID)
+		if err != nil {
+			return nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
+		}
+		out = append(out, assistant.Outside{Client: client, For: c.For, Direct: c.Ask == config.AskNever})
+	}
+	return out, nil
+}
+
 // newAssistant sets the assistant up from the environment.
 func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant, *usage.Meter, error) {
 	client := &model.Client{URL: os.Getenv("TUESDAISY_MODEL_URL"), Model: os.Getenv("TUESDAISY_MODEL"), Key: os.Getenv("TUESDAISY_API_KEY"),
@@ -182,9 +218,9 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_HOME_ASSISTANT_*: %w", err)
 	}
-	mine, err := google.New(os.Getenv("TUESDAISY_GOOGLE_KEY"), os.Getenv("TUESDAISY_GOOGLE_CALENDAR"))
+	mine, err := writable()
 	if err != nil {
-		return nil, nil, fmt.Errorf("TUESDAISY_GOOGLE_*: %w", err)
+		return nil, nil, err
 	}
 	rail, err := trains.New(os.Getenv("TUESDAISY_TRAINS"), "")
 	if err != nil {
@@ -193,7 +229,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
 		Calendars: calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")),
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
-		Google:    mine,
+		Outside:   mine,
 		Trains:    rail,
 		Flights:   flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
 		Home:      hass}

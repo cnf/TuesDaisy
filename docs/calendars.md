@@ -5,12 +5,12 @@
 | **own** | Daisy's own planning, not shown on your screen | Daisy, unasked; tentative if she is unsure |
 | **shared** | information for you: a concert, a deadline, a delivery | Daisy, also unasked, about things you showed interest in |
 | **yours** | your existing calendars | only you; she reads them |
-| **google** | your actual appointments | you, and Daisy after your approval |
+| **writable** | your calendars that you let her write to, such as `google` | you, and Daisy, after your approval unless you set otherwise |
 
 She sees today and the coming week, and can look further.
 
-"Put it in my calendar" means Google for an appointment and the shared one for information.
-Without a Google calendar to write to, it always means the shared one.
+"Put it in my calendar" means the writable one that fits, and the shared one for information.
+Without a writable calendar, it always means the shared one.
 
 ## Subscribe to the shared calendar
 
@@ -53,7 +53,7 @@ and the rest stays.
 
 Daisy gets a robot user of her own (a "service account") and sees only the calendar you
 share with it. **Every change waits for your tap**, see
-[Approvals](using-daisy.md#approvals).
+[Approvals](using-daisy.md#approvals), unless you [set otherwise](#several-calendars).
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), make a project and
    enable the **Google Calendar API**.
@@ -61,7 +61,7 @@ share with it. **Every change waits for your tap**, see
    under **Keys** a new JSON key for it.
 3. In the settings of the calendar, share it with the account's address, with **Make
    changes to events**. Note the **Calendar ID** there.
-4. Pass the ID as `TUESDAISY_GOOGLE_CALENDAR` and the contents of the key file as
+4. For a single calendar, pass the ID as `TUESDAISY_GOOGLE_CALENDAR` and the contents of the key file as
    `TUESDAISY_GOOGLE_KEY`. The key is a password: keep it out of the repo and the chat.
 
 - It is read every 10 minutes, from a month back to 400 days ahead, held in memory
@@ -75,3 +75,31 @@ share with it. **Every change waits for your tap**, see
   key and the calendar ID do not.
 - Forgetting something here does not remove events from Google.
 - To take it back, stop sharing the calendar with the account.
+
+## Several calendars
+
+Put them in a [configuration file](configuration.md#configuration-file), each with a name:
+
+    [calendars.personal]
+    type = "google"
+    id = "abc@group.calendar.google.com"
+    key_env = "TUESDAISY_GOOGLE_KEY"
+    for = "my own appointments"
+
+    [calendars.family]
+    type = "google"
+    id = "def@group.calendar.google.com"
+    key_env = "TUESDAISY_GOOGLE_KEY"
+    for = "things my partner needs to know"
+    ask = "never"
+
+- **`for`** tells Daisy, in your words, what belongs in it.
+- **`key_env`** names the variable that holds the key, never the key itself. Calendars can
+  use the same key if each is shared with that account.
+- **`ask`** is `always` if you leave it out. With `never`, a change is made at once in a
+  reply to you, and listed under **Approvals**. After reading the web, or in a check, it
+  still waits for your tap. If Google cannot be reached, it is left there for you to approve.
+- Keep `always` for a calendar where others can add events: a title could try to talk her
+  into something.
+- A calendar set with `TUESDAISY_GOOGLE_CALENDAR` keeps working beside these, as `google`.
+- Events cannot move from one calendar to another. If one cannot be read, the rest still work.

@@ -8,19 +8,54 @@ import (
 	"time"
 
 	"tuesdaisy/internal/assistant"
+	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/usage"
 )
 
-const feedService = "calendar " // and the name of the feed
+const (
+	feedService     = "calendar " // and the name of the feed
+	writableService = "writable " // and the name of the calendar
+)
+
+// outsideService is what a calendar that can be written to is counted as.
+func outsideService(name string) string {
+	if name == google.Name {
+		return name
+	}
+	return writableService + name
+}
+
+// outsideServices lists those calendars.
+func outsideServices(asst *assistant.Assistant) (out []server.Service) {
+	one := server.Service{ID: google.Name, Name: "Google Calendar", For: "writing to your calendar",
+		Dashboard: "https://console.cloud.google.com/apis/dashboard", Setting: "TUESDAISY_GOOGLE_CALENDAR"}
+	if len(asst.Outside) == 0 {
+		return []server.Service{one}
+	}
+	for _, o := range asst.Outside {
+		each := one
+		each.ID, each.On, each.Detail = outsideService(o.Name), true, "changes wait for your tap"
+		if o.Name != google.Name {
+			each.Name = "Google Calendar " + o.Name
+		}
+		if o.Direct {
+			each.Detail = "changes you ask for are made at once"
+		}
+		out = append(out, each)
+	}
+	return out
+}
 
 // count has the requests of every service counted.
 func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 	meter := &usage.Meter{Store: db, Now: time.Now}
 	asst.Calendars.Use(func(name string) http.RoundTripper { return meter.Transport(feedService + name) })
 	// An event that is gone or has changed, and a flight that is not known yet.
-	asst.Google.Use(meter.Transport("google", http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
+	for _, o := range asst.Outside {
+		o.Use(meter.Transport(outsideService(o.Name), http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
+	}
 	asst.Flights.Use(meter.Transport(server.FlightService, http.StatusNotFound))
 	asst.Trains.Use(meter.Transport("transitous"))
 	asst.Home.Use(meter.Transport("home"))
@@ -60,9 +95,8 @@ func services(asst *assistant.Assistant) []server.Service {
 	if !crawl {
 		out = append(out, server.Service{ID: "pages", Name: "Built-in page reader", For: "reading web pages", On: true, Uncounted: true})
 	}
+	out = append(out, outsideServices(asst)...)
 	return append(out,
-		server.Service{ID: "google", Name: "Google Calendar", For: "writing to your calendar", On: asst.Google != nil,
-			Dashboard: "https://console.cloud.google.com/apis/dashboard", Setting: "TUESDAISY_GOOGLE_CALENDAR"},
 		server.Service{ID: "brave", Name: "Brave", For: "searching the web", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY"},
 		server.Service{ID: "firecrawl", Name: "Firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL"},
