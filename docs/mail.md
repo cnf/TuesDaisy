@@ -105,7 +105,11 @@ the plumber about the boiler".
   send it.
 - **For another version,** ask again. She cannot change or delete a saved draft, so remove the old one
   yourself.
-- **Plain text only,** without attachments or the text of the mail it answers.
+- **A reply** goes to the sender. Say "reply to all" to include everyone else the mail went to. Your own
+  address is left out if it is the `user` of the account; an alias is not.
+- **Quotes:** ask for the mail quoted below your reply, or for an answer point by point. The program
+  checks that each quote is in the mail, word for word.
+- **Plain text only,** without attachments.
 - **Without an address** the draft is addressed to nobody, and you fill that in.
 - **At Gmail** the folder must be shown to mail programs: **Show in IMAP** next to Drafts, under Labels
   in the settings.
@@ -120,4 +124,4 @@ until your next message:
 - **Your tap** is needed for every change to notes and calendars, whatever `ask` says there.
 
 What she reads goes to **your model's provider**. The mail itself is not kept, but her answers about
-it are in the log. **Links** lists the subject and folder of each mail she opened.
+it are in the log, and what a draft quotes stays under **Approvals**. **Links** lists the subject and folder of each mail she opened.

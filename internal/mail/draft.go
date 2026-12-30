@@ -34,11 +34,12 @@ func People(list string) (out []store.Person, err error) {
 	return out, nil
 }
 
-// Answer starts a reply to a message: to whom, the subject and what it refers to.
-func (a *Account) Answer(ctx context.Context, id string) (out store.MailDraft, err error) {
+// Answer starts a reply to a message, to its sender or to all: to whom, the
+// subject and what it refers to. It also returns that message.
+func (a *Account) Answer(ctx context.Context, id string, all bool) (out store.MailDraft, original Message, err error) {
 	folder, validity, uid, err := a.place(id)
 	if err != nil {
-		return out, err
+		return out, original, err
 	}
 	err = a.visit(ctx, func(c *imapclient.Client) error {
 		box, err := open(c, folder, true)
@@ -55,23 +56,28 @@ func (a *Account) Answer(ctx context.Context, id string) (out store.MailDraft, e
 		if len(got) != 1 || got[0].UID != uid || got[0].Envelope == nil {
 			return ErrGone
 		}
-		out = answer(got[0].Envelope)
-		return nil
+		out = a.answer(got[0].Envelope, all)
+		original, err = a.whole(c, folder, validity, uid)
+		return err
 	})
-	return out, err
+	return out, original, err
 }
 
-func answer(to *imap.Envelope) (out store.MailDraft) {
-	people := to.ReplyTo
-	if len(people) == 0 {
-		people = to.From
+func (a *Account) answer(to *imap.Envelope, all bool) (out store.MailDraft) {
+	out.To = a.others(to.ReplyTo)
+	if len(out.To) == 0 {
+		out.To = a.others(to.From)
 	}
-	for _, one := range people {
-		// The sender wrote these, so only what is an address counts.
-		if addr, err := letter.ParseAddress(one.Addr()); err == nil {
-			out.To = append(out.To, store.Person{Name: one.Name, Address: addr.Address})
+	switch {
+	case len(out.To) == 0: // the user wrote it, so it goes to the same people
+		out.To = a.others(to.To)
+		if all {
+			out.Cc = a.others(to.Cc)
 		}
+	case all:
+		out.Cc = a.others(slices.Concat(to.To, to.Cc))
 	}
+	out.To, out.Cc = Once(out.To, out.Cc)
 	out.Subject = strings.Join(strings.Fields(to.Subject), " ")
 	if !strings.HasPrefix(strings.ToLower(out.Subject), "re:") {
 		out.Subject = "Re: " + out.Subject
@@ -80,6 +86,33 @@ func answer(to *imap.Envelope) (out store.MailDraft) {
 		out.Refers = append(slices.Clone(to.InReplyTo), to.MessageID)
 	}
 	return out
+}
+
+// others are the people on a list, without the user. Others wrote it, so only
+// what is an address counts.
+func (a *Account) others(list []imap.Address) (out []store.Person) {
+	for _, one := range list {
+		if addr, err := letter.ParseAddress(one.Addr()); err == nil && !strings.EqualFold(addr.Address, a.User) {
+			out = append(out, store.Person{Name: one.Name, Address: addr.Address})
+		}
+	}
+	return out
+}
+
+// Once leaves out people who are there already, first of all in to.
+func Once(to, cc []store.Person) (toOnce, ccOnce []store.Person) {
+	seen := map[string]bool{}
+	once := func(list []store.Person) (out []store.Person) {
+		for _, one := range list {
+			if key := strings.ToLower(one.Address); !seen[key] {
+				seen[key] = true
+				out = append(out, one)
+			}
+		}
+		return out
+	}
+	toOnce = once(to)
+	return toOnce, once(cc)
 }
 
 // Save puts a draft in the drafts folder.
