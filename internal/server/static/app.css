@@ -22,6 +22,8 @@ nav { order: 1; flex-basis: 100%; display: flex; justify-content: space-between;
 nav button { border: 0; background: none; color: var(--muted); padding: .3rem .5rem; white-space: nowrap; }
 nav button:hover { color: var(--text); }
 .badge { background: var(--orange); color: var(--ink); border-radius: 1rem; padding: 0 .45rem; margin-left: .35rem; font-size: .8em; font-weight: 700; }
+#services { flex: none; border: 0; background: none; color: var(--muted); font-size: 1.3rem; line-height: 1; padding: .3rem; }
+#services:hover { color: var(--text); }
 #art { position: absolute; width: 0; height: 0; }
 input, textarea, button {
   font: inherit; color: inherit; background: var(--theirs); border: 1px solid var(--line); border-radius: .7rem; padding: .45rem .7rem;
@@ -121,6 +123,7 @@ li.ticket.next { border: 2px solid var(--orange); }
 .end:last-child { text-align: right; }
 .end s { color: var(--muted); font-size: .85rem; font-weight: 400; }
 .state { font-weight: 700; color: var(--text); }
+.state.good { font-weight: 400; color: var(--muted); font-size: .85rem; }
 .state.bad { background: var(--orange); color: var(--ink); border-radius: .5rem; padding: .05rem .5rem; }
 .plane { font-size: 1.4rem; line-height: 1.5; }
 .ticket > .when { padding: .35rem .8rem; border-top: 1px dashed var(--line); }

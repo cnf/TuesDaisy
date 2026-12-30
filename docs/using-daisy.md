@@ -11,6 +11,9 @@ The bar at the top has:
 - **Memory**: what she knows, her settings, and what each cleanup did
 - **Approvals**: what she asked to change
 - **Search**: the whole log
+- **⚙ Services**: what is set up, whether it works, and how many requests went there, with
+  links to the dashboards. It shows no keys. The numbers are Daisy's own count, so other
+  programs that use the same account are not in it.
 
 ## Memory
 

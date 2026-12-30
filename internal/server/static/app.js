@@ -746,6 +746,56 @@ async function showProposals() {
 
 $("approvals").addEventListener("click", showProposals);
 
+// serviceState says how a service is doing, and whether that is bad news.
+function serviceState(s) {
+  if (s.last_failed && !(new Date(s.last_ok || 0) >= new Date(s.last_failed))) return [s.problem, true];
+  if (s.uncounted) return ["On", false];
+  return [s.last_ok ? "Works" : "Not used yet", false];
+}
+
+function serviceCount(s) {
+  if (s.uncounted) return "";
+  const failed = s.failed ? `, ${s.failed} failed` : "";
+  return `${s.today} requests today, ${s.month} this month${failed}`;
+}
+
+function serviceItem(s) {
+  const li = make("li", s.on ? "fetched" : "fetched past", make("b", "", s.name));
+  if (s.on) {
+    const [state, bad] = serviceState(s);
+    li.firstChild.append(" ", make("span", bad ? "state bad" : "state good", state));
+  }
+  li.append(make("span", "address", [s.for, s.on && s.detail].filter(Boolean).join(" · ")));
+  if (!s.on) {
+    li.append(make("span", "address", s.setting ? `set ${s.setting}` : "turn on under Timers, on each device"));
+    return li;
+  }
+  const last = s.last_ok ? `last worked ${stampOf(s.last_ok)}` : "";
+  li.append(make("span", "address", [serviceCount(s), s.allowance, last].filter(Boolean).join(" · ")));
+  if (/^https?:\/\//.test(s.dashboard || "")) {
+    const link = make("a", "address", "Dashboard");
+    link.href = s.dashboard;
+    link.target = "_blank";
+    link.rel = "noreferrer noopener";
+    li.append(link);
+  }
+  return li;
+}
+
+$("services").addEventListener("click", async () => {
+  try {
+    const { services, since } = await api("api/services");
+    const on = services.filter((s) => s.on), off = services.filter((s) => !s.on);
+    $("notify").hidden = true;
+    $("found").textContent = since ? `Services, counted since ${since}` : "Services";
+    $("hits").replaceChildren(...on.map(serviceItem), ...(off.length ? [heading("Not set up")] : []), ...off.map(serviceItem));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+});
+
 $("close").addEventListener("click", closeSearch);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeSearch();

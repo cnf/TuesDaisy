@@ -159,6 +159,19 @@ CREATE TABLE IF NOT EXISTS state (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS request_days (
+	service  TEXT NOT NULL,
+	day      TEXT NOT NULL,
+	requests INTEGER NOT NULL,
+	failed   INTEGER NOT NULL,
+	PRIMARY KEY (service, day)
+);
+CREATE TABLE IF NOT EXISTS request_last (
+	service TEXT PRIMARY KEY,
+	ok      INTEGER NOT NULL DEFAULT 0,
+	bad     INTEGER NOT NULL DEFAULT 0,
+	problem TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS hidden_cards (
 	id    TEXT PRIMARY KEY,
 	until INTEGER NOT NULL

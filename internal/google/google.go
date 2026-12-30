@@ -66,6 +66,13 @@ func New(key, calendarID string) (*Client, error) {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
+// Use has another transport carry the requests.
+func (c *Client) Use(t http.RoundTripper) {
+	if c != nil {
+		c.http.Transport = t
+	}
+}
+
 type moment struct {
 	Date     string `json:"date"`
 	DateTime string `json:"dateTime"`

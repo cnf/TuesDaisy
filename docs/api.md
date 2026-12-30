@@ -25,5 +25,6 @@ The other addresses are in [Getting started](getting-started.md).
 | `POST /api/proposals/ID/reject` | close it |
 | `GET /api/push` | public key for notifications |
 | `POST /api/push` | subscribe a browser, with its `PushSubscription` |
+| `GET /api/services` | services, whether they work, and requests sent to each |
 | `GET /api/fetches` | pages fetched, newest first |
 | `GET /api/cleanups` | what each cleanup added, changed and removed |
