@@ -22,7 +22,7 @@ func TestCalendars(t *testing.T) {
 	if err != nil || len(got) != 2 {
 		t.Fatal(got, err)
 	}
-	if got[0].Name != "family" || got[0].Ask != AskNever || got[1].Ask != AskAlways || got[1].For != "my own" || got[1].Key != "secret" {
+	if got[0].Name != "family" || got[0].Ask != AskNever || got[1].Ask != AskAlways || got[1].For != "my own" || got[1].Secret != "secret" {
 		t.Fatalf("%+v", got)
 	}
 	for text, want := range map[string]string{
@@ -41,6 +41,30 @@ func TestCalendars(t *testing.T) {
 		if _, err := read(t, text); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret-text") {
 			t.Errorf("%s: %v", text, err)
 		}
+	}
+	const dav = "[calendars.us]\ntype = \"caldav\"\nurl = \"https://x.test\"\nuser = \"me\"\npassword_env = \"KEY\"\ncalendar = \"Family\"\nfor = \"us\"\n"
+	got, err = read(t, dav)
+	if err != nil || len(got) != 1 || got[0].Secret != "secret" || got[0].Place() != "https://x.test me Family" {
+		t.Fatal(got, err)
+	}
+	for text, want := range map[string]string{
+		dav + "id = \"x\"\n":                                        "for the type google",
+		good + "user = \"x\"\n":                                     "for the type caldav",
+		strings.Replace(dav, "Family", "", 1):                       "all needed",
+		strings.Replace(dav, "calendars.us", "calendars.google", 1): "called google",
+		strings.Replace(dav, "KEY", "secret-text", 1):               "password_env must",
+	} {
+		if _, err := read(t, text); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret-text") {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "c.toml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Calendars("~/c.toml", nil); err != nil {
+		t.Fatal(err)
 	}
 	if got, err := Calendars("", nil); got != nil || err != nil {
 		t.Fatal(got, err)

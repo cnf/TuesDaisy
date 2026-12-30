@@ -98,8 +98,41 @@ Put them in a [configuration file](configuration.md#configuration-file), each wi
   use the same key if each is shared with that account.
 - **`ask`** is `always` if you leave it out. With `never`, a change is made at once in a
   reply to you, and listed under **Approvals**. After reading the web, or in a check, it
-  still waits for your tap. If Google cannot be reached, it is left there for you to approve.
+  still waits for your tap. If the calendar cannot be reached, it is left there for you to approve.
 - Keep `always` for a calendar where others can add events: a title could try to talk her
   into something.
 - A calendar set with `TUESDAISY_GOOGLE_CALENDAR` keeps working beside these, as `google`.
 - Events cannot move from one calendar to another. If one cannot be read, the rest still work.
+
+## An Apple calendar
+
+Daisy can write to a calendar in iCloud. It goes in the same file as
+[the others](#several-calendars), with the type `caldav`:
+
+    [calendars.family]
+    type = "caldav"
+    url = "https://caldav.icloud.com"
+    user = "me@example.com"
+    password_env = "TUESDAISY_ICLOUD_PASSWORD"
+    calendar = "Family"
+    for = "things my partner needs to know"
+
+1. Your Apple Account needs two-factor authentication. On
+   [account.apple.com](https://account.apple.com/), under **Sign-In and Security**, make an
+   **app-specific password**, and pass it as `TUESDAISY_ICLOUD_PASSWORD`.
+2. **`user`** is the address you sign in to Apple with.
+3. **`calendar`** is its name in the Calendar app, exactly. If it is not found, the log lists
+   the names there are.
+
+- **The password opens more than this calendar:** Apple uses such passwords for mail and
+  contacts too. That Daisy keeps to the one calendar is up to the program. Guard it like your
+  own password. To take it back, revoke it on the same page. Changing your Apple password
+  revokes it too.
+- **Events that repeat or have guests** are shown, but only you can change them.
+- **If you share the calendar,** the others see her changes, and Apple may notify them. Leave
+  `ask` at `always` there.
+- If the event changed after she proposed something, nothing is done.
+- It is read every 10 minutes, from a month back to 400 days ahead, held in memory only.
+
+Other CalDAV servers may work the same way, with their own `url`. It has to start with
+`https://`.

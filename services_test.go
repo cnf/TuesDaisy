@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"tuesdaisy/internal/archive"
+	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/google/googletest"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
@@ -27,7 +28,7 @@ func TestServicesShowNoSecrets(t *testing.T) {
 		"TUESDAISY_MODEL_URL": "http://me:hush@" + host + "/hush/v1", "TUESDAISY_MODEL": "m", "TUESDAISY_API_KEY": "hush",
 		"TUESDAISY_CALENDAR_URL": "TripIt=" + outside.URL + "/hush.ics," + outside.URL + "/hush2.ics", "TUESDAISY_FIRECRAWL_URL": outside.URL + "/?key=hush",
 		"TUESDAISY_BRAVE_API_KEY": "hush", "TUESDAISY_FLIGHTBYTE_KEY": "hush", "TUESDAISY_HOME_ASSISTANT_URL": outside.URL + "/hush",
-		"TUESDAISY_HOME_ASSISTANT_TOKEN": "hush", "TUESDAISY_HOME_ASSISTANT_SLEEP": "a.b=hush", "TUESDAISY_GOOGLE_KEY": "", "TUESDAISY_GOOGLE_CALENDAR": "",
+		"TUESDAISY_HOME_ASSISTANT_TOKEN": "hush", "TUESDAISY_HOME_ASSISTANT_SLEEP": "a.b=hush", "TUESDAISY_GOOGLE_KEY": "", "TUESDAISY_GOOGLE_CALENDAR": "", "TUESDAISY_CONFIG": "",
 	} {
 		t.Setenv(name, value)
 	}
@@ -131,6 +132,18 @@ func TestWritableCalendars(t *testing.T) {
 		if _, err := writable(); err == nil || !strings.Contains(err.Error(), "twice") {
 			t.Fatal(err)
 		}
+	}
+	t.Setenv("DAV_PASSWORD", "hush")
+	const dav = "[calendars.us]\ntype = \"caldav\"\nuser = \"me\"\npassword_env = \"DAV_PASSWORD\"\ncalendar = \"Family\"\nfor = \"us\"\n"
+	set("a", dav+"url = \"https://x.test\"\n")
+	if got, err := writable(); err != nil || len(got) != 2 || got[1].Name != "us" {
+		t.Fatal(got, err)
+	} else if s := outsideServices(&assistant.Assistant{Outside: got}); s[1].Name != "CalDAV calendar us" || s[1].Dashboard != "" || s[0].Name != "Google Calendar" {
+		t.Fatal(s)
+	}
+	set("a", dav+"url = \"http://x.test\"\n")
+	if _, err := writable(); err == nil || !strings.Contains(err.Error(), "https://") {
+		t.Fatal(err)
 	}
 	set("", "")
 	if _, err := writable(); err == nil {

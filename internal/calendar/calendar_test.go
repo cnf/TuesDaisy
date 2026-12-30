@@ -46,7 +46,7 @@ func parse(t *testing.T, text string, from, to time.Time) []Event {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := expand(cal, from, to)
+	out := Expand(cal, from, to)
 	Sort(out)
 	return out
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"tuesdaisy/internal/assistant"
+	"tuesdaisy/internal/caldav"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
@@ -39,6 +40,9 @@ func outsideServices(asst *assistant.Assistant) (out []server.Service) {
 		each.ID, each.On, each.Detail = outsideService(o.Name), true, "changes wait for your tap"
 		if o.Name != google.Name {
 			each.Name = "Google Calendar " + o.Name
+		}
+		if _, ok := o.Writable.(*caldav.Client); ok {
+			each.Name, each.Dashboard, each.Setting = "CalDAV calendar "+o.Name, "", "TUESDAISY_CONFIG"
 		}
 		if o.Direct {
 			each.Detail = "changes you ask for are made at once"

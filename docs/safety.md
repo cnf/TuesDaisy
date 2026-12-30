@@ -37,7 +37,7 @@ program and is exactly what will be done.
 - **To Firecrawl,** if set up: the addresses of the pages to read.
 - **To FlightByte:** the numbers, dates and airports of flights to look up.
 - **To Transitous:** the stations and times of trains to look up.
-- **To Google:** the changes to your calendars there.
+- **To Google, Apple or another calendar server:** the changes to your calendars there.
 - **To your phone's push service** (Apple, Google or Mozilla): notifications, encrypted.
 
 Keys, tokens and calendar links are not shown to the model, unless you type them into the
