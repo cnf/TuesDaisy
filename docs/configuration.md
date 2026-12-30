@@ -23,6 +23,7 @@ those by telling her.
 | `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
 | `TUESDAISY_FIRECRAWL_URL` | none | enables reading pages |
 | `TUESDAISY_FLIGHTBYTE_KEY` | none | enables [flight tracking](connections.md#flights) |
+| `TUESDAISY_TRAINS` | none | `transitous` enables [finding trains](connections.md#trains) |
 | `TUESDAISY_HOME_ASSISTANT_URL` | none | see [Home Assistant](connections.md#home-assistant) |
 | `TUESDAISY_HOME_ASSISTANT_TOKEN` | none | access token |
 | `TUESDAISY_HOME_ASSISTANT_SLEEP` | none | `entity=state` that means asleep, comma separated |

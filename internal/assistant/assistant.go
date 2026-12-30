@@ -19,6 +19,7 @@ import (
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/store"
+	"tuesdaisy/internal/trains"
 	"tuesdaisy/internal/web"
 )
 
@@ -53,7 +54,7 @@ type Replier interface {
 }
 
 // Assistant holds the conversation. Exported fields other than Calendars, Google,
-// Web, Flights, Home and Notify are required.
+// Web, Flights, Trains, Home and Notify are required.
 type Assistant struct {
 	Store        *store.Store
 	Archive      *archive.Archive
@@ -64,6 +65,7 @@ type Assistant struct {
 	Google       *google.Client  // one that can be written to, with the user's approval
 	Web          *web.Client
 	Flights      *flights.Client                        // knows of delays and gates
+	Trains       *trains.Client                         // finds journeys
 	Home         *home.Client                           // tells when the user sleeps and is at home
 	Notify       func(ctx context.Context, text string) // tells devices a timer sent something
 
@@ -313,8 +315,12 @@ func (a *Assistant) standing(now time.Time, due *store.Trigger) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	choice, err := a.choiceLines()
+	if err != nil {
+		return "", err
+	}
 	proposals, err := a.proposalLines(now)
-	return agenda + timerLines(waiting) + cardLines(cards) + signals + proposals, err
+	return agenda + timerLines(waiting) + cardLines(cards) + choice + signals + proposals, err
 }
 
 // prompt builds the request for one exchange: answering the newest message, or

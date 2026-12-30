@@ -56,7 +56,7 @@ func TestUpgradeKeepsEvents(t *testing.T) {
 	// Back to how version 6 had it.
 	for _, q := range []string{"ALTER TABLE events DROP COLUMN repeats", "ALTER TABLE events DROP COLUMN skips", "ALTER TABLE events DROP COLUMN remind",
 		"ALTER TABLE events DROP COLUMN lead", "ALTER TABLE triggers DROP COLUMN event",
-		"ALTER TABLE cards DROP COLUMN sky", "ALTER TABLE cards DROP COLUMN temp", "ALTER TABLE cards DROP COLUMN high", "ALTER TABLE cards DROP COLUMN low"} {
+		"ALTER TABLE cards DROP COLUMN sky", "ALTER TABLE cards DROP COLUMN temp", "ALTER TABLE cards DROP COLUMN high", "ALTER TABLE cards DROP COLUMN low", "ALTER TABLE cards DROP COLUMN trip"} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

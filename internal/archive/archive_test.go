@@ -145,7 +145,7 @@ func TestDamagedBackupRestoresNothing(t *testing.T) {
 	for name, bad := range map[string]string{
 		"no end line":    strings.Join(lines[:3], ""),
 		"record missing": lines[0] + lines[1] + lines[3],
-		"newer version":  strings.Replace(string(data), `"version":11`, `"version":12`, 1),
+		"newer version":  strings.Replace(string(data), `"version":12`, `"version":13`, 1),
 		"cut mid-line":   string(data[:len(data)-20]),
 	} {
 		b := open(t, t.TempDir())

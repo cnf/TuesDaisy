@@ -121,7 +121,8 @@ CREATE TABLE IF NOT EXISTS cards (
 	sky     TEXT NOT NULL DEFAULT '',
 	temp    INTEGER NOT NULL DEFAULT 0,
 	high    INTEGER NOT NULL DEFAULT 0,
-	low     INTEGER NOT NULL DEFAULT 0
+	low     INTEGER NOT NULL DEFAULT 0,
+	trip    TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS settings (
 	key     TEXT PRIMARY KEY,
@@ -171,6 +172,12 @@ CREATE TABLE IF NOT EXISTS request_last (
 	ok      INTEGER NOT NULL DEFAULT 0,
 	bad     INTEGER NOT NULL DEFAULT 0,
 	problem TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS choices (
+	id      TEXT PRIMARY KEY,
+	source  TEXT NOT NULL,
+	data    TEXT NOT NULL,
+	created INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS hidden_cards (
 	id    TEXT PRIMARY KEY,
@@ -235,6 +242,7 @@ func migrate(db *sql.DB) error {
 		{"cards", "temp", "INTEGER NOT NULL DEFAULT 0"},
 		{"cards", "high", "INTEGER NOT NULL DEFAULT 0"},
 		{"cards", "low", "INTEGER NOT NULL DEFAULT 0"},
+		{"cards", "trip", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		var n int
 		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", c.table, c.column).Scan(&n); err != nil {
@@ -247,7 +255,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 11")
+	_, err := db.Exec("PRAGMA user_version = 12")
 	return err
 }
 

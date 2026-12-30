@@ -34,6 +34,7 @@ program and is exactly what will be done.
 - **To Brave:** search queries. She is told to keep private details out of them.
 - **To Firecrawl:** the addresses of the pages to read.
 - **To FlightByte:** the numbers, dates and airports of flights to look up.
+- **To Transitous:** the stations and times of trains to look up.
 - **To Google:** the changes you approve.
 - **To your phone's push service** (Apple, Google or Mozilla): notifications, encrypted.
 

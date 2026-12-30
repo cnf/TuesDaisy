@@ -91,6 +91,7 @@ Later days have a heading of their own.
   after six. Otherwise it is a plain card.
 - **A flight** from [TripIt](calendars.md#let-her-read-yours) is drawn as a ticket. With
   [flight tracking](connections.md#flights) it shows delays and the gate.
+- **A train** you picked in the [train panel](connections.md#trains) is a ticket too.
 - Ask about an appointment further off and she can put that up too. The card follows
   her own and the shared calendar; an entry of yours that moves loses it.
 - A card goes when the event ends or the timer fires. If the end is not known, it

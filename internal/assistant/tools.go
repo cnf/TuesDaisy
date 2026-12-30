@@ -55,6 +55,7 @@ var tools = []json.RawMessage{
 			`"at":{"type":"string","description":"the time it is about, such as a departure; yyyy-mm-dd HH:MM; omit if none"},`+
 			`"url":{"type":"string","description":"where it came from; needed if it is from the web"},`+
 			skyHelp()+
+			`"trip":{"type":"string","description":"id of a train journey that was found; the title and times then come from it"},`+
 			`"event_start":{"type":"string","description":"start of an event in any calendar, as listed"},"replaces":{"type":"string","description":"card id"}`, `"title","until"`),
 	tool("remove_card", "Take one of your cards off the screen.", `"id":{"type":"string"}`, `"id"`),
 	tool("change_setting", "Change one of your settings, only when the user asks for it. "+settingsHelp(), `"key":{"type":"string"},"value":{"type":"string"}`, `"key","value"`),
@@ -96,6 +97,8 @@ type input struct {
 	High         *float64 `json:"high"`
 	Low          *float64 `json:"low"`
 	Flight       string   `json:"flight"`
+	Trip         string   `json:"trip"`
+	Arrive       bool     `json:"arrive"`
 	InMinutes    int      `json:"in_minutes"`
 }
 
@@ -116,6 +119,7 @@ type turn struct {
 	brief      bool   // the morning brief is part of this turn
 	proposed   int
 	flights    int // looked up
+	trains     int // searches
 }
 
 func (t *turn) ref(id string) string {
@@ -200,6 +204,10 @@ func (a *Assistant) lookUp(ctx context.Context, t *turn, name string, in input) 
 		return a.fetch(ctx, t, in.URL)
 	case "flight_status":
 		return a.flightStatus(ctx, t, in)
+	case "train_search":
+		return a.trainSearch(ctx, t, in)
+	case "suggest_option":
+		return a.suggest(in.ID)
 	}
 	return "", fmt.Errorf("no tool %q", name)
 }

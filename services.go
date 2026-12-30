@@ -22,6 +22,7 @@ func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 	// An event that is gone or has changed, and a flight that is not known yet.
 	asst.Google.Use(meter.Transport("google", http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
 	asst.Flights.Use(meter.Transport(server.FlightService, http.StatusNotFound))
+	asst.Trains.Use(meter.Transport("transitous"))
 	asst.Home.Use(meter.Transport("home"))
 	asst.Web.BraveTransport, asst.Web.FirecrawlTransport = meter.Transport("brave"), meter.Transport("firecrawl")
 	return meter
@@ -63,6 +64,7 @@ func services(asst *assistant.Assistant) []server.Service {
 		server.Service{ID: "firecrawl", Name: "Firecrawl", For: "reading web pages", On: asst.Web.CanFetch(), Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL"},
 		server.Service{ID: server.FlightService, Name: "FlightByte", For: "flight delays and gates", On: asst.Flights != nil,
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY"},
+		server.Service{ID: "transitous", Name: "Transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS"},
 		server.Service{ID: "home", Name: "Home Assistant", For: "whether you sleep and are at home", On: asst.Home != nil, Detail: homeHost,
 			Dashboard: homeRoot, Setting: "TUESDAISY_HOME_ASSISTANT_URL"},
 		server.Service{ID: server.PushService, Name: "Notifications", For: "messages to your devices"},
