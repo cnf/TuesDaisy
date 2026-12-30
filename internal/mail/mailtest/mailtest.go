@@ -21,8 +21,8 @@ import (
 	"tuesdaisy/internal/mail"
 )
 
-// Fake is one mailbox with the folders INBOX, Receipts, Private, Archive and
-// Trash.
+// Fake is one mailbox with the folders INBOX, Receipts, Private, Archive, Drafts
+// and Trash.
 type Fake struct {
 	t    *testing.T
 	user *imapmemserver.User
@@ -32,7 +32,7 @@ type Fake struct {
 func New(t *testing.T, name string) (*Fake, *mail.Account) {
 	t.Helper()
 	user := imapmemserver.NewUser("me@mail.test", "pw")
-	for _, folder := range []string{"INBOX", "Receipts", "Private", "Archive", "Trash"} {
+	for _, folder := range []string{"INBOX", "Receipts", "Private", "Archive", "Drafts", "Trash"} {
 		if err := user.Create(folder, nil); err != nil {
 			t.Fatal(err)
 		}

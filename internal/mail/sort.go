@@ -218,7 +218,7 @@ func special(f *imap.ListData) bool {
 	}
 	return slices.ContainsFunc(parts, func(part string) bool {
 		return slices.Contains([]string{"[gmail]", "[google mail]", "[googlemail]", "trash", "bin", "junk", "junk e-mail", "junk email", "spam",
-			"deleted", "deleted items", "deleted messages"}, strings.ToLower(strings.TrimSpace(part)))
+			"deleted", "deleted items", "deleted messages", "drafts"}, strings.ToLower(strings.TrimSpace(part)))
 	})
 }
 

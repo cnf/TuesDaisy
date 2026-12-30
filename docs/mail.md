@@ -1,8 +1,8 @@
 # Mail
 
-Daisy can read your mail and tell you about it, and [sort it](#let-her-sort-it) if you allow
-that. She cannot send, answer or delete anything: the program has no code for it. It works with Gmail, Zoho, iCloud and others that
-offer IMAP.
+Daisy can read your mail and tell you about it. If you allow it she can also
+[sort it](#let-her-sort-it) and [write drafts](#let-her-write-drafts). She cannot send or delete
+anything: the program has no code for it. It works with Gmail, Zoho, iCloud and others that offer IMAP.
 
 ## Set it up
 
@@ -39,7 +39,7 @@ Most providers want an **app password**, made for one program:
   [app-specific password](calendars.md#an-apple-calendar) as for a calendar.
 
 Such a password opens the **whole mailbox**, and may be able to send. That Daisy keeps to
-these folders, and to reading and sorting, is up to the program. Guard it like your own password, and revoke it at your
+these folders, and to reading, sorting and drafts, is up to the program. Guard it like your own password, and revoke it at your
 provider to take it back.
 
 ## What to expect
@@ -93,6 +93,22 @@ mark it as read or unread. Ask "label these as Receipts" or "archive the newslet
 - **Labels** work at Gmail only. Elsewhere a mail is in one folder, so she can move it.
 - **To take a label off,** its folder must be in `folders`.
 - **To undo** something, look under **Approvals** for what was done and where the mail came from.
+
+## Let her write drafts
+
+This needs `access = "write"` too. Ask "write a reply to Lena that eight is fine" or "draft a mail to
+the plumber about the boiler".
+
+- **You see the whole draft first,** with everyone it is addressed to. It always waits for your tap,
+  whatever `ask` says. Check the addresses: a sender can have replies go elsewhere.
+- **Then it is in your drafts folder.** Change it and send it from your own mail program. She cannot
+  send it.
+- **For another version,** ask again. She cannot change or delete a saved draft, so remove the old one
+  yourself.
+- **Plain text only,** without attachments or the text of the mail it answers.
+- **Without an address** the draft is addressed to nobody, and you fill that in.
+- **At Gmail** the folder must be shown to mail programs: **Show in IMAP** next to Drafts, under Labels
+  in the settings.
 
 ## Safety
 
