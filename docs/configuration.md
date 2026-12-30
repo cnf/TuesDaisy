@@ -36,13 +36,13 @@ those by telling her.
 
 Optional, in [TOML](https://toml.io), and for now only for
 [several calendars to write to](calendars.md#several-calendars). Set `TUESDAISY_CONFIG` to its
-path. It is read at the start, and a mistake in it stops the start. It holds no secrets, only
+path, which may start with `~/`. It is read at the start, and a mistake in it stops the start. It holds no secrets, only
 the names of the variables that do. In a container, mount it as well.
 
 ## Secrets
 
 These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_CALENDAR_URL`, `TUESDAISY_GOOGLE_KEY`,
-`TUESDAISY_BRAVE_API_KEY` (or `BRAVE_API_KEY`), `TUESDAISY_FLIGHTBYTE_KEY` and `TUESDAISY_HOME_ASSISTANT_TOKEN`.
+`TUESDAISY_BRAVE_API_KEY` (or `BRAVE_API_KEY`), the variables you name in the configuration file, `TUESDAISY_FLIGHTBYTE_KEY` and `TUESDAISY_HOME_ASSISTANT_TOKEN`.
 [secretspec](https://secretspec.dev) can keep them in your keyring:
 
     secretspec set TUESDAISY_CALENDAR_URL

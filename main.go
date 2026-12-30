@@ -23,6 +23,7 @@ import (
 
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
+	"tuesdaisy/internal/caldav"
 	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/config"
 	"tuesdaisy/internal/flights"
@@ -180,23 +181,30 @@ func writable() (out []assistant.Outside, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("TUESDAISY_GOOGLE_*: %w", err)
 	}
-	names := map[string]string{} // by calendar ID
+	names := map[string]string{} // by place
 	if first != nil {
-		out = append(out, assistant.Outside{Client: first, For: "my actual appointments"})
+		out = append(out, assistant.Outside{Name: google.Name, Writable: first, For: "my actual appointments"})
 		names[id] = google.Name
 	}
 	for _, c := range listed {
-		if other, ok := names[c.ID]; ok || (first != nil && c.Name == google.Name) {
+		if other, ok := names[c.Place()]; ok || (first != nil && c.Name == google.Name) {
 			return nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q is there twice, also as %q", c.Name, cmp.Or(other, google.Name))
 		}
-		names[c.ID] = c.Name
-		client, err := google.New(c.Name, c.Key, c.ID)
+		names[c.Place()] = c.Name
+		client, err := connect(c)
 		if err != nil {
 			return nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
 		}
-		out = append(out, assistant.Outside{Client: client, For: c.For, Direct: c.Ask == config.AskNever})
+		out = append(out, assistant.Outside{Name: c.Name, Writable: client, For: c.For, Direct: c.Ask == config.AskNever})
 	}
 	return out, nil
+}
+
+func connect(c config.Calendar) (assistant.Writable, error) {
+	if c.Type == config.CalDAV {
+		return caldav.New(c.Name, c.URL, c.User, c.Secret, c.Calendar)
+	}
+	return google.New(c.Name, c.Secret, c.ID)
 }
 
 // newAssistant sets the assistant up from the environment.

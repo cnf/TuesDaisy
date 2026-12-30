@@ -5,19 +5,34 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/store"
 )
 
 const decideTimeout = 40 * time.Second
 
+// Writable is a calendar on some service.
+type Writable interface {
+	Refresh(ctx context.Context, now time.Time) error
+	Events(from, to time.Time) []calendar.Event
+	Event(id string, loc *time.Location) (calendar.Event, bool)
+	Without(events []calendar.Event) []calendar.Event
+	Problem(now, from, to time.Time) string
+	Get(ctx context.Context, id string, loc *time.Location) (calendar.Entry, error)
+	Write(ctx context.Context, r store.Remote) error
+	Use(t http.RoundTripper)
+}
+
 // Outside is a calendar of the user's that can be written to.
 type Outside struct {
-	*google.Client
+	Name string
+	Writable
 	For string // what belongs in it, in the user's words
 	// Direct has what the user asks for in the chat done without a tap.
 	Direct bool
@@ -70,7 +85,7 @@ func (a *Assistant) target(name string, in input) (o Outside, there bool, err er
 	if name == "calendar_add" {
 		return wanted, known, nil
 	}
-	i := slices.IndexFunc(a.Outside, func(o Outside) bool { return strings.HasPrefix(in.ID, google.Prefix(o.Name)) })
+	i := slices.IndexFunc(a.Outside, func(o Outside) bool { return strings.HasPrefix(in.ID, calendar.Prefix(o.Name)) })
 	if i >= 0 {
 		o, there = a.Outside[i], true
 	}
@@ -139,7 +154,7 @@ func (a *Assistant) planOutside(ctx context.Context, o Outside, name string, in 
 	if err != nil {
 		return alteration{}, err
 	}
-	r := &store.Remote{Calendar: o.Name, Op: "remove", ID: strings.TrimPrefix(in.ID, google.Prefix(o.Name)), ETag: old.ETag}
+	r := &store.Remote{Calendar: o.Name, Op: "remove", ID: strings.TrimPrefix(in.ID, calendar.Prefix(o.Name)), ETag: old.ETag}
 	once := ""
 	if old.Series {
 		once = " on that date only"
@@ -206,7 +221,7 @@ func (a *Assistant) writeOutside(id string, r store.Remote) error {
 	ctx, cancel := context.WithTimeout(context.Background(), decideTimeout)
 	defer cancel()
 	switch err := o.Write(ctx, r); {
-	case errors.Is(err, google.ErrChanged):
+	case errors.Is(err, calendar.ErrChanged):
 		return errors.Join(ErrOutdated, a.Store.Outdate(id, a.Now()))
 	case err != nil:
 		return fmt.Errorf("%w: %w", ErrNotReached, err)

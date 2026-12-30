@@ -21,23 +21,9 @@ const (
 	// Name is what a calendar is called that was set up without a name.
 	Name = "google"
 
-	daysBack, daysAhead = 31, 400 // what is kept in memory
-	staleAfter          = 2 * time.Hour
-	maxPages            = 20
-	fields              = "id,etag,status,summary,location,start,end,recurringEventId,iCalUID,attendees(self),attendeesOmitted,eventType"
+	maxPages = 20
+	fields   = "id,etag,status,summary,location,start,end,recurringEventId,iCalUID,attendees(self),attendeesOmitted,eventType"
 )
-
-// ErrChanged is returned when an event is not as it was when the change was
-// proposed.
-var ErrChanged = errors.New("the event has changed since")
-
-// Prefix marks the IDs of the events in the calendar of that name.
-func Prefix(name string) string {
-	if name == Name {
-		return "g:"
-	}
-	return name + ":"
-}
 
 // Client is one calendar. A nil Client has none.
 type Client struct {
@@ -47,11 +33,10 @@ type Client struct {
 	auth auth
 	http http.Client
 
-	mu       sync.Mutex
-	items    []item // last good copy
-	read     time.Time
-	from, to time.Time
-	removed  map[string]bool // UIDs of what was removed here
+	mu      sync.Mutex
+	items   []item // last good copy
+	seen    calendar.Copy
+	removed map[string]bool // UIDs of what was removed here
 }
 
 // New takes a name, the JSON key of a service account and the ID of a calendar.
@@ -104,7 +89,7 @@ type item struct {
 }
 
 func (i item) event(name string, loc *time.Location) (calendar.Event, error) {
-	e := calendar.Event{ID: Prefix(name) + i.ID, UID: i.UID, Calendar: name, Title: calendar.Plain(i.Summary), Location: calendar.Plain(i.Location),
+	e := calendar.Event{ID: calendar.Prefix(name) + i.ID, UID: i.UID, Calendar: name, Title: calendar.Plain(i.Summary), Location: calendar.Plain(i.Location),
 		Tentative: i.Status == "tentative", AllDay: i.Start.Date != ""}
 	layout, start, end := time.RFC3339, i.Start.DateTime, i.End.DateTime
 	if e.AllDay {
@@ -122,8 +107,8 @@ func (c *Client) Refresh(ctx context.Context, now time.Time) error {
 	if c == nil {
 		return nil
 	}
-	from, to := now.AddDate(0, 0, -daysBack), now.AddDate(0, 0, daysAhead)
-	q := url.Values{"singleEvents": {"true"}, "maxResults": {"2500"}, "timeMin": {from.Format(time.RFC3339)}, "timeMax": {to.Format(time.RFC3339)},
+	span := calendar.NewCopy(now)
+	q := url.Values{"singleEvents": {"true"}, "maxResults": {"2500"}, "timeMin": {span.From.Format(time.RFC3339)}, "timeMax": {span.To.Format(time.RFC3339)},
 		"fields": {"nextPageToken,items(" + fields + ")"}}
 	var all []item
 	for range maxPages {
@@ -138,7 +123,7 @@ func (c *Client) Refresh(ctx context.Context, now time.Time) error {
 		if page.Next == "" {
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			c.items, c.read, c.from, c.to = all, now, from, to
+			c.items, c.seen = all, span
 			return nil
 		}
 		q.Set("pageToken", page.Next)
@@ -168,7 +153,7 @@ func (c *Client) Event(id string, loc *time.Location) (calendar.Event, bool) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	i := slices.IndexFunc(c.items, func(i item) bool { return Prefix(c.Name)+i.ID == id && i.Status != "cancelled" })
+	i := slices.IndexFunc(c.items, func(i item) bool { return calendar.Prefix(c.Name)+i.ID == id && i.Status != "cancelled" })
 	if i < 0 {
 		return calendar.Event{}, false
 	}
@@ -185,12 +170,13 @@ func (c *Client) Without(events []calendar.Event) []calendar.Event {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	here := map[string]bool{}
+	for uid := range c.removed {
+		here[uid] = true
+	}
 	for _, i := range c.items {
 		here[i.UID] = true
 	}
-	return slices.DeleteFunc(events, func(e calendar.Event) bool {
-		return e.UID != "" && (here[e.UID] || c.removed[e.UID]) && e.End.After(c.from) && e.Start.Before(c.to)
-	})
+	return c.seen.Without(events, here)
 }
 
 // Problem says why the copy cannot be trusted for the time up to to, or "".
@@ -200,49 +186,33 @@ func (c *Client) Problem(now, from, to time.Time) string {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	which := "The user's calendar '" + c.Name + "'"
-	switch {
-	case c.read.IsZero():
-		return which + " could not be read, so do not assume they are free."
-	case now.Sub(c.read) > staleAfter:
-		return which + " was last read " + c.read.Local().Format("2006-01-02 15:04") + " and may be out of date."
-	case from.Before(c.from) || to.After(c.to):
-		return which + " is only known from " + c.from.Format(time.DateOnly) + " to " + c.to.Format(time.DateOnly) + "."
-	}
-	return ""
-}
-
-// Entry is an event as it is right now, ready to be changed.
-type Entry struct {
-	store.Event
-	ETag   string
-	Series bool // one date of a repeating event
+	return c.seen.Problem(c.Name, now, from, to)
 }
 
 // Get asks Google for an event, by its ID with the prefix. It refuses those that
 // are not the user's alone.
-func (c *Client) Get(ctx context.Context, id string, loc *time.Location) (Entry, error) {
-	i, err := c.get(ctx, strings.TrimPrefix(id, Prefix(c.Name)))
+func (c *Client) Get(ctx context.Context, id string, loc *time.Location) (calendar.Entry, error) {
+	i, err := c.get(ctx, strings.TrimPrefix(id, calendar.Prefix(c.Name)))
 	if err != nil {
-		return Entry{}, err
+		return calendar.Entry{}, err
 	}
 	if i.Status == "cancelled" {
-		return Entry{}, errors.New("that event was removed")
+		return calendar.Entry{}, errors.New("that event was removed")
 	}
 	if len(i.Attendees) > 0 || i.Omitted {
-		return Entry{}, errors.New("that event has guests, so only the user can change it, in Google Calendar")
+		return calendar.Entry{}, errors.New("that event has guests, so only the user can change it, in Google Calendar")
 	}
 	if i.Type != "" && i.Type != "default" {
-		return Entry{}, fmt.Errorf("that is a %s entry, which only the user can change, in Google Calendar", i.Type)
+		return calendar.Entry{}, fmt.Errorf("that is a %s entry, which only the user can change, in Google Calendar", i.Type)
 	}
 	e, err := i.event(c.Name, loc)
 	if err != nil {
-		return Entry{}, err
+		return calendar.Entry{}, err
 	}
 	if e.Title == "" {
 		e.Title = "(no title)"
 	}
-	out := Entry{ETag: i.ETag, Series: i.Series != "", Event: store.Event{UID: id, Calendar: c.Name, Title: e.Title, Location: e.Location, Tentative: e.Tentative}}
+	out := calendar.Entry{ETag: i.ETag, Series: i.Series != "", Event: store.Event{UID: id, Calendar: c.Name, Title: e.Title, Location: e.Location, Tentative: e.Tentative}}
 	if e.AllDay {
 		out.Start, out.End = e.Start.Format(time.DateOnly), e.End.AddDate(0, 0, -1).Format(time.DateOnly)
 	} else {
@@ -257,7 +227,7 @@ func (c *Client) get(ctx context.Context, id string) (i item, err error) {
 }
 
 // Write carries out a change that the user has approved. Doing it again after it
-// went through is harmless. It returns ErrChanged if the event is not as it was.
+// went through is harmless. It returns calendar.ErrChanged if the event is not as it was.
 func (c *Client) Write(ctx context.Context, r store.Remote) error {
 	// Google would tell guests by default.
 	quiet := url.Values{"sendUpdates": {"none"}}
@@ -289,7 +259,7 @@ func (c *Client) change(ctx context.Context, r store.Remote, q url.Values) error
 	err = c.call(ctx, http.MethodPatch, r.ID, q, r.ETag, body, nil)
 	switch status(err) {
 	case http.StatusNotFound, http.StatusGone:
-		return ErrChanged
+		return calendar.ErrChanged
 	case http.StatusPreconditionFailed:
 		// An earlier try may have got through without us hearing of it.
 		if now, err := c.get(ctx, r.ID); err != nil {
@@ -297,7 +267,7 @@ func (c *Client) change(ctx context.Context, r store.Remote, q url.Values) error
 		} else if now.like(r) {
 			return nil
 		}
-		return ErrChanged
+		return calendar.ErrChanged
 	}
 	return err
 }
@@ -305,7 +275,7 @@ func (c *Client) change(ctx context.Context, r store.Remote, q url.Values) error
 func (c *Client) remove(ctx context.Context, r store.Remote, q url.Values) error {
 	// Read first, for the UID that feeds know it by.
 	uid := ""
-	if e, ok := c.Event(Prefix(c.Name)+r.ID, time.UTC); ok {
+	if e, ok := c.Event(calendar.Prefix(c.Name)+r.ID, time.UTC); ok {
 		uid = e.UID
 	}
 	err := c.call(ctx, http.MethodDelete, r.ID, q, r.ETag, nil, nil)
@@ -313,7 +283,7 @@ func (c *Client) remove(ctx context.Context, r store.Remote, q url.Values) error
 	case http.StatusNotFound, http.StatusGone:
 		err = nil // gone is what was asked for
 	case http.StatusPreconditionFailed:
-		return ErrChanged
+		return calendar.ErrChanged
 	}
 	if err != nil {
 		return err

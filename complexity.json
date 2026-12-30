@@ -12,7 +12,7 @@
     "internal/assistant/tools.go#forget": 16,
     "internal/assistant/tools.go#run": 24,
     "internal/assistant/triggers.go#schedule": 22,
-    "internal/calendar/calendar.go#expand": 23,
+    "internal/calendar/calendar.go#Expand": 23,
     "internal/server/static/app.js#memoryItems": 17,
     "internal/store/notes.go#Related": 55,
     "internal/store/notes.go#fill": 22,

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"tuesdaisy/internal/caldav/caldavtest"
 	"tuesdaisy/internal/google/googletest"
 	"tuesdaisy/internal/store"
 )
@@ -13,7 +14,7 @@ func withGoogle(t *testing.T) (*fixture, *googletest.Fake) {
 	t.Helper()
 	f := setup(t) // Monday 2027-06-07 12:00
 	fake, client := googletest.New(t)
-	f.Outside = []Outside{{Client: client, For: "appointments"}}
+	f.Outside = []Outside{{Name: client.Name, Writable: client, For: "appointments"}}
 	timed := func(day, from, to string) googletest.Event {
 		at := func(clock string) googletest.Event {
 			_, start, _, err := when(day+" "+clock, f.now.Location())
@@ -202,7 +203,7 @@ func TestCalendarWithoutATap(t *testing.T) {
 	f, fake := withGoogle(t)
 	withWeb(t, f)
 	family, client := googletest.Named(t, "family")
-	f.Outside = append(f.Outside, Outside{Client: client, For: "for my partner too", Direct: true})
+	f.Outside = append(f.Outside, Outside{Name: client.Name, Writable: client, For: "for my partner too", Direct: true})
 	if err := client.Refresh(t.Context(), f.now); err != nil {
 		t.Fatal(err)
 	}
@@ -270,6 +271,33 @@ func TestOlderProposalIsForGoogle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := f.Decide("p-old", true); err != nil || fake.Get("dentist") != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCalDAVCalendar(t *testing.T) {
+	f := setup(t) // Monday 2027-06-07 12:00
+	fake, client := caldavtest.New(t, "family")
+	f.Outside = []Outside{{Name: "family", Writable: client, For: "for my partner too"}}
+	if got := f.do(t, "calendar_add", `{"title":"Dinner","start":"2027-06-13 19:00","calendar":"family"}`); !strings.Contains(got, "not done yet") || fake.Writes() != 0 {
+		t.Fatal(got)
+	}
+	if err := f.Decide(f.proposals(t)[0].ID, true); err != nil || len(fake.Names()) != 1 {
+		t.Fatal(err)
+	}
+	id := "family:" + fake.Names()[0]
+	if got := f.do(t, "calendar_list", `{"from":"2027-06-07","to":"2027-06-20"}`); !strings.Contains(got, "Sun 2027-06-13 19:00-20:00: Dinner ["+id+", family]") {
+		t.Fatal(got)
+	}
+	f.do(t, "calendar_change", `{"id":"`+id+`","start":"2027-06-13 20:00"}`)
+	if p := f.proposals(t)[0]; p.Text != "Change: Sun 2027-06-13 19:00-20:00: Dinner (your calendar 'family')\nto: Sun 2027-06-13 20:00-21:00: Dinner (your calendar 'family')" {
+		t.Fatal(p.Text)
+	}
+	if err := f.Decide(f.proposals(t)[0].ID, true); err != nil || fake.Writes() != 2 {
+		t.Fatal(err)
+	}
+	f.do(t, "calendar_cancel", `{"id":"`+id+`","reason":"r"}`)
+	if err := f.Decide(f.proposals(t)[0].ID, true); err != nil || len(fake.Names()) != 0 {
 		t.Fatal(err)
 	}
 }

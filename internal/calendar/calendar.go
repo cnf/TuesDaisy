@@ -265,7 +265,7 @@ func (f *Feeds) Events(from, to time.Time) []Event {
 	var out []Event
 	for _, one := range f.feeds {
 		if one.cal != nil {
-			for _, e := range expand(one.cal, from, to) {
+			for _, e := range Expand(one.cal, from, to) {
 				e.Feed = one.name
 				out = append(out, e)
 			}
@@ -310,8 +310,8 @@ func Plain(text string) string {
 	return text
 }
 
-// expand lists the occurrences in a feed within [from, to).
-func expand(cal *ical.Calendar, from, to time.Time) []Event {
+// Expand lists the occurrences in a feed within [from, to).
+func Expand(cal *ical.Calendar, from, to time.Time) []Event {
 	loc := from.Location()
 	// Occurrences that were moved or edited are listed separately.
 	replaced := map[string]bool{}
