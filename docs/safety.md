@@ -9,6 +9,7 @@
 | Save, change or drop a note | done | needs your tap |
 | Anything in a calendar of yours | needs your tap, unless you [set otherwise](calendars.md#several-calendars) | needs your tap |
 | Search the web, open a page | done | done; after mail, not possible |
+| Sort mail | needs your tap; adding a label, unless you [set otherwise](mail.md#let-her-sort-it) | the same |
 | Set a reminder or check | done | after mail, only reminders; a check: one, three in a row at most; the brief: several |
 | Put up a card | done | done, naming its source if it came from the web |
 | Erase, cancel timers, change settings | done | not possible |

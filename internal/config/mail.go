@@ -27,12 +27,42 @@ type Mail struct {
 	Folders     []string `toml:"folders"`
 	For         string   `toml:"for"`
 	Check       string   `toml:"check"`
+	Access      string   `toml:"access"`
+	Ask         string   `toml:"ask"` // empty if it can only be read
 
 	Password string `toml:"-"` // what the variable holds
 }
 
 // Brief reports whether she may look without being asked, for the morning brief.
 func (m Mail) Brief() bool { return m.Check == checkBrief }
+
+// Sorts reports whether she may sort mail, which never deletes any.
+func (m Mail) Sorts() bool { return m.Access == accessWrite }
+
+// FreeLabels reports whether adding a label that exists needs no tap.
+func (m Mail) FreeLabels() bool { return m.Sorts() && m.Ask != AskAlways }
+
+// rules fills in and checks what Daisy may do. Unlike a calendar, mail can only
+// be read unless the user says otherwise.
+func (m *Mail) rules() error {
+	if m.Access == "" {
+		m.Access = accessRead
+	}
+	switch {
+	case m.Access != accessRead && m.Access != accessWrite:
+		return errors.New(`access must be "read" or "write"`)
+	case m.Access == accessRead && m.Ask != "":
+		return errors.New(`ask is for accounts with access = "write"`)
+	case m.Access == accessRead:
+		return nil
+	case m.Ask == "":
+		m.Ask = AskAlways
+	}
+	if m.Ask != AskAlways && m.Ask != AskSmart && m.Ask != AskNever {
+		return errors.New(`ask must be "always", "smart" or "never"`)
+	}
+	return nil
+}
 
 func (m *Mail) check(getenv func(string) string) (err error) {
 	m.For = strings.Join(strings.Fields(m.For), " ")
@@ -60,6 +90,9 @@ func (m *Mail) check(getenv func(string) string) (err error) {
 		if slices.Contains(m.Folders[:i], folder) {
 			return fmt.Errorf("the folder %q is there twice", folder)
 		}
+	}
+	if err := m.rules(); err != nil {
+		return err
 	}
 	m.Password, err = secret("password_env", m.PasswordEnv, getenv)
 	return err

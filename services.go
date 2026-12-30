@@ -69,6 +69,9 @@ func mailServices(asst *assistant.Assistant) (out []server.Service) {
 		if m.Brief {
 			when = "when you ask, and in the morning brief"
 		}
+		if m.Sorts {
+			when += "; she can sort it"
+		}
 		out = append(out, server.Service{ID: mailService + m.Name, Name: "Mail " + m.Name, For: "reading your mail", On: true, Detail: when})
 	}
 	return out

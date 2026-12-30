@@ -126,7 +126,13 @@ func (a *Assistant) alterOutside(ctx context.Context, t *turn, o Outside, name s
 	if t.readWeb || (!o.Direct && (!o.Smart || !a.askedFor(ctx, t, plan, o))) {
 		return a.propose(t, plan)
 	}
-	done, err := a.makeDirect(t, plan)
+	done, err := a.makeDirect(t, plan, "the calendar '"+o.Name+"'", func(id string) error {
+		if err := a.writeOutside(id, *plan.change.Remote); err != nil {
+			return err
+		}
+		a.reread(o.Name)
+		return nil
+	})
 	if err != nil || name == "calendar_add" {
 		return done, err
 	}
@@ -134,8 +140,8 @@ func (a *Assistant) alterOutside(ctx context.Context, t *turn, o Outside, name s
 }
 
 // makeDirect makes a change without asking. It is a proposal first, so that it is
-// on record, and the user can try again if the calendar is out of reach.
-func (a *Assistant) makeDirect(t *turn, plan alteration) (string, error) {
+// on record, and the user can try again if the place it is for is out of reach.
+func (a *Assistant) makeDirect(t *turn, plan alteration, place string, write func(id string) error) (string, error) {
 	// Nobody can tap on it meanwhile.
 	a.deciding.Lock()
 	defer a.deciding.Unlock()
@@ -146,11 +152,11 @@ func (a *Assistant) makeDirect(t *turn, plan alteration) (string, error) {
 	if again {
 		return alreadyProposed(p.ID), nil
 	}
-	err = a.writeOutside(p.ID, *plan.change.Remote)
+	err = write(p.ID)
 	if errors.Is(err, ErrNotReached) {
-		log.Printf("calendar: %v", err)
+		log.Printf("%s: %v", place, err)
 		t.proposed++
-		return "not done, as the calendar could not be reached. " + waits(p.ID), nil
+		return "not done, as " + place + " could not be reached. " + waits(p.ID), nil
 	}
 	if err != nil {
 		return "", err
@@ -158,8 +164,7 @@ func (a *Assistant) makeDirect(t *turn, plan alteration) (string, error) {
 	if err := a.Store.MarkDirect(p.ID, a.Now()); err != nil {
 		return "", err
 	}
-	a.reread(plan.change.Remote.Calendar)
-	return "done in the calendar '" + plan.change.Remote.Calendar + "'", nil
+	return "done in " + place, nil
 }
 
 // planOutside works out a change to one of the user's calendars.
