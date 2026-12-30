@@ -54,9 +54,10 @@ type Change struct {
 // Remote is a change to an event in a calendar outside the database. It is only
 // kept here, in a proposal; Apply refuses it.
 type Remote struct {
-	Op   string // "add", "change" or "remove"
-	ID   string
-	ETag string // the version it was proposed for
+	Calendar string `json:",omitempty"` // its name; older ones have none, there was only "google"
+	Op       string // "add", "change" or "remove"
+	ID       string
+	ETag     string // the version it was proposed for
 	// What a change leaves alone is nil or empty. Start and End are as in Event.
 	Title, Location *string
 	Start, End      string

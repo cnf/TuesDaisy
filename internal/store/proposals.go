@@ -14,6 +14,7 @@ const (
 	Approved = "approved"
 	Rejected = "rejected"
 	Outdated = "outdated" // approved, but what it was about had changed
+	Direct   = "direct"   // done at once, as the user has allowed for that calendar
 )
 
 // Proposal is a change that waits for the user's word. It stays on record.
@@ -89,6 +90,12 @@ func (s *Store) Reject(id string, now time.Time) (bool, error) {
 // Outdate closes a pending proposal that can no longer be carried out.
 func (s *Store) Outdate(id string, now time.Time) error {
 	_, err := decide(s.db, id, Outdated, now)
+	return err
+}
+
+// MarkDirect records that a change was made without asking.
+func (s *Store) MarkDirect(id string, now time.Time) error {
+	_, err := decide(s.db, id, Direct, now)
 	return err
 }
 

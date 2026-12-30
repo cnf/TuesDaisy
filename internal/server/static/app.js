@@ -64,7 +64,7 @@ function timerText(t, due) {
 function proposalState(p) {
   if (p.status === "pending") return `Daisy asks. Open until ${stampOf(p.expires_at)}.`;
   if (p.status === "expired") return "Expired, not done";
-  const what = { approved: "Approved, done", rejected: "Rejected", outdated: "Not done: it had changed since" }[p.status];
+  const what = { approved: "Approved, done", rejected: "Rejected", outdated: "Not done: it had changed since", direct: "Done at once" }[p.status];
   return `${what} · ${stampOf(p.decided_at)}`;
 }
 

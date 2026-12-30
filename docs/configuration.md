@@ -18,6 +18,7 @@ those by telling her.
 | `TUESDAISY_DATA` | `~/.local/share/tuesdaisy` | database and forget journal |
 | `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
 | `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links as `LINK` or `NAME=LINK`, comma separated |
+| `TUESDAISY_CONFIG` | none | path of the [configuration file](#configuration-file) |
 | `TUESDAISY_GOOGLE_CALENDAR` | none | ID of the Google calendar to write to |
 | `TUESDAISY_GOOGLE_KEY` | none | contents of the service account's JSON key |
 | `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
@@ -31,6 +32,13 @@ those by telling her.
 | `TUESDAISY_PUSH_CONTACT` | a placeholder | your address, for push services |
 | `TUESDAISY_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
 
+## Configuration file
+
+Optional, in [TOML](https://toml.io), and for now only for
+[several calendars to write to](calendars.md#several-calendars). Set `TUESDAISY_CONFIG` to its
+path. It is read at the start, and a mistake in it stops the start. It holds no secrets, only
+the names of the variables that do. In a container, mount it as well.
+
 ## Secrets
 
 These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_CALENDAR_URL`, `TUESDAISY_GOOGLE_KEY`,
@@ -41,7 +49,8 @@ These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_CALENDAR_URL`, `TUESDAISY_GO
     secretspec set TUESDAISY_GOOGLE_KEY --from-file key.json
     secretspec run -- ./build/tuesdaisy
 
-`set` replaces the old value.
+`set` replaces the old value. A variable of your own, for a second key, has to be added to
+`secretspec.toml` first.
 
 ## Backups
 

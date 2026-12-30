@@ -43,6 +43,12 @@ type Fake struct {
 // New starts one, and a client for it.
 func New(t *testing.T) (*Fake, *google.Client) {
 	t.Helper()
+	return Named(t, google.Name)
+}
+
+// Named does the same for a calendar with a name.
+func Named(t *testing.T, name string) (*Fake, *google.Client) {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +67,7 @@ func New(t *testing.T) (*Fake, *google.Client) {
 		t.Fatal(err)
 	}
 	f.Key = string(file)
-	c, err := google.New(f.Key, "me@mail.test")
+	c, err := google.New(name, f.Key, "me@mail.test")
 	if err != nil {
 		t.Fatal(err)
 	}

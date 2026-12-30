@@ -29,10 +29,14 @@ var fetchPage = tool("fetch_page", "Read a web page. Only addresses the user wro
 // toolset is what the model may call, given what is configured.
 func (a *Assistant) toolset() []json.RawMessage {
 	out := tools[:len(tools):len(tools)]
-	if a.Google != nil {
+	if len(a.Outside) > 0 {
+		names := `"enum":["own","shared"`
+		for _, o := range a.Outside {
+			names += `,"` + o.Name + `"`
+		}
 		out = slices.Clone(out)
 		for i := range out {
-			out[i] = bytes.ReplaceAll(out[i], []byte(`"enum":["own","shared"]`), []byte(`"enum":["own","shared","google"]`))
+			out[i] = bytes.ReplaceAll(out[i], []byte(`"enum":["own","shared"]`), []byte(names+"]"))
 		}
 	}
 	if a.Web.CanSearch() {

@@ -112,8 +112,9 @@ change to notes or events that comes out of either is proposed first.
   expires.
 - **Approvals** keeps the record of what was asked and what became of it. Forgetting a
   message, note or event takes along what was proposed about it.
-- What you ask for in the chat yourself is done at once, except in your Google
-  calendar: every change there needs the tap.
+- What you ask for in the chat yourself is done at once, except in your own calendars:
+  changes there need the tap, unless you [set otherwise](calendars.md#several-calendars).
+  Those made without a tap are listed here too.
 
 ## Attitude and settings
 

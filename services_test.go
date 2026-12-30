@@ -5,11 +5,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"tuesdaisy/internal/archive"
+	"tuesdaisy/internal/google/googletest"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
 )
@@ -97,5 +99,41 @@ func TestServicesShowNoSecrets(t *testing.T) {
 		if (s.ID == "pages" && !s.On) || (s.ID == "firecrawl" && s.On) {
 			t.Errorf("without Firecrawl: %+v", s)
 		}
+	}
+}
+
+func TestWritableCalendars(t *testing.T) {
+	fake, _ := googletest.New(t)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	set := func(id, text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("TUESDAISY_CONFIG", path)
+		t.Setenv("TUESDAISY_GOOGLE_KEY", fake.Key)
+		t.Setenv("TUESDAISY_GOOGLE_CALENDAR", id)
+	}
+	one := func(name, id, more string) string {
+		return "[calendars." + name + "]\ntype = \"google\"\nid = \"" + id + "\"\nkey_env = \"TUESDAISY_GOOGLE_KEY\"\nfor = \"x\"\n" + more
+	}
+	set("a", one("family", "b", "ask = \"never\"\n"))
+	got, err := writable()
+	if err != nil || len(got) != 2 || got[0].Name != "google" || got[0].Direct || got[1].Name != "family" || !got[1].Direct {
+		t.Fatal(got, err)
+	}
+	set("", one("family", "b", ""))
+	if got, err := writable(); err != nil || len(got) != 1 || got[0].Direct {
+		t.Fatal(got, err)
+	}
+	for _, text := range []string{one("family", "a", ""), one("google", "b", "")} {
+		set("a", text)
+		if _, err := writable(); err == nil || !strings.Contains(err.Error(), "twice") {
+			t.Fatal(err)
+		}
+	}
+	set("", "")
+	if _, err := writable(); err == nil {
+		t.Fatal("a key without a calendar is accepted")
 	}
 }

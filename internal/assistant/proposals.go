@@ -54,14 +54,10 @@ func harmless(c store.Change) bool {
 
 // alter changes notes or events, or proposes to.
 func (a *Assistant) alter(ctx context.Context, t *turn, name string, in input) (string, error) {
-	if there, err := forGoogle(name, in); err != nil {
+	if o, there, err := a.target(name, in); err != nil {
 		return "", err
 	} else if there {
-		plan, err := a.planGoogle(ctx, name, in)
-		if err != nil {
-			return "", err
-		}
-		return a.propose(t, plan)
+		return a.alterOutside(ctx, t, o, name, in)
 	}
 	var plan alteration
 	var err error
@@ -141,8 +137,10 @@ func eventDetail(s store.Event, loc *time.Location) string {
 		return text + " (shared calendar)"
 	case google.Name:
 		return text + " (your Google calendar)"
+	case "own", "":
+		return text + " (Daisy's calendar)"
 	}
-	return text + " (Daisy's calendar)"
+	return text + " (your calendar '" + s.Calendar + "')"
 }
 
 func changeText(occurrence string, from, to store.Event, loc *time.Location) string {
@@ -156,41 +154,60 @@ func changeText(occurrence string, from, to store.Event, loc *time.Location) str
 // propose puts a change to the user. Only a tap on the page carries it out;
 // nothing that is said in the chat does.
 func (a *Assistant) propose(t *turn, plan alteration) (string, error) {
-	all, err := a.Proposals()
+	p, again, err := a.record(t, plan)
 	if err != nil {
 		return "", err
 	}
+	if again {
+		return alreadyProposed(p.ID), nil
+	}
+	t.proposed++
+	return "not done yet: this needs the user's approval. " + waits(p.ID), nil
+}
+
+func alreadyProposed(id string) string {
+	return "already proposed as " + id + "; it waits for the user's tap"
+}
+
+func waits(id string) string {
+	return "Proposed as " + id +
+		"; they see it with an Approve and a Reject button. Only that tap does it, so do not ask them to answer yes, and do not say it is done."
+}
+
+// record stores a change as a proposal. again says that the same one was waiting
+// already, and returns that.
+func (a *Assistant) record(t *turn, plan alteration) (p store.Proposal, again bool, err error) {
+	all, err := a.Proposals()
+	if err != nil {
+		return p, false, err
+	}
 	now, waiting := a.Now(), 0
-	for _, p := range all {
-		if p.Status == store.Pending {
+	for _, old := range all {
+		if old.Status == store.Pending {
 			waiting++
 		}
-		if p.Text != plan.text {
+		if old.Text != plan.text {
 			continue
 		}
-		if p.Status == store.Pending {
-			return "already proposed as " + p.ID + "; it waits for the user's tap", nil
+		if old.Status == store.Pending {
+			return store.Proposal{ID: old.ID}, true, nil
 		}
 		// If the user asks for it in the chat they have changed their mind.
-		if t.readWeb && p.Status == store.Rejected && now.Sub(p.Decided) < proposalLasts {
-			return "", errors.New("the user rejected exactly this; leave it unless they bring it up")
+		if t.readWeb && old.Status == store.Rejected && now.Sub(old.Decided) < proposalLasts {
+			return p, false, errors.New("the user rejected exactly this; leave it unless they bring it up")
 		}
 	}
 	if waiting >= maxProposals {
-		return "", fmt.Errorf("%d proposals are waiting already; leave it for now", waiting)
+		return p, false, fmt.Errorf("%d proposals are waiting already; leave it for now", waiting)
 	}
 	data, err := json.Marshal(plan.change)
 	if err != nil {
-		return "", err
+		return p, false, err
 	}
-	p := store.Proposal{ID: store.NewID("p"), Created: now.UTC().Truncate(time.Millisecond), Expires: now.Add(proposalLasts).UTC().Truncate(time.Millisecond),
+	p = store.Proposal{ID: store.NewID("p"), Created: now.UTC().Truncate(time.Millisecond), Expires: now.Add(proposalLasts).UTC().Truncate(time.Millisecond),
 		Source: t.current, Text: plan.text, Change: string(data), Status: store.Pending}
-	if _, err := a.Store.PutProposal(p); err != nil {
-		return "", err
-	}
-	t.proposed++
-	return "not done yet: this needs the user's approval. Proposed as " + p.ID +
-		"; they see it with an Approve and a Reject button. Only that tap does it, so do not ask them to answer yes, and do not say it is done.", nil
+	_, err = a.Store.PutProposal(p)
+	return p, false, err
 }
 
 // notice tells about proposals made while the user was not there.
@@ -253,7 +270,7 @@ func (a *Assistant) carryOut(p store.Proposal, now time.Time) error {
 		return err
 	}
 	if change.Remote != nil {
-		return a.writeGoogle(p.ID, *change.Remote)
+		return a.approveOutside(p.ID, *change.Remote)
 	}
 	// It takes effect now, which also keeps it out of this day's system prompt.
 	created := now.UTC().Truncate(time.Millisecond)
@@ -296,6 +313,8 @@ func (a *Assistant) proposalLines(now time.Time) (string, error) {
 			status = "waits for the user's tap, not done"
 		case store.Outdated:
 			status = "not done, as it had changed"
+		case store.Direct:
+			status = "done at once"
 		}
 		fmt.Fprintf(&b, "- %s: %s\n", status, strings.ReplaceAll(p.Text, "\n", " "))
 	}
