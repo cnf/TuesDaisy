@@ -12,6 +12,7 @@ import (
 const (
 	checkAsked = "asked"
 	checkBrief = "brief"
+	checkNew   = "new" // and for the brief
 )
 
 const maxFolders = 10
@@ -34,7 +35,10 @@ type Mail struct {
 }
 
 // Brief reports whether she may look without being asked, for the morning brief.
-func (m Mail) Brief() bool { return m.Check == checkBrief }
+func (m Mail) Brief() bool { return m.Check == checkBrief || m.Check == checkNew }
+
+// New reports whether she looks for new mail all day.
+func (m Mail) New() bool { return m.Check == checkNew }
 
 // Sorts reports whether she may sort mail, which never deletes any.
 func (m Mail) Sorts() bool { return m.Access == accessWrite }
@@ -81,8 +85,8 @@ func (m *Mail) check(getenv func(string) string) (err error) {
 		return errors.New("user is missing")
 	case len([]rune(m.For)) > maxFor:
 		return fmt.Errorf("for must be at most %d characters", maxFor)
-	case m.Check != checkAsked && m.Check != checkBrief:
-		return errors.New(`check must be "asked" or "brief"`)
+	case m.Check != checkAsked && !m.Brief():
+		return errors.New(`check must be "asked", "brief" or "new"`)
 	case len(m.Folders) > maxFolders || slices.Contains(m.Folders, ""):
 		return fmt.Errorf("folders must name at most %d folders", maxFolders)
 	}

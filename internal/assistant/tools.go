@@ -117,9 +117,11 @@ type turn struct {
 	readWeb bool // outside text has been shown to the model
 	// readMail says that some of it was mail, which must not get out.
 	readMail         bool
-	mails, mailLists int      // opened and asked for
-	sorts            int      // changes to mail
-	web              []string // addresses that text came from
+	mails, mailLists int // opened and asked for
+	sorts            int // changes to mail
+	// listed says when all new mail of an account was looked at.
+	listed map[string]time.Time
+	web    []string // addresses that text came from
 	// unattended marks a check the model runs on its own, depth how many such
 	// checks led to it.
 	unattended bool

@@ -216,7 +216,7 @@ func mailboxes() (out []*mail.Account, err error) {
 		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
 	}
 	for _, m := range file.Mail {
-		out = append(out, &mail.Account{Name: m.Name, Server: m.Server, User: m.User, Password: m.Password, Folders: m.Folders, For: m.For, Brief: m.Brief(),
+		out = append(out, &mail.Account{Name: m.Name, Server: m.Server, User: m.User, Password: m.Password, Folders: m.Folders, For: m.For, Brief: m.Brief(), New: m.New(),
 			Sorts: m.Sorts(), FreeLabels: m.FreeLabels()})
 	}
 	return out, nil
@@ -360,6 +360,7 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	asst.Timers(ctx)
 	asst.Listen(ctx)
 	asst.Track(ctx)
+	asst.Watch(ctx)
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for {
