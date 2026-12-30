@@ -82,6 +82,8 @@ Later days have a heading of their own.
 - **The weather** is drawn at the bottom of the leaf, if she knows the kind of weather, the
   temperature, and the day's high and low. It fades from two hours old and is gone
   after six. Otherwise it is a plain card.
+- **A flight** from [TripIt](calendars.md#let-her-read-yours) is drawn as a ticket. It does not
+  know about delays.
 - Ask about an appointment further off and she can put that up too. The card follows
   her own and the shared calendar; an entry of yours that moves loses it.
 - A card goes when the event ends or the timer fires. If the end is not known, it

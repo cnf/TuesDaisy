@@ -47,6 +47,7 @@ type Event struct {
 	Repeat    string // rule it comes from; our own events only
 	Remind    bool   // our own events only
 	Lead      int    // minutes before the start
+	Flight    Flight // empty unless a feed says it is one
 }
 
 // Overlaps reports whether the event falls partly within [from, to).
@@ -319,7 +320,7 @@ func expand(cal *ical.Calendar, from, to time.Time) []Event {
 		}
 		e := Event{
 			UID: plain(event, ical.PropUID), Title: plain(event, ical.PropSummary), Location: plain(event, ical.PropLocation),
-			AllDay: len(startProp.Value) == len(dateValue),
+			AllDay: len(startProp.Value) == len(dateValue), Flight: flightOf(event),
 		}
 		status, _ := event.Status()
 		e.Tentative = status == ical.EventTentative

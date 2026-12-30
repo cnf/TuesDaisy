@@ -234,7 +234,36 @@ function small(c, parts) {
   return line;
 }
 
+function ticketEnd(code, city, at, terminal, gate) {
+  const stand = [terminal && `Terminal ${terminal}`, gate && `Gate ${gate}`].filter(Boolean).join(" · ");
+  return make("div", "end", make("b", "", code), make("span", "when", city || ""), make("time", "", at), make("span", "when", stand));
+}
+
+// ticket draws a flight. Both times are local to their airport.
+function ticket(c, next) {
+  const f = c.flight;
+  const plane = make("span", "plane", "✈\uFE0E");
+  plane.setAttribute("aria-label", "to");
+  plane.setAttribute("role", "img");
+  const li = make("li", next ? "ticket next" : "ticket",
+    make("div", "stub", make("b", "", f.number), make("span", "", f.airline || ""), hideButton(c)),
+    make("div", "route", ticketEnd(f.from, f.from_city, f.depart, f.from_terminal, f.from_gate), plane, ticketEnd(f.to, f.to_city, f.arrive, f.to_terminal, f.to_gate)));
+  if (c.rest) li.append(make("div", "when", c.rest));
+  return li;
+}
+
+// flying replaces a flight's times, which this device would show in its own zone.
+function flying(c, now) {
+  if (!c.flight) return {};
+  const at = new Date(c.at), minutes = Math.ceil((at - now) / 60000);
+  if (minutes <= 0) return { flight: c.flight, rest: "Under way, if on time", time: `lands ${c.flight.arrive} local time, if on time` };
+  const soon = minutes < 60 ? `in ${minutes} min` : "";
+  const on = day(at) === day(now) ? "" : `${dayName(day(at), now)} `;
+  return { flight: c.flight, rest: soon && `Leaves ${soon}`, time: [`${on}${c.flight.depart} local time`, soon].filter(Boolean).join(", ") };
+}
+
 function cardItem(c, next) {
+  if (c.flight) return ticket(c, next);
   const body = make("div", "body", make("div", "title", c.title));
   if (c.text) body.append(make("div", "title", c.text));
   body.append(small(c, [c.rest, c.location, c.asOf]));
@@ -305,6 +334,7 @@ function cardView(c, now) {
     id: c.id,
     title: ({ check: "⏰ Check: ", remind: "⏰ " }[c.kind] || "") + c.title + (c.tentative ? " (tentative)" : ""),
     time: cardTime(c, now), hour, rest,
+    ...flying(c, now),
     on: day(at > now ? at : now),
     ...written(c, now),
     ahead: timed && at > now,
