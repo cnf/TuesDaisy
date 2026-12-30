@@ -119,6 +119,9 @@ li.ticket.next { border: 2px solid var(--orange); }
 .end b { font-size: 1.7rem; line-height: 1.2; }
 .end time { font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .end:last-child { text-align: right; }
+.end s { color: var(--muted); font-size: .85rem; font-weight: 400; }
+.state { font-weight: 700; color: var(--text); }
+.state.bad { background: var(--orange); color: var(--ink); border-radius: .5rem; padding: .05rem .5rem; }
 .plane { font-size: 1.4rem; line-height: 1.5; }
 .ticket > .when { padding: .35rem .8rem; border-top: 1px dashed var(--line); }
 /* The weather: the sky is the card. */

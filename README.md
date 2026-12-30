@@ -34,7 +34,7 @@ rest fade, and can search everything that was ever said.
 - [Getting started](docs/getting-started.md): run it, and put it on your phone
 - [Using Daisy](docs/using-daisy.md): memory, timers, the brief, cards, approvals
 - [Calendars](docs/calendars.md): yours, hers, and Google
-- [Web and Home Assistant](docs/connections.md)
+- [Web, flights and Home Assistant](docs/connections.md)
 - [Safety and privacy](docs/safety.md): what she may do, and what the model sees
 - [Configuration](docs/configuration.md): all variables, and backups
 - [Nix](nix/README.md): home-manager and NixOS modules

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/store"
 )
 
@@ -43,6 +44,7 @@ type Card struct {
 
 	Weather store.Weather   `json:"weather,omitzero"`
 	Flight  calendar.Flight `json:"flight,omitzero"`
+	Live    *flights.Status `json:"live,omitempty"` // how that flight is doing
 
 	own  string    // ID of the assistant's card behind it, if any
 	over time.Time // when what it stands for is over, if that is after Expires
@@ -133,7 +135,7 @@ func (a *Assistant) ownCards(now time.Time) ([]Card, error) {
 			if e == nil {
 				continue
 			}
-			c = eventCard(*e)
+			c = a.flightCard(*e)
 			c.over = c.Expires
 			if s.Expires.Before(c.Expires) {
 				c.Expires = s.Expires
@@ -310,7 +312,7 @@ func (a *Assistant) allCards(now time.Time) ([]Card, error) {
 	if err != nil {
 		return nil, err
 	}
-	events, err := a.calendarEvents(now.Add(-openEnded), now.Add(cardsAhead))
+	events, err := a.calendarEvents(now.Add(-flightLate), now.Add(cardsAhead)) // a late flight is still on
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +333,7 @@ func (a *Assistant) allCards(now time.Time) ([]Card, error) {
 	// The assistant's own planning is not for the user, unless it put up a card.
 	events = slices.DeleteFunc(events, func(e calendar.Event) bool { return e.Calendar == "own" })
 	for _, e := range events {
-		add(eventCard(e))
+		add(a.flightCard(e))
 	}
 	for _, t := range waiting {
 		if t.At.Before(now.Add(cardsAhead)) {

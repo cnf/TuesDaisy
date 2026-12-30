@@ -234,9 +234,31 @@ function small(c, parts) {
   return line;
 }
 
-function ticketEnd(code, city, at, terminal, gate) {
-  const stand = [terminal && `Terminal ${terminal}`, gate && `Gate ${gate}`].filter(Boolean).join(" · ");
-  return make("div", "end", make("b", "", code), make("span", "when", city || ""), make("time", "", at), make("span", "when", stand));
+function ticketEnd(e) {
+  const stand = [e.terminal && `Terminal ${e.terminal}`, e.gate && `Gate ${e.gate}`, e.belt && `Belt ${e.belt}`].filter(Boolean).join(" · ");
+  const time = make("time", "", e.clock);
+  if (e.planned && e.planned !== e.clock) time.append(" ", make("s", "", e.planned));
+  return make("div", "end", make("b", "", e.airport), make("span", "when", e.city || ""), time, make("span", "when", stand));
+}
+
+// ends are both ends of a flight: as planned, and what is known now on top.
+function ends(c) {
+  const f = c.flight, known = (e) => Object.fromEntries(Object.entries(e || {}).filter(([, v]) => v));
+  return [
+    { airport: f.from, city: f.from_city, clock: f.depart, terminal: f.from_terminal, gate: f.from_gate, ...known(c.live?.from) },
+    { airport: f.to, city: f.to_city, clock: f.arrive, terminal: f.to_terminal, gate: f.to_gate, ...known(c.live?.to) },
+  ];
+}
+
+const phases = { departed: "Left the gate", en_route: "In the air", landed: "Landed", arrived: "Arrived" };
+
+// flightState says how a flight is doing, and whether that is bad news.
+function flightState(live) {
+  if (live.cancelled) return ["Cancelled", true];
+  if (live.diverted) return ["Diverted", true];
+  if (phases[live.phase]) return [phases[live.phase], false];
+  if (live.from.delay >= 15) return [`Delayed ${live.from.delay} min`, true];
+  return [live.from.delay >= 5 ? `${live.from.delay} min late` : "On time", false];
 }
 
 // ticket draws a flight. Both times are local to their airport.
@@ -247,19 +269,27 @@ function ticket(c, next) {
   plane.setAttribute("role", "img");
   const li = make("li", next ? "ticket next" : "ticket",
     make("div", "stub", make("b", "", f.number), make("span", "", f.airline || ""), hideButton(c)),
-    make("div", "route", ticketEnd(f.from, f.from_city, f.depart, f.from_terminal, f.from_gate), plane, ticketEnd(f.to, f.to_city, f.arrive, f.to_terminal, f.to_gate)));
-  if (c.rest) li.append(make("div", "when", c.rest));
+    make("div", "route", ticketEnd(c.ends[0]), plane, ticketEnd(c.ends[1])));
+  const foot = make("div", "when", [c.rest, c.checked].filter(Boolean).join(" · "));
+  if (c.state) foot.prepend(make("span", c.state[1] ? "state bad" : "state", c.state[0]), " ");
+  if (foot.textContent) li.append(foot);
   return li;
 }
 
 // flying replaces a flight's times, which this device would show in its own zone.
 function flying(c, now) {
   if (!c.flight) return {};
-  const at = new Date(c.at), minutes = Math.ceil((at - now) / 60000);
-  if (minutes <= 0) return { flight: c.flight, rest: "Under way, if on time", time: `lands ${c.flight.arrive} local time, if on time` };
+  const at = new Date(c.at), minutes = Math.ceil((at - now) / 60000), live = c.live;
+  const [from, to] = ends(c);
+  const out = { flight: c.flight, ends: [from, to], state: live && flightState(live), checked: live && `checked ${clock(new Date(live.checked))}` };
+  if (live?.cancelled) return { ...out, rest: "", time: "cancelled" };
+  if (minutes <= 0) {
+    const maybe = live ? "" : ", if on time";
+    return { ...out, rest: live ? "" : `Under way${maybe}`, time: `lands ${to.clock} local time${maybe}` };
+  }
   const soon = minutes < 60 ? `in ${minutes} min` : "";
   const on = day(at) === day(now) ? "" : `${dayName(day(at), now)} `;
-  return { flight: c.flight, rest: soon && `Leaves ${soon}`, time: [`${on}${c.flight.depart} local time`, soon].filter(Boolean).join(", ") };
+  return { ...out, rest: soon && `Leaves ${soon}`, time: [`${on}${from.clock} local time`, soon].filter(Boolean).join(", ") };
 }
 
 function cardItem(c, next) {

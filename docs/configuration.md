@@ -22,6 +22,7 @@ those by telling her.
 | `TUESDAISY_GOOGLE_KEY` | none | contents of the service account's JSON key |
 | `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
 | `TUESDAISY_FIRECRAWL_URL` | none | enables reading pages |
+| `TUESDAISY_FLIGHTBYTE_KEY` | none | enables [flight tracking](connections.md#flights) |
 | `TUESDAISY_HOME_ASSISTANT_URL` | none | see [Home Assistant](connections.md#home-assistant) |
 | `TUESDAISY_HOME_ASSISTANT_TOKEN` | none | access token |
 | `TUESDAISY_HOME_ASSISTANT_SLEEP` | none | `entity=state` that means asleep, comma separated |
@@ -32,7 +33,7 @@ those by telling her.
 ## Secrets
 
 These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_CALENDAR_URL`, `TUESDAISY_GOOGLE_KEY`,
-`TUESDAISY_BRAVE_API_KEY` (or `BRAVE_API_KEY`) and `TUESDAISY_HOME_ASSISTANT_TOKEN`.
+`TUESDAISY_BRAVE_API_KEY` (or `BRAVE_API_KEY`), `TUESDAISY_FLIGHTBYTE_KEY` and `TUESDAISY_HOME_ASSISTANT_TOKEN`.
 [secretspec](https://secretspec.dev) can keep them in your keyring:
 
     secretspec set TUESDAISY_CALENDAR_URL
