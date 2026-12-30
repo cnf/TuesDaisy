@@ -190,7 +190,11 @@ func (a *Assistant) noteCard(t *turn, in input, card *store.Card) (err error) {
 		if len(t.web) > 0 {
 			card.Text = "" // it could come from a page, which the card would not name
 		}
-		return a.tripCard(card, in.Trip)
+		c, j, err := a.option(in.Trip)
+		if err != nil {
+			return err
+		}
+		return a.tripCard(card, c, j)
 	}
 	card.Expires = weatherEnd(*card)
 	if in.At != "" {
@@ -229,32 +233,45 @@ func (a *Assistant) showCard(t *turn, in input) (string, error) {
 			return "", err
 		}
 	}
+	if err := a.place(card, shown, in.Replaces, maxOwnCards); err != nil {
+		return "", err
+	}
+	if card.Trip != "" {
+		return "on screen as " + card.ID, a.closeChoice()
+	}
+	return "on screen as " + card.ID + in.plainNote(card.Weather), nil
+}
+
+// place puts a card up in place of another one, if that is given, and of those
+// about the same thing. A limit holds for how many there can be, unless it is 0.
+func (a *Assistant) place(card store.Card, shown, instead string, limit int) error {
+	now := a.Now()
 	up, err := a.ownCards(now)
 	if err != nil {
-		return "", err
+		return err
 	}
 	stored, err := a.Store.Cards()
 	if err != nil {
-		return "", err
+		return err
 	}
-	if in.Replaces != "" && !slices.ContainsFunc(up, func(c Card) bool { return c.own == in.Replaces }) {
-		return "", fmt.Errorf("no card %q of yours is up", in.Replaces)
+	if instead != "" && !slices.ContainsFunc(up, func(c Card) bool { return c.own == instead }) {
+		return fmt.Errorf("no card %q of yours is up", instead)
 	}
 	// A second card about the same thing is an update, asked for or not.
 	var replaces []string
 	for _, s := range stored {
-		if s.ID == in.Replaces || (s.Event == card.Event && strings.EqualFold(s.Title, card.Title)) {
+		if s.ID == instead || (s.Event == card.Event && strings.EqualFold(s.Title, card.Title)) {
 			replaces = append(replaces, s.ID)
 		}
 	}
 	left := slices.DeleteFunc(up, func(c Card) bool { return slices.Contains(replaces, c.own) })
-	if len(left) >= maxOwnCards {
-		return "", fmt.Errorf("you already have %d cards up; replace or remove one", maxOwnCards)
+	if limit > 0 && len(left) >= limit {
+		return fmt.Errorf("you already have %d cards up; replace or remove one", limit)
 	}
 	if err := a.Store.SetCard(card, replaces, now); err != nil {
-		return "", err
+		return err
 	}
-	return "on screen as " + card.ID + in.plainNote(card.Weather), a.Store.ShowCard(shown)
+	return a.Store.ShowCard(shown)
 }
 
 // findEvent finds the event that starts at start, by title if there are more.

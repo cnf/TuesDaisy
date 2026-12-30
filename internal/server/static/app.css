@@ -135,6 +135,42 @@ li.ticket.next { border: 2px solid var(--orange); }
 .note { padding: 0 .8rem .4rem; overflow-wrap: anywhere; }
 .plane { font-size: 1.4rem; line-height: 1.5; }
 .ticket > .when { padding: .35rem .8rem; border-top: 1px dashed var(--line); }
+/* What there is to pick from, between the chat and the message box. */
+#choice { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 55dvh; margin: 0 1rem; background: var(--theirs); border: 2px solid var(--blue); border-radius: .8rem; overflow: hidden; }
+#choice .bar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .6rem; padding: .4rem .5rem .4rem .8rem; color: var(--text); border-bottom: 1px solid var(--line); }
+#choosing { overflow-wrap: anywhere; }
+#source { grid-row: 2; line-height: 1.3; }
+#source a { text-decoration: underline; }
+#picker { min-height: 0; display: flex; }
+#options { flex: 1; min-width: 0; overflow-y: auto; }
+#detail { display: none; }
+.on { padding: .25rem .8rem; background: var(--mine); font-size: .85rem; font-weight: 600; }
+.more { display: block; width: 100%; border: 0; border-radius: 0; background: none; color: var(--muted); padding: .35rem; font-size: .9rem; }
+.choice-item { border-bottom: 1px solid var(--line); }
+.option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .6rem; width: 100%; padding: .5rem .8rem; border: 0; border-radius: 0; background: none; text-align: left; }
+.option:hover { background: var(--mine); }
+.option:focus-visible { outline-offset: -2px; }
+.picked > .option { box-shadow: inset 4px 0 var(--orange); background: var(--mine); }
+.option .state { justify-self: start; font-size: .8rem; }
+.times { grid-column: 1 / -1; display: flex; align-items: center; gap: .7rem; }
+.times time { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+#choice s { color: var(--muted); font-size: .8em; font-weight: 400; }
+.ride { flex: 1; display: flex; align-items: center; gap: 3px; }
+.ride i { flex: 1 1 4px; height: 6px; border-radius: 3px; background: var(--blue); }
+.ride .wait { height: 0; border-top: 3px dotted var(--muted); background: none; border-radius: 0; }
+.trip { padding: .7rem .8rem; }
+.stop { display: grid; grid-template-columns: 5.2rem 1rem minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+.stop time { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stop b { overflow-wrap: anywhere; }
+.dot { position: relative; z-index: 1; width: 1rem; height: 1rem; border-radius: 50%; background: var(--blue); }
+.leave .dot { background: var(--theirs); border: 3px solid var(--blue); }
+.train-leg { position: relative; }
+.train-leg::before { content: ""; position: absolute; left: 6.05rem; top: .8rem; bottom: .8rem; width: 4px; background: var(--blue); }
+.about { margin-left: 7.2rem; padding: .2rem 0 .5rem; color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.about summary { cursor: pointer; }
+.change { margin-left: 6.05rem; padding: .35rem 0 .35rem .95rem; border-left: 4px dotted var(--muted); }
+.foot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-top: .7rem; }
+.use { background: var(--orange); border-color: var(--orange); color: var(--ink); font-weight: 700; }
 /* The weather: the sky is the card. */
 #sky { flex: none; display: grid; grid-template-columns: 4.7rem minmax(0, 1fr) auto; gap: 0 .8rem; align-items: center; padding: .8rem 1.1rem; background: var(--sky); color: var(--on-sky); line-height: 1.35; }
 #sky > svg { width: 4.7rem; height: 4.7rem; }
@@ -156,12 +192,18 @@ li.ticket.next { border: 2px solid var(--orange); }
   #sky.w-cloud, #sky.w-fog { --cloud: #b4c0ca; --drop: #8494a8; }
 }
 @media (min-width: 60rem) {
-  body { display: grid; max-width: 76rem; grid-template: auto minmax(0, 1fr) auto auto / 20.6rem minmax(0, 1fr); }
+  body { display: grid; max-width: 76rem; grid-template: auto minmax(0, 1fr) auto auto auto / 20.6rem minmax(0, 1fr); }
   body > * { grid-column: 2; }
   body > header { grid-row: 1; }
   body > main, body > #results { grid-row: 2; }
-  body > #status { grid-row: 3; }
-  body > #compose { grid-row: 4; }
+  body > #choice { grid-row: 3; }
+  body > #status { grid-row: 4; }
+  body > #compose { grid-row: 5; }
+  #choice .bar { grid-template-columns: auto minmax(0, 1fr) auto; }
+  #source { grid-row: 1; grid-column: 2; text-align: right; }
+  #options { flex: 0 0 21rem; border-right: 1px solid var(--line); }
+  #options .trip { display: none; }
+  #detail { display: block; flex: 1; min-width: 0; overflow-y: auto; }
   body > #cards { grid-column: 1; grid-row: 1 / -1; min-height: 0; display: flex; margin: 1.2rem 0 calc(.6rem + env(safe-area-inset-bottom)) 1.2rem; border-radius: .9rem; }
   #strip { display: none; }
   #leaf, #strip[aria-expanded="true"] + #leaf { display: flex; flex: 1; min-width: 0; max-height: none; }

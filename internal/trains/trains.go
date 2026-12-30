@@ -5,6 +5,7 @@ package trains
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +26,7 @@ const (
 	timeout = 30 * time.Second
 	maxBody = 8 << 20
 	maxText = 60
-	maxFind = 6 // journeys
+	maxFind = 30 // journeys kept of one search
 	stamp   = "2006-01-02 15:04"
 )
 
@@ -70,6 +71,14 @@ type Leg struct {
 	Track         string    `json:"track,omitempty"`
 	ToTrack       string    `json:"to_track,omitempty"`
 	Live          bool      `json:"live,omitempty"` // the times are more than the timetable
+	Toward        string    `json:"toward,omitempty"`
+	Stops         []Stop    `json:"stops,omitempty"` // in between
+}
+
+// Stop is a station that a train calls at on the way.
+type Stop struct {
+	Name string `json:"name"`
+	At   string `json:"at"` // local time
 }
 
 // Journey is one way to get there. It has at least one leg.
@@ -83,12 +92,35 @@ func (j Journey) Leaves() time.Time { return j.Legs[0].Leaves }
 // Arrives is when it ends.
 func (j Journey) Arrives() time.Time { return j.Legs[len(j.Legs)-1].Arrives }
 
+// ID is the same for the same trains at the same times.
+func (j Journey) ID() string {
+	h := sha256.New()
+	for _, l := range j.Legs {
+		_, _ = fmt.Fprintln(h, l.Train, l.From, l.Leaves.Unix(), l.To, l.Arrives.Unix()) // a hash never fails
+	}
+	return fmt.Sprintf("j%x", h.Sum(nil)[:6])
+}
+
+// Found is the outcome of a search, with what it takes to look further.
+type Found struct {
+	From     string    `json:"from"`
+	To       string    `json:"to"`
+	FromID   string    `json:"from_id"`
+	ToID     string    `json:"to_id"`
+	Time     string    `json:"time,omitempty"`
+	Arrive   bool      `json:"arrive,omitempty"`
+	Earlier  string    `json:"earlier,omitempty"` // the service's names for the pages around it
+	Later    string    `json:"later,omitempty"`
+	Journeys []Journey `json:"journeys"`
+}
+
 // covers reports whether j is as good as other in every way.
 func (j Journey) covers(other Journey) bool {
 	return !j.Leaves().Before(other.Leaves()) && !j.Arrives().After(other.Arrives()) && len(j.Legs) <= len(other.Legs)
 }
 
 type match struct {
+	Name  string   `json:"name"`
 	ID    string   `json:"id"`
 	Zone  string   `json:"tz"`
 	Modes []string `json:"modes"`
@@ -113,21 +145,22 @@ func (c *Client) station(ctx context.Context, name string) (match, error) {
 	if i < 0 {
 		return match{}, fmt.Errorf("no railway station found for %q", name)
 	}
+	found[i].Name = cmp.Or(short(found[i].Name), short(name))
 	return found[i], nil
 }
 
 // Search finds journeys that leave at a time or later or, with arrive, that are
 // there by then. The time is as on the clock at that station, or empty for now.
-func (c *Client) Search(ctx context.Context, from, to, at string, arrive bool) ([]Journey, error) {
+func (c *Client) Search(ctx context.Context, from, to, at string, arrive bool) (Found, error) {
 	start, err := c.station(ctx, from)
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
 	end, err := c.station(ctx, to)
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
-	q := url.Values{"fromPlace": {start.ID}, "toPlace": {end.ID}, "transitModes": {"RAIL"}}
+	f := Found{From: start.Name, To: end.Name, FromID: start.ID, ToID: end.ID, Arrive: arrive && at != ""}
 	if at != "" {
 		zone := start.Zone
 		if arrive {
@@ -135,26 +168,71 @@ func (c *Client) Search(ctx context.Context, from, to, at string, arrive bool) (
 		}
 		t, err := time.ParseInLocation(stamp, at, location(zone))
 		if err != nil {
-			return nil, errors.New("the time must be yyyy-mm-dd HH:MM")
+			return Found{}, errors.New("the time must be yyyy-mm-dd HH:MM")
 		}
-		q.Set("time", t.UTC().Format(time.RFC3339))
-		q.Set("arriveBy", fmt.Sprint(arrive))
+		f.Time = t.UTC().Format(time.RFC3339)
 	}
-	var plan struct {
-		Itineraries []struct {
-			Legs []leg `json:"legs"`
-		} `json:"itineraries"`
+	p, err := c.plan(ctx, f, "")
+	if err != nil {
+		return Found{}, err
 	}
-	if err := c.get(ctx, "/v6/plan", q, &plan); err != nil {
-		return nil, err
+	f.Earlier, f.Later, f.Journeys = p.Previous, p.Next, best(p.journeys())
+	return f, nil
+}
+
+// More looks further to one side of what was found, and adds that to it.
+func (c *Client) More(ctx context.Context, f Found, later bool) (Found, error) {
+	page := f.Earlier
+	if later {
+		page = f.Later
 	}
-	var all []Journey
-	for _, i := range plan.Itineraries {
+	switch {
+	case c == nil:
+		return f, errors.New("train search is not set up")
+	case page == "" || len(f.Journeys) >= maxFind:
+		return f, errors.New("there is no more to load; ask for another time instead")
+	}
+	p, err := c.plan(ctx, f, page)
+	if err != nil {
+		return f, err
+	}
+	if later {
+		f.Later = p.Next
+	} else {
+		f.Earlier = p.Previous
+	}
+	f.Journeys = best(slices.Concat(f.Journeys, p.journeys()))
+	return f, nil
+}
+
+type plan struct {
+	Itineraries []struct {
+		Legs []leg `json:"legs"`
+	} `json:"itineraries"`
+	Previous string `json:"previousPageCursor"`
+	Next     string `json:"nextPageCursor"`
+}
+
+func (p plan) journeys() (out []Journey) {
+	for _, i := range p.Itineraries {
 		if j, ok := journey(i.Legs); ok {
-			all = append(all, j)
+			out = append(out, j)
 		}
 	}
-	return best(all), nil
+	return out
+}
+
+// plan asks for one page of journeys; the first has no name.
+func (c *Client) plan(ctx context.Context, f Found, page string) (out plan, err error) {
+	q := url.Values{"fromPlace": {f.FromID}, "toPlace": {f.ToID}, "transitModes": {"RAIL"}}
+	if f.Time != "" {
+		q.Set("time", f.Time)
+		q.Set("arriveBy", fmt.Sprint(f.Arrive))
+	}
+	if page != "" {
+		q.Set("pageCursor", page)
+	}
+	return out, c.get(ctx, "/v6/plan", q, &out)
 }
 
 // best leaves out journeys that another one covers. The same train can be listed
@@ -187,6 +265,8 @@ type leg struct {
 	Route     string `json:"routeShortName"`
 	Number    string `json:"tripShortName"`
 	Agency    string `json:"agencyName"`
+	Toward    string `json:"headsign"`
+	Stops     []stop `json:"intermediateStops"`
 	From      stop   `json:"from"`
 	To        stop   `json:"to"`
 	RealTime  bool   `json:"realTime"`
@@ -204,7 +284,14 @@ func (l leg) ride() Leg {
 		i := slices.IndexFunc(times, func(t time.Time) bool { return !t.IsZero() })
 		return times[i].In(in).Format("15:04")
 	}
+	var stops []Stop
+	for _, s := range l.Stops {
+		if !s.Departure.IsZero() || !s.Arrival.IsZero() {
+			stops = append(stops, Stop{short(s.Name), clock(location(s.Zone), s.Departure, s.Arrival)})
+		}
+	}
 	return Leg{
+		Toward: short(l.Toward), Stops: stops,
 		Train: l.train(), Operator: short(l.Agency), From: short(l.From.Name), To: short(l.To.Name),
 		Leaves: l.From.Departure.UTC(), Arrives: l.To.Arrival.UTC(), Date: l.From.Departure.In(from).Format(time.DateOnly),
 		Depart: clock(from, l.From.Departure), PlannedDepart: clock(from, l.From.PlannedDeparture, l.From.Departure),

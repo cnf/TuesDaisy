@@ -446,6 +446,163 @@ async function refreshCards() {
   }
 }
 
+// --- What there is to pick from. It stays until something is picked or it is dismissed.
+
+let choice = null, selected = "", offered = "";
+const wide = matchMedia("(min-width: 60rem)");
+const tight = 5; // minutes to change trains
+const minutesBetween = (from, to) => Math.round((new Date(to) - new Date(from)) / 60000);
+const outer = (o) => [o.legs[0], o.legs[o.legs.length - 1]];
+
+function lasting(minutes) {
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours} h ${pad(minutes % 60)}` : `${minutes} min`;
+}
+
+function clockOf(at, planned) {
+  const time = make("time", "", at);
+  if (planned && planned !== at) time.append(" ", make("s", "", planned));
+  return time;
+}
+
+// rideLine draws the ride as a line, each train as long as it takes.
+function rideLine(legs) {
+  const line = make("span", "ride");
+  line.setAttribute("aria-hidden", "true");
+  legs.forEach((l, i) => {
+    if (i) {
+      const wait = make("i", "wait");
+      wait.style.flexGrow = Math.max(1, minutesBetween(legs[i - 1].arrives, l.leaves));
+      line.append(wait);
+    }
+    const part = make("i", "");
+    part.style.flexGrow = Math.max(1, minutesBetween(l.leaves, l.arrives));
+    line.append(part);
+  });
+  return line;
+}
+
+function waits(legs) {
+  return legs.slice(1).map((l, i) => minutesBetween(legs[i].arrives, l.leaves));
+}
+
+function optionRow(o) {
+  const [first, last] = outer(o), changes = o.legs.length - 1;
+  const row = make("button", "option",
+    make("span", "times", clockOf(first.depart, first.planned_depart), rideLine(o.legs), clockOf(last.arrive, last.planned_arrive)),
+    make("span", "when", [first.track && `Track ${first.track}`, changes ? "" : first.train].filter(Boolean).join(" · ")),
+    make("span", "when", `${lasting(minutesBetween(first.leaves, last.arrives))}, ${changes ? `${changes} change${changes > 1 ? "s" : ""}` : "direct"}`));
+  if (waits(o.legs).some((m) => m < tight)) row.append(make("span", "state bad", "Tight change"));
+  row.type = "button";
+  row.dataset.id = o.id;
+  row.setAttribute("aria-pressed", String(o.id === selected));
+  row.addEventListener("click", () => {
+    // Where the detail unfolds in the list, a second tap folds it.
+    selected = selected === o.id && !wide.matches ? "" : o.id;
+    drawChoice();
+    document.querySelector(`#options [data-id="${o.id}"]`)?.focus();
+    if (!wide.matches) document.querySelector(".picked")?.scrollIntoView({ block: "start" });
+  });
+  return row;
+}
+
+function stopRow(name, at, planned, track, kind) {
+  return make("div", `stop ${kind}`, clockOf(at, planned), make("i", "dot"), make("b", "", name), make("span", "when", track ? `Track ${track}` : ""));
+}
+
+function legDetail(l, before) {
+  const out = [];
+  if (before) {
+    const minutes = minutesBetween(before.arrives, l.leaves);
+    out.push(make("div", "change", make("span", minutes < tight ? "state bad" : "when", `${minutes} min to change`)));
+  }
+  const about = make("div", "about", make("span", "", [l.train, l.operator].filter(Boolean).join(", ") + (l.toward ? ` to ${l.toward}` : "")));
+  if (l.stops?.length) {
+    const more = make("details", "", make("summary", "", `${l.stops.length} stop${l.stops.length > 1 ? "s" : ""} on the way`));
+    more.append(...l.stops.map((s) => make("div", "", make("time", "", s.at), ` ${s.name}`)));
+    about.append(more);
+  }
+  out.push(make("div", "train-leg", stopRow(l.from, l.depart, l.planned_depart, l.track, "board"), about, stopRow(l.to, l.arrive, l.planned_arrive, l.to_track, "leave")));
+  return out;
+}
+
+async function choose(button, method, path, done) {
+  button.disabled = true;
+  try {
+    await api(`api/choice/${path}`, { method });
+    statusLine.textContent = done;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+  button.disabled = false;
+  await Promise.all([refreshChoice(), refreshCards()]);
+}
+
+function detailOf(o) {
+  const use = make("button", "use", "Use this one");
+  use.type = "button";
+  use.addEventListener("click", () => choose(use, "POST", `pick/${encodeURIComponent(o.id)}`, "Put with your day. It is not a booking."));
+  const live = o.legs.every((l) => l.live) ? "Live times" : o.legs.some((l) => l.live) ? "Partly live times" : "Timetable only";
+  return make("div", "trip", ...o.legs.flatMap((l, i) => legDetail(l, o.legs[i - 1])), make("div", "foot", make("span", "when", live), use));
+}
+
+function moreButton(side, there) {
+  const more = make("button", "more", side === "later" ? "Later" : "Earlier");
+  more.type = "button";
+  more.hidden = !there;
+  more.addEventListener("click", () => choose(more, "POST", `${side}/${encodeURIComponent(choice.id)}`, ""));
+  return more;
+}
+
+function optionList(now) {
+  const out = [];
+  let on = "";
+  for (const o of choice.options) {
+    if (o.legs[0].date !== on) {
+      on = o.legs[0].date;
+      out.push(make("div", "on", on === day(now) ? "Today" : dayName(on, now)));
+    }
+    const li = make("div", o.id === selected ? "choice-item picked" : "choice-item", optionRow(o));
+    if (o.id === selected) li.append(detailOf(o)); // shown on a narrow screen only
+    out.push(li);
+  }
+  return out;
+}
+
+function drawChoice() {
+  $("choice").hidden = !choice;
+  if (!choice) return $("picker").querySelectorAll("#options, #detail").forEach((e) => e.replaceChildren());
+  const now = new Date(), top = $("options").scrollTop;
+  if (!choice.options.some((o) => o.id === selected)) selected = wide.matches ? choice.options[0].id : "";
+  $("choosing").textContent = choice.title;
+  const link = make("a", "when", new URL(choice.url).host);
+  link.href = choice.url;
+  link.target = "_blank";
+  link.rel = "noreferrer noopener";
+  $("source").replaceChildren(make("span", "when", `as of ${stampOf(choice.as_of)} · `), link);
+  $("options").replaceChildren(moreButton("earlier", choice.earlier), ...optionList(now), moreButton("later", choice.later));
+  $("options").scrollTop = top;
+  const o = choice.options.find((one) => one.id === selected);
+  $("detail").replaceChildren(...(o ? [detailOf(o)] : []));
+}
+
+async function refreshChoice() {
+  try {
+    const { choice: now } = await api("api/choice");
+    const key = JSON.stringify(now);
+    if (key === offered) return; // keeps the focus, the scroll position and what is unfolded
+    offered = key;
+    if (now?.id !== choice?.id) selected = "";
+    choice = now;
+    keepBottom(drawChoice);
+  } catch {
+    // The chat reports connection trouble; the next poll tries again.
+  }
+}
+
+$("dismiss").addEventListener("click", () => choose($("dismiss"), "DELETE", encodeURIComponent(choice.id), ""));
+wide.addEventListener("change", drawChoice);
+
 $("strip").addEventListener("click", () => {
   const open = $("strip").getAttribute("aria-expanded") === "true";
   keepBottom(() => $("strip").setAttribute("aria-expanded", String(!open)));
@@ -454,6 +611,7 @@ $("strip").addEventListener("click", () => {
 // refresh picks up what other devices said, and what was forgotten.
 async function refresh(options) {
   refreshCards();
+  refreshChoice();
   const body = await api("api/messages");
   const latest = body.messages;
   // Keep older pages only if they still join up with the newest one.

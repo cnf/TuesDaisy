@@ -1,11 +1,13 @@
 package assistant
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,8 +25,9 @@ func withTrains(t *testing.T, f *fixture, leaves time.Time) *int {
 			_, _ = io.WriteString(w, `[{"id":"s","modes":["REGIONAL_RAIL"]}]`)
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"itineraries":[{"legs":[{"mode":"LONG_DISTANCE","routeShortName":"Fast","tripShortName":"1","agencyName":"Rail","from":{"name":"Aa","departure":%q,"track":"4"},"to":{"name":"Bb","arrival":%q}}]}]}`,
-			leaves.UTC().Format(time.RFC3339), leaves.Add(time.Hour).UTC().Format(time.RFC3339))
+		at := leaves.Add(map[string]time.Duration{"E": -time.Hour, "L": time.Hour}[r.URL.Query().Get("pageCursor")])
+		_, _ = fmt.Fprintf(w, `{"previousPageCursor":"E","nextPageCursor":"L","itineraries":[{"legs":[{"mode":"LONG_DISTANCE","routeShortName":"Fast","tripShortName":"1","agencyName":"Rail","from":{"name":"Aa","departure":%q,"track":"4"},"to":{"name":"Bb","arrival":%q}}]}]}`,
+			at.UTC().Format(time.RFC3339), at.Add(time.Hour).UTC().Format(time.RFC3339))
 	}))
 	t.Cleanup(srv.Close)
 	var err error
@@ -43,15 +46,18 @@ func TestTrainTicket(t *testing.T) {
 	withTrains(t, f, leaves)
 	got := f.do(t, "train_search", `{"from":"A","to":"B","start":"2027-06-13 12:00"}`)
 	id := regexp.MustCompile(`j[0-9a-f]{6,}`).FindString(got)
-	if !strings.Contains(got, "Fast 1, Rail: Aa 12:05 track 4 to Bb 13:05 (timetable)") || !strings.Contains(got, trains.Sources) || !strings.Contains(got, "Markdown table") || id == "" {
+	if !strings.Contains(got, "Fast 1, Rail: Aa 12:05 track 4 to Bb 13:05 (timetable)") || !strings.Contains(got, "Do not list them again") || id == "" {
 		t.Fatal(got)
 	}
-	if got := f.do(t, "show_card", `{"title":"x","until":"never","trip":"j0"}`); !strings.Contains(got, "search again") {
+	if got := f.do(t, "show_card", `{"title":"x","until":"never","trip":"j0"}`); !strings.Contains(got, "ask again") {
 		t.Fatal(got)
 	}
 	// Nothing the model says about the times counts.
 	if got := f.do(t, "show_card", `{"title":"wrong 99:99","until":"2027-06-07 13:00","text":"Window seat.","at":"2027-06-08 01:00","trip":"`+id+`"}`); !strings.HasPrefix(got, "on screen") {
 		t.Fatal(got)
+	}
+	if c, err := f.Choice(); c != nil || err != nil {
+		t.Fatal("still to pick from", c, err)
 	}
 	cards, err := f.Cards()
 	if err != nil || len(cards) != 1 {
@@ -88,4 +94,95 @@ func TestNoTrainSearchOnItsOwn(t *testing.T) {
 	if *asked != 0 || !strings.Contains(all[len(all)-1], "only be looked up when the user asks") {
 		t.Fatal(*asked, all)
 	}
+}
+
+func TestPickATrain(t *testing.T) {
+	f := setup(t)
+	asked := withTrains(t, f, f.now.Add(5*time.Hour))
+	search := func() Exchange {
+		f.chat.then(call("train_search", args(`{"from":"A","to":"B"}`)), say("Take the first."))
+		return f.send(t, "trains?")
+	}
+	look := func() *Choice {
+		t.Helper()
+		c, err := f.Choice()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	search()
+	c := look()
+	if c == nil || len(c.Options) != 1 || c.Title != "A → B" || !c.Earlier || !c.Later {
+		t.Fatalf("%+v", c)
+	}
+	f.send(t, "hi")
+	if l := last(f.chat.seen[len(f.chat.seen)-1]); !strings.Contains(l, "to pick from") || !strings.Contains(l, c.Options[0].ID) {
+		t.Fatal(l)
+	}
+	for _, later := range []bool{true, false} {
+		if err := f.More(t.Context(), c.ID, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c = look(); len(c.Options) != 3 {
+		t.Fatalf("%+v", c.Options)
+	}
+	// Three of the assistant's cards do not stop the user.
+	f.show(t, `{"title":"a","until":"2027-06-07 18:00"}`, `{"title":"b","until":"2027-06-07 18:00"}`, `{"title":"c","until":"2027-06-07 18:00"}`)
+	before, found := *asked, c.AsOf
+	f.now = f.now.Add(4*time.Hour + 30*time.Minute) // the first has left
+	first := c.Options[0].ID
+	if c = look(); len(c.Options) != 2 {
+		t.Fatalf("%+v", c.Options)
+	}
+	if err := f.Pick(first); !errors.Is(err, ErrNoChoice) {
+		t.Fatal(err)
+	}
+	if err := f.Pick(c.Options[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	cards, err := f.Cards()
+	i := slices.IndexFunc(cards, func(c Card) bool { return c.Trip != nil })
+	if err != nil || i < 0 || cards[i].Trip.ID() != c.Options[1].ID || !cards[i].AsOf.Equal(found) || *asked != before {
+		t.Fatalf("%+v %v", cards, err)
+	}
+	if look() != nil || !errors.Is(f.More(t.Context(), c.ID, true), ErrNoChoice) {
+		t.Fatal("still there")
+	}
+}
+
+func TestChoiceGoesAway(t *testing.T) {
+	f := setup(t)
+	withTrains(t, f, f.now.Add(5*time.Hour))
+	search := func() Exchange {
+		f.chat.then(call("train_search", args(`{"from":"A","to":"B"}`)), say("ok"))
+		return f.send(t, "trains?")
+	}
+	gone := func(why string) {
+		t.Helper()
+		if c, err := f.Choice(); c != nil || err != nil {
+			t.Error(why, c, err)
+		}
+	}
+	search()
+	c, err := f.Choice()
+	if err != nil || c == nil {
+		t.Fatal(c, err)
+	}
+	if err := f.Dismiss(c.ID); err != nil {
+		t.Fatal(err)
+	}
+	gone("dismissed")
+	out := search()
+	if _, err := f.Forget(out.User.ID); err != nil {
+		t.Fatal(err)
+	}
+	gone("forgotten")
+	if left, _ := f.Store.Choice(); left.ID != "" {
+		t.Error("forgotten, but kept")
+	}
+	search()
+	f.now = f.now.Add(6 * time.Hour)
+	gone("left")
 }

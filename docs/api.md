@@ -19,6 +19,11 @@ The other addresses are in [Getting started](getting-started.md).
 | `DELETE /api/timers/ID` | cancel a pending one |
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |
+| `GET /api/choice` | what there is to pick from now, or null |
+| `POST /api/choice/pick/ID` | pick an option, by its ID; it becomes a card |
+| `POST /api/choice/earlier/ID` | look up earlier options, by the choice's ID |
+| `POST /api/choice/later/ID` | look up later ones |
+| `DELETE /api/choice/ID` | dismiss it |
 | `GET /api/signals` | 50 newest signals, such as asleep and awake |
 | `GET /api/proposals` | 100 newest proposals and what became of them |
 | `POST /api/proposals/ID/approve` | carry it out |

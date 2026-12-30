@@ -20,7 +20,7 @@ func TestSearch(t *testing.T) {
 	plan := `{"itineraries":[{"legs":[` + strings.Join([]string{
 		// The same train, cut in two at the border.
 		ride("Fast", "9560", "A", "17:17", "M", "17:50", "") + "," + ride("EC 9560", "9560", "M", "17:55", "B", "18:26", ""),
-		ride("Fast", "9560", "A", "17:17", "B", "18:26", `,"realTime":true`) + "," + walk,
+		ride("Fast", "9560", "A", "17:17", "B", "18:26", `,"realTime":true,"headsign":"Z <z>","intermediateStops":[{"name":"M","tz":"Europe/Brussels","arrival":"2027-01-05T17:49:00Z"}]`) + "," + walk,
 		ride("Gone", "1", "A", "17:20", "B", "18:20", `,"cancelled":true`),
 		ride("IC", "2", "A", "17:42", "M", "18:08", "") + "," + walk + "," + ride("IC", "3", "M", "18:10", "B", "19:16", ""),
 		walk,
@@ -39,7 +39,7 @@ func TestSearch(t *testing.T) {
 		case r.URL.Query().Get("text") == "nowhere":
 			_, _ = io.WriteString(w, `[{"id":"n","modes":["BUS"]}]`)
 		default:
-			_, _ = io.WriteString(w, `[{"id":"b","modes":["BUS"]},{"id":"s","tz":"Europe/London","modes":["BUS","REGIONAL_RAIL"]}]`)
+			_, _ = io.WriteString(w, `[{"id":"b","modes":["BUS"]},{"id":"s","name":"Station","tz":"Europe/London","modes":["BUS","REGIONAL_RAIL"]}]`)
 		}
 	}))
 	defer srv.Close()
@@ -47,16 +47,17 @@ func TestSearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := c.Search(t.Context(), "A", "B", "2027-07-05 17:00", true)
-	if err != nil || len(got) != 2 {
-		t.Fatalf("%+v %v", got, err)
+	found, err := c.Search(t.Context(), "A", "B", "2027-07-05 17:00", true)
+	got := found.Journeys
+	if err != nil || len(got) != 2 || found.From != "Station" || got[0].ID() == got[1].ID() {
+		t.Fatalf("%+v %v", found, err)
 	}
 	if asked[2] != "/v6/plan 2027-07-05T16:00:00Z true" { // London, in summer
 		t.Error(asked)
 	}
 	l := got[0].Legs[0]
 	if len(got[0].Legs) != 1 || l.Train != "Fast 9560" || l.Operator != "Rail (b)" || l.Depart != "18:17" || l.PlannedDepart != "18:12" ||
-		l.Arrive != "18:26" || l.PlannedArrive != "18:26" || !l.Live || l.Track != "5-6" || l.Date != "2027-01-05" {
+		l.Arrive != "18:26" || l.PlannedArrive != "18:26" || !l.Live || l.Track != "5-6" || l.Toward != "Z (z)" || len(l.Stops) != 1 || l.Stops[0] != (Stop{"M", "18:49"}) || l.Date != "2027-01-05" {
 		t.Errorf("%+v", l)
 	}
 	if len(got[1].Legs) != 2 || got[1].Legs[1].Live {
@@ -66,6 +67,16 @@ func TestSearch(t *testing.T) {
 		if _, err := c.Search(t.Context(), bad[0], bad[1], bad[2], false); err == nil {
 			t.Error(bad)
 		}
+	}
+	// What the next page repeats is not listed twice.
+	plan = `{"itineraries":[{"legs":[` + ride("IC", "3", "A", "17:42", "B", "19:16", "") + `]},{"legs":[` + ride("IC", "5", "A", "18:42", "B", "20:16", "") + `]}],"nextPageCursor":"L2","previousPageCursor":"x"}`
+	if _, err := c.More(t.Context(), found, true); err == nil {
+		t.Error("there was no later page")
+	}
+	found.Earlier, found.Later = "E", "L"
+	more, err := c.More(t.Context(), found, true)
+	if err != nil || len(more.Journeys) != 3 || more.Later != "L2" || more.Earlier != "E" || asked[len(asked)-1] != "/v6/plan 2027-07-05T16:00:00Z true" {
+		t.Errorf("%+v %v", more, err)
 	}
 	code = http.StatusInternalServerError
 	if _, err := c.Search(t.Context(), "A", "B", "", false); err == nil {

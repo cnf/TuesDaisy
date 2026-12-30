@@ -73,9 +73,8 @@ type Assistant struct {
 	// one decision on a proposal at a time
 	deciding sync.Mutex
 	bg       sync.WaitGroup
-	failed   time.Time                 // last failed cleanup, to space retries
-	found    map[string]bool           // addresses that searches have turned up
-	trips    map[string]trains.Journey // by the ID the model knows them by
+	failed   time.Time       // last failed cleanup, to space retries
+	found    map[string]bool // addresses that searches have turned up
 
 	briefTries int // failed attempts at the brief that is due
 	briefRetry time.Time
@@ -316,8 +315,12 @@ func (a *Assistant) standing(now time.Time, due *store.Trigger) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	choice, err := a.choiceLines()
+	if err != nil {
+		return "", err
+	}
 	proposals, err := a.proposalLines(now)
-	return agenda + timerLines(waiting) + cardLines(cards) + signals + proposals, err
+	return agenda + timerLines(waiting) + cardLines(cards) + choice + signals + proposals, err
 }
 
 // prompt builds the request for one exchange: answering the newest message, or
