@@ -158,6 +158,10 @@ func TestWritableCalendars(t *testing.T) {
 	if s := outsideServices(&assistant.Assistant{Outside: got}); s[0].Detail != "she cannot change it" {
 		t.Fatal(s)
 	}
+	set("", one("family", "b", "ask = \"smart\"\n"))
+	if _, got, err = calendars(); err != nil || !got[0].Smart || got[0].Direct || !strings.Contains(outsideServices(&assistant.Assistant{Outside: got})[0].Detail, "after a check") {
+		t.Fatal(got, err)
+	}
 	fake.ReadOnly = true
 	set("", one("family", "me@mail.test", "access = \"read\"\n"))
 	if _, got, err = calendars(); err != nil || len(got) != 1 {

@@ -47,6 +47,9 @@ func outsideServices(asst *assistant.Assistant) (out []server.Service) {
 		if o.Direct {
 			each.Detail = "changes you ask for are made at once"
 		}
+		if o.Smart {
+			each.Detail = "exactly what you ask for is done at once, after a check"
+		}
 		if o.ReadOnly {
 			each.For, each.Detail = "reading your calendar", "she cannot change it"
 		}

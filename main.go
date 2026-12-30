@@ -202,7 +202,7 @@ func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
 		if err != nil {
 			return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
 		}
-		out = append(out, assistant.Outside{Name: c.Name, Writable: client, For: c.For, ReadOnly: c.ReadOnly(), Direct: c.Ask == config.AskNever})
+		out = append(out, assistant.Outside{Name: c.Name, Writable: client, For: c.For, ReadOnly: c.ReadOnly(), Direct: c.Ask == config.AskNever, Smart: c.Ask == config.AskSmart})
 	}
 	return feeds, out, nil
 }

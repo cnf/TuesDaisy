@@ -102,6 +102,13 @@ Put them in a [configuration file](configuration.md#configuration-file), each wi
 - **`ask`** is `always` if you leave it out. With `never`, a change is made at once in a
   reply to you, and listed under **Approvals**. After reading the web, or in a check, it
   still waits for your tap. If the calendar cannot be reached, it is left there for you to approve.
+- **`ask = "smart"`** is in between. Before each change a second model call asks whether you
+  asked for exactly that. If so it is made at once, with the same limits as `never`. If not,
+  or if it is unsure or fails, it waits for your tap. Answering "yes" to Daisy waits too, as
+  the check does not see what she wrote. It can be wrong, so it is no replacement for `always`.
+- **What the check sees:** your last few messages, the change, and other events you could have
+  meant. It uses `TUESDAISY_CLEANUP_MODEL`. If a router picks models by the opening words, these
+  are "You check one calendar change that a personal assistant wants to make."
 - Keep `always` for a calendar where others can add events: a title could try to talk her
   into something.
 - A calendar set with `TUESDAISY_GOOGLE_CALENDAR` keeps working beside these, as `google`.
