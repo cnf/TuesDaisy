@@ -36,7 +36,7 @@ chat. They are read every 10 minutes and held in memory only.
 A flight in a TripIt link is shown as a ticket, with the local time at each airport, and
 the terminal and gate if TripIt has them. For that, turn on "Display individual plans
 within a trip" in TripIt's calendar feed settings. The link does not tell about delays,
-seats or booking codes.
+seats or booking codes; for delays, see [Flights](connections.md#flights).
 
 ## Repeating events and reminders
 

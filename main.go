@@ -22,6 +22,7 @@ import (
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
@@ -186,6 +187,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		Calendars: calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")),
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
 		Google:    mine,
+		Flights:   flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
 		Home:      hass}, nil
 }
 
@@ -261,6 +263,7 @@ func serve(db *store.Store, arch *archive.Archive) error {
 
 	asst.Timers(ctx)
 	asst.Listen(ctx)
+	asst.Track(ctx)
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for {

@@ -1,6 +1,6 @@
-# Web and Home Assistant
+# Web, flights and Home Assistant
 
-Both are optional.
+All are optional.
 
 ## Web
 
@@ -13,6 +13,25 @@ that led to it.
 She opens only addresses that you wrote, search results, and pages she opened before. That
 way a web page cannot make her build a link that carries your data out. What else changes
 after she reads the web is in [Safety and privacy](safety.md).
+
+## Flights
+
+With a key from [FlightByte](https://flightbyte.dev) in `TUESDAISY_FLIGHTBYTE_KEY`, Daisy
+knows about delays and gates. The free plan is enough and needs no card.
+
+- **Your flights** in a [TripIt link](calendars.md#let-her-read-yours) are followed from a
+  day ahead, more often as they get closer. The ticket shows the new times, the gate, the
+  baggage belt and when that was last checked.
+- **You get a message** for a cancellation, a diversion, a delay that changes by 15 minutes
+  or more, and a new gate.
+- **Any other flight:** ask how it is doing, by number and date. Details come about two
+  days ahead.
+- **Limits:** the free plan has 120 lookups a month, and a flight takes about 25. Following
+  stops at 100, so that some are left for questions.
+- **What it sees:** the flight numbers, dates and airports looked up. No model is involved
+  in following a flight.
+
+The airport's screens are right when they differ.
 
 ## Home Assistant
 

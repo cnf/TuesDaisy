@@ -95,6 +95,7 @@ type input struct {
 	Temp         *float64 `json:"temp"`
 	High         *float64 `json:"high"`
 	Low          *float64 `json:"low"`
+	Flight       string   `json:"flight"`
 	InMinutes    int      `json:"in_minutes"`
 }
 
@@ -114,6 +115,7 @@ type turn struct {
 	due        string // ID of the timer being run
 	brief      bool   // the morning brief is part of this turn
 	proposed   int
+	flights    int // looked up
 }
 
 func (t *turn) ref(id string) string {
@@ -165,10 +167,6 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return "", errors.New("not possible in a check or after reading the web; tell the user to ask again in a new message")
 	}
 	switch name {
-	case "web_search":
-		return a.webSearch(ctx, t, in.Query)
-	case "fetch_page":
-		return a.fetch(ctx, t, in.URL)
 	case "search_log":
 		return a.search(t, in.Query)
 	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel":
@@ -189,6 +187,19 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.schedule(t, in)
 	case "cancel_timer":
 		return "cancelled", a.Cancel(in.ID)
+	}
+	return a.lookUp(ctx, t, name, in)
+}
+
+// lookUp runs the tools that ask a service outside.
+func (a *Assistant) lookUp(ctx context.Context, t *turn, name string, in input) (string, error) {
+	switch name {
+	case "web_search":
+		return a.webSearch(ctx, t, in.Query)
+	case "fetch_page":
+		return a.fetch(ctx, t, in.URL)
+	case "flight_status":
+		return a.flightStatus(ctx, t, in)
 	}
 	return "", fmt.Errorf("no tool %q", name)
 }
