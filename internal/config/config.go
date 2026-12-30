@@ -18,6 +18,7 @@ import (
 // When a change to a calendar waits for the user's tap.
 const (
 	AskAlways = "always"
+	AskSmart  = "smart" // not if a second model finds that they asked for exactly it
 	AskNever  = "never" // not for what they ask in the chat
 )
 
@@ -161,8 +162,8 @@ func (c *Calendar) rules() error {
 	case c.Ask == "":
 		c.Ask = AskAlways
 	}
-	if c.Ask != AskAlways && c.Ask != AskNever {
-		return errors.New(`ask must be "always" or "never"`)
+	if c.Ask != AskAlways && c.Ask != AskSmart && c.Ask != AskNever {
+		return errors.New(`ask must be "always", "smart" or "never"`)
 	}
 	return nil
 }

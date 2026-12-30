@@ -37,8 +37,9 @@ type Outside struct {
 	For string // what belongs in it, in the user's words; may be empty if ReadOnly
 	// ReadOnly has it never written to, not even with a tap.
 	ReadOnly bool
-	// Direct has what the user asks for in the chat done without a tap.
-	Direct bool
+	// Direct has what the user asks for in the chat done without a tap, Smart
+	// only if a second model agrees that they asked for exactly that.
+	Direct, Smart bool
 }
 
 // ErrNotReached is returned when a change was not carried out in the calendar.
@@ -59,6 +60,8 @@ func (a *Assistant) calendarRights() string {
 			continue
 		case o.Direct:
 			rule = "What they ask for is done at once; change nothing there unasked."
+		case o.Smart:
+			rule = "A change is done at once if a check finds that they asked for exactly that, else it waits for their approval. Change nothing there unasked."
 		}
 		fmt.Fprintf(&written, "- '%s': %q. %s\n", o.Name, o.For, rule)
 	}
@@ -120,7 +123,7 @@ func (a *Assistant) alterOutside(ctx context.Context, t *turn, o Outside, name s
 		return "", err
 	}
 	// A web page or a check does not get to use the user's leave.
-	if !o.Direct || t.readWeb {
+	if t.readWeb || (!o.Direct && (!o.Smart || !a.askedFor(ctx, t, plan, o))) {
 		return a.propose(t, plan)
 	}
 	done, err := a.makeDirect(t, plan)
