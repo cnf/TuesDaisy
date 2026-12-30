@@ -743,10 +743,13 @@ async function showMessage(id) {
 function fetched(f) {
   const li = document.createElement("li");
   li.className = "fetched";
-  const link = document.createElement("a");
-  link.href = /^https?:\/\//i.test(f.url) ? f.url : "#";
-  link.target = "_blank";
-  link.rel = "noreferrer noopener";
+  const page = /^https?:\/\//i.test(f.url); // else a mail
+  const link = document.createElement(page ? "a" : "span");
+  if (page) {
+    link.href = f.url;
+    link.target = "_blank";
+    link.rel = "noreferrer noopener";
+  }
   link.textContent = f.title || f.url;
   const address = document.createElement("span");
   address.className = "address";
@@ -766,7 +769,7 @@ $("links").addEventListener("click", async () => {
   try {
     $("notify").hidden = true;
     const { fetches } = await api("api/fetches");
-    $("found").textContent = fetches.length ? "Pages fetched, newest first" : "No pages fetched yet";
+    $("found").textContent = fetches.length ? "Pages and mails opened, newest first" : "Nothing opened yet";
     $("hits").replaceChildren(...fetches.map(fetched));
     scroller.hidden = true;
     $("results").hidden = false;

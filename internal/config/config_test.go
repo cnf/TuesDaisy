@@ -7,13 +7,16 @@ import (
 	"testing"
 )
 
+func getenv(name string) string { return map[string]string{"KEY": "secret"}[name] }
+
 func read(t *testing.T, text string) ([]Calendar, error) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return Calendars(path, func(name string) string { return map[string]string{"KEY": "secret"}[name] })
+	got, err := Read(path, getenv)
+	return got.Calendars, err
 }
 
 func TestCalendars(t *testing.T) {
@@ -82,13 +85,42 @@ func TestCalendars(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "c.toml"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Calendars("~/c.toml", nil); err != nil {
+	if _, err := Read("~/c.toml", nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Calendars("", nil); got != nil || err != nil {
+	if got, err := Read("", nil); got.Calendars != nil || err != nil {
 		t.Fatal(got, err)
 	}
-	if _, err := Calendars(filepath.Join(t.TempDir(), "none"), nil); err == nil {
+	if _, err := Read(filepath.Join(t.TempDir(), "none"), nil); err == nil {
 		t.Fatal("a missing file is accepted")
+	}
+}
+
+func TestMail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	load := func(text string) ([]Mail, error) {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Read(path, getenv)
+		return got.Mail, err
+	}
+	const good = "[mail.me]\nserver = \"imap.x.test\"\nuser = \"a@b\"\npassword_env = \"KEY\"\n"
+	got, err := load(good + "[mail.work]\nserver = \"imap.y.test:1993\"\nuser = \"c\"\npassword_env = \"KEY\"\nfolders = [\"INBOX\", \"A b\"]\ncheck = \"brief\"\n")
+	if err != nil || len(got) != 2 || got[0].Brief() || got[0].Folders[0] != "INBOX" || got[0].Password != "secret" || !got[1].Brief() || len(got[1].Folders) != 2 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for text, want := range map[string]string{
+		good + "check = \"new\"\n":                           "check must be",
+		good + "folders = [\"a\", \"a\"]\n":                  "twice",
+		good + "send = true\n":                               "unknown setting mail.me.send",
+		strings.Replace(good, "imap.x", "https://imap.x", 1): "server must be",
+		strings.Replace(good, "a@b", "", 1):                  "user is missing",
+		strings.Replace(good, "KEY", "secret-text", 1):       "password_env must",
+		strings.Replace(good, "mail.me", "mail.Me", 1):       "a name has",
+	} {
+		if _, err := load(text); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret-text") {
+			t.Errorf("%s: %v", text, err)
+		}
 	}
 }

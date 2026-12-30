@@ -45,6 +45,20 @@ func markdown(data []byte, base *url.URL) (Page, error) {
 	return page, nil
 }
 
+// MailText makes text of a mail. Of a link only the host is kept, as the rest is
+// mostly there to track who clicks it.
+func MailText(data []byte) (string, error) {
+	doc, err := html.Parse(bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	w := writer{base: &url.URL{}, hosts: true}
+	for _, body := range all(doc, atom.Body) {
+		w.children(body)
+	}
+	return w.b.String(), nil
+}
+
 func all(root *html.Node, kind atom.Atom) []*html.Node {
 	var out []*html.Node
 	for n := range root.Descendants() {
@@ -59,6 +73,7 @@ func all(root *html.Node, kind atom.Atom) []*html.Node {
 type writer struct {
 	b      strings.Builder
 	base   *url.URL
+	hosts  bool // of links, show only the host
 	breaks int
 	space  bool
 	prefix string
@@ -154,7 +169,7 @@ func (w *writer) block(n *html.Node, breaks int, prefix string) {
 }
 
 func (w *writer) link(n *html.Node) {
-	inner := writer{base: w.base}
+	inner := writer{base: w.base, hosts: w.hosts}
 	inner.children(n)
 	text := strings.Join(strings.Fields(inner.b.String()), " ")
 	if text == "" {
@@ -164,6 +179,10 @@ func (w *writer) link(n *html.Node) {
 	to, err := w.base.Parse(strings.TrimSpace(href))
 	if href == "" || strings.HasPrefix(href, "#") || err != nil || (to.Scheme != "http" && to.Scheme != "https") {
 		w.put(text)
+		return
+	}
+	if w.hosts {
+		w.put(text + " (" + to.Host + ")")
 		return
 	}
 	w.put("[" + text + "](" + to.String() + ")")

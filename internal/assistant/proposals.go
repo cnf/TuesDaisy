@@ -79,7 +79,7 @@ func (a *Assistant) alter(ctx context.Context, t *turn, name string, in input) (
 	if err != nil {
 		return "", err
 	}
-	if t.readWeb && !harmless(plan.change) {
+	if t.readWeb && (t.readMail || !harmless(plan.change)) {
 		return a.propose(t, plan)
 	}
 	err = a.Store.Apply(plan.change, a.Now())

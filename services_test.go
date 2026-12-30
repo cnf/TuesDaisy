@@ -15,6 +15,7 @@ import (
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/google/googletest"
+	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
 )
@@ -179,5 +180,38 @@ func TestWritableCalendars(t *testing.T) {
 	set("", "")
 	if _, _, err := calendars(); err == nil {
 		t.Fatal("a key without a calendar is accepted")
+	}
+}
+
+func TestMailAccounts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[mail.me]\nserver = \"127.0.0.1:1\"\nuser = \"hush\"\npassword_env = \"POST\"\ncheck = \"brief\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TUESDAISY_CONFIG", path)
+	t.Setenv("POST", "hush")
+	t.Setenv("TUESDAISY_MODEL_URL", "http://x.test/v1")
+	t.Setenv("TUESDAISY_MODEL", "m")
+	for _, name := range []string{"TUESDAISY_GOOGLE_KEY", "TUESDAISY_GOOGLE_CALENDAR", "TUESDAISY_CALENDAR_URL", "TUESDAISY_HOME_ASSISTANT_URL"} {
+		t.Setenv(name, "")
+	}
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	asst, _, err := newAssistant(db, &archive.Archive{Store: db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := asst.Mail[0].List(t.Context(), mail.Query{}); err == nil || strings.Contains(err.Error(), "hush") {
+		t.Fatal(err)
+	}
+	all, _, err := db.Usage(time.Now())
+	if err != nil || all["mail me"].Problem != "could not be reached" {
+		t.Fatal(all, err)
+	}
+	if s := mailServices(asst); len(s) != 1 || !s[0].On || s[0].ID != "mail me" || !strings.Contains(s[0].Detail, "brief") {
+		t.Fatal(s)
 	}
 }

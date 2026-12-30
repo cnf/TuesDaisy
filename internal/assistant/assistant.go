@@ -16,6 +16,7 @@ import (
 	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
+	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/trains"
@@ -52,7 +53,7 @@ type Replier interface {
 	Reply(context.Context, model.Request) (model.Message, error)
 }
 
-// Assistant holds the conversation. Exported fields other than Calendars, Outside,
+// Assistant holds the conversation. Exported fields other than Calendars, Outside, Mail,
 // Web, Flights, Trains, Home and Notify are required.
 type Assistant struct {
 	Store        *store.Store
@@ -62,6 +63,7 @@ type Assistant struct {
 	Now          func() time.Time
 	Calendars    *calendar.Feeds // the user's own, read-only
 	Outside      []Outside       // those of the user's on a service, most to write to
+	Mail         []*mail.Account // read-only
 	Web          *web.Client
 	Flights      *flights.Client                        // knows of delays and gates
 	Trains       *trains.Client                         // finds journeys
@@ -350,7 +352,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 		return nil, nil, err
 	}
 	system += settings
-	system += a.calendarRights()
+	system += a.calendarRights() + a.mailRights()
 	if a.Web.CanSearch() || a.Web.CanFetch() {
 		system += "\nUse the web for things that are current or that you are unsure of, and give the address you relied on."
 	}

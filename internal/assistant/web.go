@@ -47,6 +47,9 @@ func (a *Assistant) toolset() []json.RawMessage {
 	if a.Web.CanFetch() {
 		out = append(out, fetchPage)
 	}
+	if len(a.Mail) > 0 {
+		out = append(out, a.mailTools()...)
+	}
 	if a.Flights != nil {
 		out = append(out, flightTool)
 	}

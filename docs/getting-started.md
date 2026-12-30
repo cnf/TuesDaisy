@@ -93,4 +93,5 @@ open it **with the slash at the end**, or its buttons do nothing:
 
 - [Using Daisy](using-daisy.md)
 - [Give her your calendars](calendars.md)
+- [Let her read your mail](mail.md)
 - [Let her use the web](connections.md)
