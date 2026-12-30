@@ -6,12 +6,16 @@ The bar at the top has:
 
 - **the daisy**: how full her view of the conversation is. She loses petals as it fills up,
   and gets them back when she tidies up.
-- **Links**: every web page she opened
+- **Search**: the whole log
+- **☰**, the menu with the rest. A number on it means that many approvals wait for you.
+
+In the menu:
+
+- **Approvals**: what she asked to change
 - **Timers**: the next brief, reminders and checks
 - **Memory**: what she knows, her settings, and what each cleanup did
-- **Approvals**: what she asked to change
-- **Search**: the whole log
-- **⚙ Services**: what is set up, whether it works, and how many requests went there, with
+- **Links**: every web page she opened
+- **Services**: what is set up, whether it works, and how many requests went there, with
   links to the dashboards. It shows no keys. The numbers are Daisy's own count, so other
   programs that use the same account are not in it.
 

@@ -25,16 +25,17 @@
 <header>
   <svg id="gauge" viewBox="0 0 100 100" role="img" aria-label="How full the context is"><title id="full"></title><g id="petals"><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(0 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(36 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(72 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(108 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(144 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(180 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(216 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(252 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(288 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(324 50 50)"/></g><circle cx="50" cy="50" r="17" fill="#111214"/><circle cx="50" cy="50" r="12" fill="#ff6700"/><circle cx="50" cy="50" r="5" fill="#111214"/></svg>
   <h1>Daisy</h1>
-  <nav>
-    <button id="links" type="button">Links</button>
-    <button id="timers" type="button">Timers</button>
-    <button id="memory" type="button">Memory</button>
-    <button id="approvals" type="button">Approvals</button>
-  </nav>
   <form id="search" role="search">
     <input id="query" type="search" placeholder="Search the log" aria-label="Search the log">
   </form>
-  <button id="services" type="button" title="Services" aria-label="Services">⚙&#xFE0E;</button>
+  <button id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="views">☰</button>
+  <nav id="views" hidden>
+    <button id="approvals" type="button">Approvals</button>
+    <button id="timers" type="button">Timers</button>
+    <button id="memory" type="button">Memory</button>
+    <button id="links" type="button">Links</button>
+    <button id="services" type="button">Services</button>
+  </nav>
 </header>
 <aside id="cards" aria-label="Today">
   <button id="strip" type="button" aria-expanded="false" aria-controls="leaf"></button>

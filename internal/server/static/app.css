@@ -16,14 +16,13 @@ body {
 }
 header, .bar { display: flex; gap: .6rem; align-items: center; padding: .6rem 1rem; }
 h1 { font-size: 1.1rem; margin: 0; }
-header { flex-wrap: wrap; }
+header { position: relative; z-index: 2; }
 header form { flex: 1; display: flex; justify-content: flex-end; min-width: 8rem; }
-nav { order: 1; flex-basis: 100%; display: flex; justify-content: space-between; margin: 0 -.5rem; }
-nav button { border: 0; background: none; color: var(--muted); padding: .3rem .5rem; white-space: nowrap; }
-nav button:hover { color: var(--text); }
+#menu { flex: none; white-space: nowrap; }
+nav { position: absolute; top: calc(100% - .3rem); right: 1rem; display: flex; flex-direction: column; min-width: 11rem; padding: .3rem; background: var(--theirs); border: 1px solid var(--line); border-radius: .7rem; box-shadow: 0 .4rem 1.2rem rgb(0 0 0 / .25); }
+nav button { border: 0; background: none; text-align: left; padding: .55rem .7rem; }
+nav button:hover { background: var(--mine); }
 .badge { background: var(--orange); color: var(--ink); border-radius: 1rem; padding: 0 .45rem; margin-left: .35rem; font-size: .8em; font-weight: 700; }
-#services { flex: none; border: 0; background: none; color: var(--muted); font-size: 1.3rem; line-height: 1; padding: .3rem; }
-#services:hover { color: var(--text); }
 #art { position: absolute; width: 0; height: 0; }
 input, textarea, button {
   font: inherit; color: inherit; background: var(--theirs); border: 1px solid var(--line); border-radius: .7rem; padding: .45rem .7rem;
@@ -154,7 +153,6 @@ li.ticket.next { border: 2px solid var(--orange); }
   body > main, body > #results { grid-row: 2; }
   body > #status { grid-row: 3; }
   body > #compose { grid-row: 4; }
-  nav { order: 0; flex-basis: auto; margin: 0; }
   body > #cards { grid-column: 1; grid-row: 1 / -1; min-height: 0; display: flex; margin: 1.2rem 0 calc(.6rem + env(safe-area-inset-bottom)) 1.2rem; border-radius: .9rem; }
   #strip { display: none; }
   #leaf, #strip[aria-expanded="true"] + #leaf { display: flex; flex: 1; min-width: 0; max-height: none; }

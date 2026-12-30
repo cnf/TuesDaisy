@@ -38,7 +38,7 @@ func place(address string) (root, host string) {
 
 // services lists what can be set up, for the page. It holds no secrets.
 func services(asst *assistant.Assistant) []server.Service {
-	_, modelHost := place(os.Getenv("TUESDAISY_MODEL_URL"))
+	modelRoot, modelHost := place(os.Getenv("TUESDAISY_MODEL_URL"))
 	_, crawlHost := place(os.Getenv("TUESDAISY_FIRECRAWL_URL"))
 	homeRoot, homeHost := place(os.Getenv("TUESDAISY_HOME_ASSISTANT_URL"))
 	models := os.Getenv("TUESDAISY_MODEL")
@@ -46,7 +46,8 @@ func services(asst *assistant.Assistant) []server.Service {
 		models += ", cleanup: " + tidy
 	}
 	tailscale := os.Getenv("TUESDAISY_TAILSCALE")
-	out := []server.Service{{ID: "model", Name: "Model", For: "Daisy's answers and the cleanup", On: true, Detail: strings.TrimPrefix(modelHost+" · "+models, " · ")}}
+	out := []server.Service{{ID: "model", Name: "Model", For: "Daisy's answers and the cleanup", On: true, Detail: strings.TrimPrefix(modelHost+" · "+models, " · "),
+		Dashboard: modelRoot}} // a router has its own page there
 	feeds := asst.Calendars.Names()
 	for _, name := range feeds {
 		out = append(out, server.Service{ID: feedService + name, Name: "Calendar " + name, For: "reading your calendar", On: true})

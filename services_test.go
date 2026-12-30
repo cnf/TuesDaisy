@@ -77,7 +77,7 @@ func TestServicesShowNoSecrets(t *testing.T) {
 		if s.ID == "flightbyte" && s.Allowance != "0 of 120 free lookups used this month" {
 			t.Error(s.Allowance)
 		}
-		if s.ID == "home" && s.Dashboard != outside.URL {
+		if (s.ID == "home" || s.ID == "model") && s.Dashboard != outside.URL {
 			t.Error(s.Dashboard)
 		}
 	}

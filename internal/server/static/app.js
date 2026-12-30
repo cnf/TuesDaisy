@@ -420,7 +420,10 @@ async function refresh(options) {
   timers = body.timers;
   proposals = body.proposals;
   const open = proposals.filter((p) => p.status === "pending").length;
-  $("approvals").replaceChildren("Approvals", ...(open ? [make("span", "badge", String(open))] : []));
+  const badge = () => (open ? [make("span", "badge", String(open))] : []);
+  $("approvals").replaceChildren("Approvals", ...badge());
+  $("menu").replaceChildren("☰", ...badge()); // what waits for a tap shows with the menu closed
+  $("menu").setAttribute("aria-label", open ? `Menu, approvals waiting: ${open}` : "Menu");
   const waiting = timers.filter((t) => t.status === "pending").length;
   $("timers").textContent = waiting ? `Timers (${waiting})` : "Timers";
   // She loses her petals as she fills up, and has them back after tidying.
@@ -767,13 +770,14 @@ function serviceItem(s) {
   }
   li.append(make("span", "address", [s.for, s.on && s.detail].filter(Boolean).join(" · ")));
   if (!s.on) {
-    li.append(make("span", "address", s.setting ? `set ${s.setting}` : "turn on under Timers, on each device"));
+    li.append(make("span", "address", s.setting ? `set ${s.setting}` : "turn on under ☰ Timers, on each device"));
     return li;
   }
   const last = s.last_ok ? `last worked ${stampOf(s.last_ok)}` : "";
   li.append(make("span", "address", [serviceCount(s), s.allowance, last].filter(Boolean).join(" · ")));
   if (/^https?:\/\//.test(s.dashboard || "")) {
-    const link = make("a", "address", "Dashboard");
+    const here = /^(localhost|127\.|\[::1\])/.test(new URL(s.dashboard).hostname);
+    const link = make("a", "address", here ? "Dashboard (only on the computer Daisy runs on)" : "Dashboard");
     link.href = s.dashboard;
     link.target = "_blank";
     link.rel = "noreferrer noopener";
@@ -797,8 +801,21 @@ $("services").addEventListener("click", async () => {
 });
 
 $("close").addEventListener("click", closeSearch);
+
+function showMenu(open) {
+  $("views").hidden = !open;
+  $("menu").setAttribute("aria-expanded", String(open));
+}
+$("menu").addEventListener("click", () => showMenu($("views").hidden));
+$("views").addEventListener("click", () => showMenu(false));
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest("#views, #menu")) showMenu(false);
+});
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeSearch();
+  if (event.key !== "Escape") return;
+  if ($("views").hidden) return closeSearch();
+  showMenu(false);
+  $("menu").focus();
 });
 
 function poll() {
