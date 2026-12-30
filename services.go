@@ -73,7 +73,7 @@ func mailServices(asst *assistant.Assistant) (out []server.Service) {
 			when = "new mail every 10 minutes while you are awake, and when you ask"
 		}
 		if m.Sorts {
-			when += "; she can sort it"
+			when += "; she can sort it and write drafts"
 		}
 		out = append(out, server.Service{ID: mailService + m.Name, Name: "Mail " + m.Name, For: "reading your mail", On: true, Detail: when})
 	}

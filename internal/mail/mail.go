@@ -1,5 +1,5 @@
-// Package mail reads and sorts mailboxes over IMAP. It cannot send or delete
-// anything, and reading does not mark a message as read.
+// Package mail reads and sorts mailboxes over IMAP, and saves drafts. It cannot
+// send or delete anything, and reading does not mark a message as read.
 package mail
 
 import (
@@ -43,7 +43,7 @@ type Account struct {
 	For            string   // what it is for, in the user's words; may be empty
 	Brief          bool     // may be read without the user there
 	New            bool     // looked at for new mail all day
-	Sorts          bool     // may be sorted, see Plan
+	Sorts          bool     // may be sorted and get drafts, see Plan and Save
 	FreeLabels     bool     // adding a label that exists needs no tap
 
 	Count func(problem string) // told of each visit, if set

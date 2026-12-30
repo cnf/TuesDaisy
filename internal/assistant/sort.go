@@ -108,7 +108,11 @@ func (a *Assistant) writeMail(id string, m store.MailChange) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), decideTimeout)
 	defer cancel()
-	switch err := box.Carry(ctx, m); {
+	carry := box.Carry
+	if m.Op == mail.Draft {
+		carry = box.Save
+	}
+	switch err := carry(ctx, m); {
 	case errors.Is(err, mail.ErrGone):
 		return errors.Join(ErrOutdated, a.Store.Outdate(id, a.Now()))
 	case err != nil:

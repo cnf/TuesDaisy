@@ -17,7 +17,7 @@ rest fade, and can search everything that was ever said.
   a morning brief.
 - **Works with your calendars.** She reads yours, keeps her own, and can write to a Google
   calendar once you approve.
-- **Reads your mail,** and sorts it, if you let her. She never sends or deletes any.
+- **Reads your mail,** and sorts it and writes drafts, if you let her. She never sends or deletes any.
 - **Looks things up** on the web, and lists every page she opened.
 - **Asks first** where it counts. Changes that a web page could have talked her into wait
   for your tap.

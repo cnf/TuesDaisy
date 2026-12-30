@@ -52,15 +52,28 @@ type Change struct {
 	Mail         *MailChange `json:",omitempty"`
 }
 
-// MailChange sorts messages in a mailbox. Like Remote it is only kept here, in a
+// MailChange sorts messages in a mailbox, or adds a draft. Like Remote it is only kept here, in a
 // proposal.
 type MailChange struct {
 	Account, Op string
 	Folder      string // where they are
 	Validity    uint32 // UIDs count only as long as the folder has this
 	UIDs        []uint32
-	Target      string // where they go, if anywhere
-	New         bool   // Target is to be made
+	Target      string     // where they go, if anywhere
+	New         bool       // Target is to be made
+	Draft       *MailDraft `json:",omitempty"` // to be saved; then only Account and Op are set besides
+}
+
+// MailDraft is a mail that the user may send.
+type MailDraft struct {
+	To, Cc        []Person
+	Subject, Text string
+	Refers        []string // the messages it follows, the one it answers last
+}
+
+// Person is someone with a mail address.
+type Person struct {
+	Name, Address string
 }
 
 // Remote is a change to an event in a calendar outside the database. It is only

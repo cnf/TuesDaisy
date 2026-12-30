@@ -36,7 +36,7 @@ func (a *Assistant) mailTools() []json.RawMessage {
 			`"query":{"type":"string","description":"words anywhere in the mail"},"from":{"type":"string","description":"name or address of the sender"},`+
 			`"unread":{"type":"boolean","description":"true for only unread ones"},"days":{"type":"integer","description":"how far back; 7 if omitted"}`, `"account"`), mailRead}
 	if slices.ContainsFunc(a.Mail, func(m *mail.Account) bool { return m.Sorts }) {
-		out = append(out, sortTools...)
+		out = append(append(out, sortTools...), mailDraft)
 	}
 	return out
 }
@@ -48,7 +48,7 @@ func (a *Assistant) mailRights() string {
 	}
 	var b strings.Builder
 	var brief, sorts, free []string
-	b.WriteString("\nYou can read the user's mail in these accounts, but not send, answer or delete any:\n")
+	b.WriteString("\nYou can read the user's mail in these accounts, but not send or delete any:\n")
 	for _, m := range a.Mail {
 		fmt.Fprintf(&b, "- '%s'", m.Name)
 		if m.For != "" {
@@ -82,7 +82,8 @@ func sortRights(sorts, free []string) string {
 	if len(free) > 0 {
 		out += ", except that adding a label that exists is done at once in " + strings.Join(free, ", ")
 	}
-	return out + ". "
+	return out + ". There you can also write a draft or a reply with mail_draft. Once they approve it, it is in their drafts folder, and they send it themselves from their mail program. " +
+		"Write it as the user would, in the language of the mail it answers, and make up no facts or promises: ask, or leave a gap in [brackets]. "
 }
 
 // refuses says what may not be done after reading things from outside.

@@ -105,6 +105,9 @@ type input struct {
 	Unread       bool     `json:"unread"`
 	Days         int      `json:"days"`
 	Mails        []string `json:"mails"`
+	Cc           string   `json:"cc"`
+	Subject      string   `json:"subject"`
+	ReplyTo      string   `json:"reply_to"`
 	Action       string   `json:"action"`
 }
 
@@ -222,6 +225,8 @@ func (a *Assistant) lookUp(ctx context.Context, t *turn, name string, in input) 
 		return a.mailLabels(ctx, t, in)
 	case "mail_sort":
 		return a.sortMail(ctx, t, in)
+	case "mail_draft":
+		return a.draftMail(ctx, t, in)
 	case "flight_status":
 		return a.flightStatus(ctx, t, in)
 	case "train_search":

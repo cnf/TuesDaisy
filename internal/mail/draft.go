@@ -1,0 +1,166 @@
+package mail
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+	letter "github.com/emersion/go-message/mail"
+
+	"tuesdaisy/internal/store"
+)
+
+// Draft is the change that puts a new message in the drafts folder. The user
+// sends it, from their own mail program.
+const Draft = "draft"
+
+// People reads a list of addresses, separated by commas.
+func People(list string) (out []store.Person, err error) {
+	if strings.TrimSpace(list) == "" {
+		return nil, nil
+	}
+	all, err := letter.ParseAddressList(list)
+	if err != nil {
+		return nil, errors.New("give mail addresses, separated by commas")
+	}
+	for _, one := range all {
+		out = append(out, store.Person{Name: one.Name, Address: one.Address})
+	}
+	return out, nil
+}
+
+// Answer starts a reply to a message: to whom, the subject and what it refers to.
+func (a *Account) Answer(ctx context.Context, id string) (out store.MailDraft, err error) {
+	folder, validity, uid, err := a.place(id)
+	if err != nil {
+		return out, err
+	}
+	err = a.visit(ctx, func(c *imapclient.Client) error {
+		box, err := open(c, folder, true)
+		if err != nil {
+			return err
+		}
+		if box.UIDValidity != validity {
+			return ErrGone
+		}
+		got, err := c.Fetch(imap.UIDSetNum(uid), &imap.FetchOptions{UID: true, Envelope: true}).Collect()
+		if err != nil {
+			return err
+		}
+		if len(got) != 1 || got[0].UID != uid || got[0].Envelope == nil {
+			return ErrGone
+		}
+		out = answer(got[0].Envelope)
+		return nil
+	})
+	return out, err
+}
+
+func answer(to *imap.Envelope) (out store.MailDraft) {
+	people := to.ReplyTo
+	if len(people) == 0 {
+		people = to.From
+	}
+	for _, one := range people {
+		// The sender wrote these, so only what is an address counts.
+		if addr, err := letter.ParseAddress(one.Addr()); err == nil {
+			out.To = append(out.To, store.Person{Name: one.Name, Address: addr.Address})
+		}
+	}
+	out.Subject = strings.Join(strings.Fields(to.Subject), " ")
+	if !strings.HasPrefix(strings.ToLower(out.Subject), "re:") {
+		out.Subject = "Re: " + out.Subject
+	}
+	if to.MessageID != "" {
+		out.Refers = append(slices.Clone(to.InReplyTo), to.MessageID)
+	}
+	return out
+}
+
+// Save puts a draft in the drafts folder.
+func (a *Account) Save(ctx context.Context, m store.MailChange) error {
+	if m.Draft == nil {
+		return errors.New("there is no draft to save")
+	}
+	text, err := a.compose(*m.Draft, time.Now())
+	if err != nil {
+		return err
+	}
+	return a.visit(ctx, func(c *imapclient.Client) error {
+		all, err := folders(c)
+		if err != nil {
+			return err
+		}
+		folder, err := drafts(all)
+		if err != nil {
+			return err
+		}
+		cmd := c.Append(folder, int64(len(text)), &imap.AppendOptions{Flags: []imap.Flag{imap.FlagDraft, imap.FlagSeen}})
+		_, err = cmd.Write(text)
+		if err = errors.Join(err, cmd.Close()); err != nil {
+			return err
+		}
+		_, err = cmd.Wait()
+		return denied(err)
+	})
+}
+
+// drafts finds the folder where mail programs look for drafts.
+func drafts(all []*imap.ListData) (string, error) {
+	for _, one := range all {
+		if has(one, imap.MailboxAttrDrafts) {
+			return one.Mailbox, nil
+		}
+	}
+	for _, one := range all {
+		name := one.Mailbox
+		if one.Delim != 0 {
+			name = name[strings.LastIndex(name, string(one.Delim))+1:]
+		}
+		if strings.EqualFold(name, "Drafts") && !has(one, imap.MailboxAttrNoSelect, imap.MailboxAttrNonExistent) {
+			return one.Mailbox, nil
+		}
+	}
+	return "", errors.New("this account shows no drafts folder; at Gmail, the user can show it to mail programs under Labels in the settings")
+}
+
+// compose writes the message out.
+func (a *Account) compose(d store.MailDraft, now time.Time) ([]byte, error) {
+	var h letter.Header
+	h.SetDate(now)
+	h.SetSubject(d.Subject)
+	// Some accounts sign in with a name that is no address.
+	if _, host, ok := strings.Cut(a.User, "@"); ok {
+		h.SetAddressList("From", []*letter.Address{{Address: a.User}})
+		if err := h.GenerateMessageIDWithHostname(host); err != nil {
+			return nil, err
+		}
+	}
+	for key, people := range map[string][]store.Person{"To": d.To, "Cc": d.Cc} {
+		var list []*letter.Address
+		for _, one := range people {
+			list = append(list, &letter.Address{Name: one.Name, Address: one.Address})
+		}
+		if len(list) > 0 {
+			h.SetAddressList(key, list)
+		}
+	}
+	if n := len(d.Refers); n > 0 {
+		h.SetMsgIDList("In-Reply-To", d.Refers[n-1:])
+		h.SetMsgIDList("References", d.Refers)
+	}
+	h.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
+	var b bytes.Buffer
+	w, err := letter.CreateSingleInlineWriter(&b, h)
+	if err != nil {
+		return nil, err
+	}
+	_, err = w.Write([]byte(d.Text))
+	err = errors.Join(err, w.Close()) // which writes the rest
+	return b.Bytes(), err
+}
