@@ -18,8 +18,10 @@ const (
 )
 
 var mailDraft = tool("mail_draft", "Write a draft of a mail or of a reply, for the user to send from their own mail program. It cannot be changed afterwards, only written anew. A reply goes to who sent the mail unless you give to.",
-	`"text":{"type":"string","description":"the whole mail as plain text, without the mail it answers"},`+
+	`"text":{"type":"string","description":"the whole mail as plain text, without the mail it answers. To answer point by point, put passages from that mail between your lines, each line starting with > and copied word for word"},`+
 		`"reply_to":{"type":"string","description":"for a reply: the id of the mail, from mail_list"},`+
+		`"reply_all":{"type":"boolean","description":"also to everyone else the mail went to; to and cc then add people"},`+
+		`"quote_below":{"type":"boolean","description":"put the whole mail it answers below the reply; the app does that"},`+
 		`"account":{"type":"string","description":"for a new mail: the account to write from"},`+
 		`"to":{"type":"string","description":"addresses, with commas; leave it out if you do not know them, never guess"},"cc":{"type":"string"},`+
 		`"subject":{"type":"string","description":"a reply has one already"}`, `"text"`)
@@ -41,16 +43,34 @@ func (a *Assistant) draftMail(ctx context.Context, t *turn, in input) (string, e
 	if t.sorts++; t.sorts > maxSorts {
 		return "", fmt.Errorf("at most %d changes per message", maxSorts)
 	}
-	var draft store.MailDraft
-	if in.ReplyTo != "" {
-		if draft, err = box.Answer(ctx, in.ReplyTo); err != nil {
-			return "", err
-		}
+	draft, original, err := startDraft(ctx, box, in)
+	if err != nil {
+		return "", err
 	}
 	if err := fillDraft(&draft, in); err != nil {
 		return "", err
 	}
+	if err := checkQuotes(draft.Text, original.Text); err != nil {
+		return "", err
+	}
+	if in.QuoteBelow {
+		draft.Text += "\n\n" + quoted(original, a.Now().Location())
+	}
 	return a.propose(t, alteration{change: store.Change{Mail: &store.MailChange{Account: box.Name, Op: mail.Draft, Draft: &draft}}, text: draftText(box.Name, draft)})
+}
+
+func startDraft(ctx context.Context, box *mail.Account, in input) (out store.MailDraft, original mail.Message, err error) {
+	if in.ReplyTo == "" {
+		if in.ReplyAll || in.QuoteBelow {
+			err = errors.New("reply_all and quote_below are for a reply; give reply_to")
+		}
+		return out, original, err
+	}
+	out, original, err = box.Answer(ctx, in.ReplyTo, in.ReplyAll)
+	if err == nil && in.QuoteBelow && original.Text == "" {
+		err = errors.New("that mail has no text to quote")
+	}
+	return out, original, err
 }
 
 // fillDraft adds what the model wrote.
@@ -59,12 +79,14 @@ func fillDraft(d *store.MailDraft, in input) error {
 	if err != nil {
 		return err
 	}
-	if len(to) > 0 {
-		d.To = to
-	}
-	if d.Cc, err = mail.People(in.Cc); err != nil {
+	cc, err := mail.People(in.Cc)
+	if err != nil {
 		return err
 	}
+	if len(to) > 0 && !in.ReplyAll {
+		d.To = nil
+	}
+	d.To, d.Cc = mail.Once(append(d.To, to...), append(d.Cc, cc...))
 	if subject := strings.Join(strings.Fields(in.Subject), " "); subject != "" {
 		d.Subject = subject
 	}

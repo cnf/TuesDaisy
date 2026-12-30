@@ -108,6 +108,8 @@ type input struct {
 	Cc           string   `json:"cc"`
 	Subject      string   `json:"subject"`
 	ReplyTo      string   `json:"reply_to"`
+	ReplyAll     bool     `json:"reply_all"`
+	QuoteBelow   bool     `json:"quote_below"`
 	Action       string   `json:"action"`
 }
 
