@@ -6,6 +6,7 @@ const scroller = $("scroll"), input = $("input"), sendButton = $("send"), status
 let messages = [];
 let noted = []; // facts the assistant holds
 let timers = [];
+let proposals = []; // changes that need the user's tap, newest first
 let pending = null; // text on its way to the server
 let hasMore = false;
 let drawn = "";
@@ -46,9 +47,9 @@ function bubble(m, stamp) {
   return li;
 }
 
-function aside(line) {
+function aside(line, name = "noted") {
   const li = document.createElement("li");
-  li.className = "noted";
+  li.className = name;
   li.textContent = line;
   return li;
 }
@@ -57,19 +58,69 @@ function timerText(t, due) {
   const at = new Date(due);
   const what = t.kind === "check" ? "Check" : "Reminder";
   const state = t.status === "pending" ? "" : ` (${t.status})`;
-  return `⏰ ${what} ${day(at)} ${clock(at)}: ${t.text}${state}`;
+  return `${t.status === "pending" ? "⏰ " : ""}${what} ${day(at)} ${clock(at)}: ${t.text}${state}`;
+}
+
+function proposalState(p) {
+  if (p.status === "pending") return `Daisy asks. Open until ${stampOf(p.expires_at)}.`;
+  if (p.status === "expired") return "Expired, not done";
+  const what = { approved: "Approved, done", rejected: "Rejected", outdated: "Not done: it had changed since" }[p.status];
+  return `${what} · ${stampOf(p.decided_at)}`;
+}
+
+async function decide(id, verb) {
+  try {
+    await api(`api/proposals/${encodeURIComponent(id)}/${verb}`, { method: "POST" });
+    statusLine.textContent = "";
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+  await refresh().catch(() => {});
+  if (!$("results").hidden) showProposals();
+}
+
+// proposalItem shows a change exactly as it would be made.
+function proposalItem(p) {
+  const li = document.createElement("li");
+  li.className = `proposal ${p.status}`;
+  // The part before the first colon says what kind of change it is.
+  const colon = p.text.indexOf(": ");
+  const kind = make("div", "kind", colon < 0 ? "Daisy asks" : p.text.slice(0, colon));
+  const text = make("div", "text", colon < 0 ? p.text : p.text.slice(colon + 2));
+  const state = document.createElement("div");
+  state.className = "address";
+  state.textContent = proposalState(p);
+  li.append(kind, text, state);
+  if (p.status !== "pending") return li;
+  const buttons = [["Approve", "approve"], ["Reject", "reject"]].map(([label, verb]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = verb;
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      for (const b of buttons) b.disabled = true;
+      return decide(p.id, verb);
+    });
+    return button;
+  });
+  const row = document.createElement("div");
+  row.className = "choice";
+  row.append(...buttons);
+  li.append(row);
+  return li;
 }
 
 function draw({ stick = false } = {}) {
-  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), pending, hasMore]);
+  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, hasMore]);
   if (key === drawn) return;
   drawn = key;
   const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
   const items = [];
   let last = "";
   const since = messages.length ? new Date(messages[0].at) : null;
-  // Every timer shows where it was set, so none is set unseen.
-  const asides = noted.concat(timers.map((t) => ({ ...t, timer: t.at, at: t.created_at })));
+  // Every timer shows where it was set, so none is set unseen. Those of
+  // calendar events are listed under Timers.
+  const asides = noted.concat(timers.filter((t) => !t.event).map((t) => ({ ...t, timer: t.at, at: t.created_at })), proposals.map((p) => ({ ...p, proposal: true, at: p.created_at })));
   const shown = messages.concat(asides.filter((n) => since && new Date(n.at) >= since));
   shown.sort((a, b) => new Date(a.at) - new Date(b.at));
   for (const m of shown) {
@@ -81,7 +132,7 @@ function draw({ stick = false } = {}) {
       li.textContent = last;
       items.push(li);
     }
-    items.push(m.role ? bubble(m, label(clock(at), m)) : aside(m.timer ? timerText(m, m.timer) : `Remembered: ${m.text}`));
+    items.push(m.role ? bubble(m, label(clock(at), m)) : m.proposal ? proposalItem(m) : m.timer ? aside(timerText(m, m.timer), m.status === "pending" ? "noted waiting" : "noted") : aside(`Remembered: ${m.text}`));
   }
   if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
   $("log").replaceChildren(...items);
@@ -89,8 +140,487 @@ function draw({ stick = false } = {}) {
   if (stick || atBottom) scroller.scrollTop = scroller.scrollHeight;
 }
 
+// cardTime says when a card's event is, as seen from now.
+function cardTime(c, now) {
+  if (!c.at) return "";
+  const at = new Date(c.at), end = c.end ? new Date(c.end) : null;
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const on = (d) => (day(d) === day(now) ? "" : day(d) === day(tomorrow) ? "tomorrow " : `${day(d)} `);
+  if (c.all_day) {
+    const last = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+    const until = day(last) > day(at) && day(last) > day(now) ? `, until ${on(last).trim()}` : "";
+    return (at > now ? on(at) : "") + "all day" + until;
+  }
+  if (at <= now) return end ? `now, until ${on(end)}${clock(end)}` : `since ${clock(at)}`;
+  const minutes = Math.ceil((at - now) / 60000);
+  if (minutes < 60) return `${clock(at)}, in ${minutes} min`;
+  return on(at) + clock(at) + (end ? `-${on(end) === on(at) ? "" : on(end)}${clock(end)}` : "");
+}
+
+// keepBottom keeps the newest message in view when the cards change the chat's size.
+function keepBottom(change) {
+  const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  change();
+  if (atBottom) scroller.scrollTop = scroller.scrollHeight;
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+const skies = ["sun", "partly", "cloud", "fog", "rain", "snow", "storm", "night"]; // drawn in index.html
+
+function make(tag, name, ...children) {
+  const e = document.createElement(tag);
+  e.className = name;
+  e.append(...children);
+  return e;
+}
+
+function skyIcon(sky) {
+  const svg = document.createElementNS(SVG, "svg"), use = document.createElementNS(SVG, "use");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", `#sky-${sky}`);
+  svg.append(use);
+  return svg;
+}
+
+const word = (d, options) => d.toLocaleDateString("en", options);
+
+function drawDate(now) {
+  $("weekday").textContent = word(now, { weekday: "long" });
+  $("date").textContent = now.getDate();
+  $("month").textContent = word(now, { month: "long", year: "numeric" });
+}
+
+// slot splits a card's time in the hour it starts and the rest.
+function slot(c, now) {
+  if (!c.at) return ["", ""];
+  // The heading above it names the day, so the time is told as on that day.
+  if (c.all_day) return ["", cardTime(c, new Date(Math.max(now, new Date(c.at))))];
+  const at = new Date(c.at), end = c.end ? new Date(c.end) : null;
+  const minutes = Math.ceil((at - now) / 60000);
+  const on = (d) => (day(d) === day(at) ? "" : `${day(d)} `);
+  const rest = [
+    minutes <= 0 && "now",
+    minutes > 0 && minutes < 60 && `in ${minutes} min`,
+    end && `until ${on(end)}${clock(end)}`,
+  ];
+  return [clock(at), rest.filter(Boolean).join(", ")];
+}
+
+function hideButton(c) {
+  const hide = make("button", "hide", "×");
+  hide.type = "button";
+  hide.title = "Hide this card";
+  hide.setAttribute("aria-label", `Hide card: ${c.title}`);
+  hide.addEventListener("click", async () => {
+    try {
+      await api(`api/cards/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+    } catch (err) {
+      statusLine.textContent = err.message;
+    }
+    await refreshCards();
+  });
+  return hide;
+}
+
+// small is the line with details, and the source as a link.
+function small(c, parts) {
+  const line = make("div", "when", parts.filter(Boolean).join(" · "));
+  if (!c.url) return line;
+  const link = make("a", "", new URL(c.url).host);
+  link.href = c.url;
+  link.target = "_blank";
+  link.rel = "noreferrer noopener";
+  line.append(" · ", link);
+  return line;
+}
+
+function ticketEnd(e) {
+  const stand = [e.terminal && `Terminal ${e.terminal}`, e.gate && `Gate ${e.gate}`, e.belt && `Belt ${e.belt}`].filter(Boolean).join(" · ");
+  const time = make("time", "", e.clock);
+  if (e.planned && e.planned !== e.clock) time.append(" ", make("s", "", e.planned));
+  return make("div", "end", make("b", "", e.airport), make("span", "when", e.city || ""), time, make("span", "when", stand));
+}
+
+// ends are both ends of a flight: as planned, and what is known now on top.
+function ends(c) {
+  const f = c.flight, known = (e) => Object.fromEntries(Object.entries(e || {}).filter(([, v]) => v));
+  return [
+    { airport: f.from, city: f.from_city, clock: f.depart, terminal: f.from_terminal, gate: f.from_gate, ...known(c.live?.from) },
+    { airport: f.to, city: f.to_city, clock: f.arrive, terminal: f.to_terminal, gate: f.to_gate, ...known(c.live?.to) },
+  ];
+}
+
+const phases = { departed: "Left the gate", en_route: "In the air", landed: "Landed", arrived: "Arrived" };
+
+// flightState says how a flight is doing, and whether that is bad news.
+function flightState(live) {
+  if (live.cancelled) return ["Cancelled", true];
+  if (live.diverted) return ["Diverted", true];
+  if (phases[live.phase]) return [phases[live.phase], false];
+  if (live.from.delay >= 15) return [`Delayed ${live.from.delay} min`, true];
+  return [live.from.delay >= 5 ? `${live.from.delay} min late` : "On time", false];
+}
+
+// ticket draws a flight. Both times are local to their airport.
+function ticket(c, next) {
+  const f = c.flight;
+  const plane = make("span", "plane", "✈\uFE0E");
+  plane.setAttribute("aria-label", "to");
+  plane.setAttribute("role", "img");
+  const li = make("li", next ? "ticket next" : "ticket",
+    make("div", "stub", make("b", "", f.number), make("span", "", f.airline || ""), hideButton(c)),
+    make("div", "route", ticketEnd(c.ends[0]), plane, ticketEnd(c.ends[1])));
+  const foot = make("div", "when", [c.rest, c.checked].filter(Boolean).join(" · "));
+  if (c.state) foot.prepend(make("span", c.state[1] ? "state bad" : "state", c.state[0]), " ");
+  if (foot.textContent) li.append(foot);
+  return li;
+}
+
+// flying replaces a flight's times, which this device would show in its own zone.
+function flying(c, now) {
+  if (!c.flight) return {};
+  const at = new Date(c.at), minutes = Math.ceil((at - now) / 60000), live = c.live;
+  const [from, to] = ends(c);
+  const out = { flight: c.flight, ends: [from, to], state: live && flightState(live), checked: live && `checked ${clock(new Date(live.checked))}` };
+  if (live?.cancelled) return { ...out, rest: "", time: "cancelled" };
+  if (minutes <= 0) {
+    const maybe = live ? "" : ", if on time";
+    return { ...out, rest: live ? "" : `Under way${maybe}`, time: `lands ${to.clock} local time${maybe}` };
+  }
+  const soon = minutes < 60 ? `in ${minutes} min` : "";
+  const on = day(at) === day(now) ? "" : `${dayName(day(at), now)} `;
+  return { ...out, rest: soon && `Leaves ${soon}`, time: [`${on}${from.clock} local time`, soon].filter(Boolean).join(", ") };
+}
+
+function trainEnd(name, at, planned, track) {
+  const time = make("time", "", at);
+  if (planned !== at) time.append(" ", make("s", "", planned));
+  return make("div", "end", time, make("b", "", name), make("span", "when", track ? `Track ${track}` : ""));
+}
+
+function trainLeg(l, before, several) {
+  const out = [];
+  if (several) {
+    const wait = before ? `${Math.round((new Date(l.leaves) - new Date(before.arrives)) / 60000)} min to change · ` : "";
+    out.push(make("div", "leg", wait + [l.train, l.operator].filter(Boolean).join(", ")));
+  }
+  const arrow = make("span", "plane", "→");
+  arrow.setAttribute("aria-label", "to");
+  arrow.setAttribute("role", "img");
+  out.push(make("div", "route", trainEnd(l.from, l.depart, l.planned_depart, l.track), arrow, trainEnd(l.to, l.arrive, l.planned_arrive, l.to_track)));
+  return out;
+}
+
+// trainTicket draws a train journey, one row for each train.
+function trainTicket(c, next) {
+  const legs = c.trip.legs, changes = legs.length - 1;
+  const head = changes ? [`${changes} change${changes > 1 ? "s" : ""}`, ""] : [legs[0].train, legs[0].operator || ""];
+  const li = make("li", next ? "ticket train next" : "ticket train",
+    make("div", "stub", make("b", "", head[0]), make("span", "", head[1]), hideButton(c)),
+    ...legs.flatMap((l, i) => trainLeg(l, legs[i - 1], changes > 0)));
+  if (c.text) li.append(make("div", "note", c.text));
+  li.append(small(c, [c.rest, legs.every((l) => l.live) ? "live times" : "timetable", c.asOf]));
+  return li;
+}
+
+// riding replaces a journey's times, which this device would show in its own zone.
+function riding(c, now) {
+  if (!c.trip) return {};
+  const first = c.trip.legs[0], last = c.trip.legs[c.trip.legs.length - 1];
+  const at = new Date(c.at), minutes = Math.ceil((at - now) / 60000);
+  const out = { trip: c.trip, title: `${first.from} → ${last.to}` };
+  if (minutes <= 0) return { ...out, rest: "Under way, if on time", time: `arrives ${last.arrive} local time, if on time` };
+  const soon = minutes < 60 ? `in ${minutes} min` : "";
+  const on = day(at) === day(now) ? "" : `${dayName(day(at), now)} `;
+  return { ...out, rest: soon && `Leaves ${soon}`, time: [`${on}${first.depart} local time`, soon].filter(Boolean).join(", ") };
+}
+
+function cardItem(c, next) {
+  if (c.trip) return trainTicket(c, next);
+  if (c.flight) return ticket(c, next);
+  const body = make("div", "body", make("div", "title", c.title));
+  if (c.text) body.append(make("div", "title", c.text));
+  body.append(small(c, [c.rest, c.location, c.asOf]));
+  return make("li", next ? "card next" : "card", make("time", "", c.hour), body, hideButton(c));
+}
+
+// dayName heads the cards of a later day.
+function dayName(on, now) {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return on === day(tomorrow) ? "Tomorrow" : word(new Date(`${on}T00:00`), { weekday: "long", day: "numeric", month: "long" });
+}
+
+// deckItems lists the cards by day, today's first, with a line for now.
+function deckItems(items, now) {
+  const today = day(now), next = items.find((c) => c.ahead);
+  const out = [];
+  for (const on of [...new Set([today, ...items.map((c) => c.on).sort()])]) {
+    if (on !== today) out.push(make("li", "later", dayName(on, now)));
+    out.push(...items.filter((c) => c.on === on).map((c) => cardItem(c, c === next)));
+  }
+  out.splice(items.filter((c) => c.passed).length, 0, nowLine);
+  if (!items.length) out.push(make("li", "empty", "Nothing coming up"));
+  return out;
+}
+
+// freshness fades the weather from two hours old; the server drops it at six.
+function freshness(asOf, now) {
+  const hours = (now - asOf) / 3600000;
+  return Math.round(Math.min(1, Math.max(0.4, 1 - (hours - 2) * 0.15)) * 20) / 20;
+}
+
+function drawSky(c) {
+  $("sky").hidden = !c;
+  if (!c) return;
+  const w = c.weather;
+  $("sky").className = `w-${w.sky}`;
+  $("sky").style.opacity = c.fresh;
+  const degrees = make("div", "degrees", `${w.temp}° `, make("small", "", `↑${w.high}° ↓${w.low}°`));
+  $("sky").replaceChildren(skyIcon(w.sky), make("div", "", degrees, make("div", "", c.text || c.title)), small(c, [c.asOf]), hideButton(c));
+}
+
+function drawStrip(first, weather, more, now) {
+  const leaf = make("span", "mini", make("i", "", word(now, { weekday: "short" })), String(now.getDate()));
+  const next = first
+    ? make("span", "coming", make("b", "", first.title), make("span", "when", [first.time || first.text, more && `${more} more`].filter(Boolean).join(" · ")))
+    : make("span", "coming", make("span", "when", "Nothing coming up"));
+  $("strip").replaceChildren(leaf, next);
+  if (!weather) return;
+  const chip = make("span", "chip", skyIcon(weather.weather.sky), `${weather.weather.temp}°`);
+  chip.style.opacity = weather.fresh;
+  $("strip").append(chip);
+}
+
+const nowLine = make("li", "now", make("span", ""));
+let dealt = "";
+
+// written says when a card's text was written, and how fresh that is.
+function written(c, now) {
+  if (!c.as_of) return { asOf: "", fresh: 1 };
+  const as = new Date(c.as_of);
+  return { asOf: `as of ${day(as) === day(now) ? "" : `${day(as)} `}${clock(as)}`, fresh: freshness(as, now) };
+}
+
+function cardView(c, now) {
+  const [hour, rest] = slot(c, now);
+  const at = c.at ? new Date(c.at) : null, timed = Boolean(at) && !c.all_day;
+  return {
+    id: c.id,
+    title: ({ check: "⏰ Check: ", remind: "⏰ " }[c.kind] || "") + c.title + (c.tentative ? " (tentative)" : ""),
+    time: cardTime(c, now), hour, rest,
+    ...flying(c, now),
+    ...riding(c, now),
+    on: day(at > now ? at : now),
+    ...written(c, now),
+    ahead: timed && at > now,
+    passed: timed && at <= now,
+    location: c.location || "",
+    text: c.text || "",
+    url: /^https?:\/\//i.test(c.url || "") ? c.url : "",
+    weather: skies.includes(c.weather?.sky) ? c.weather : null,
+  };
+}
+
+function drawCards(cards) {
+  const now = new Date();
+  nowLine.children[0].textContent = clock(now);
+  const all = cards.map((c) => cardView(c, now));
+  const key = JSON.stringify([day(now), all]);
+  if (key === dealt) return; // keeps the focus and scroll position
+  dealt = key;
+  // One sky is enough; a second weather card stays in the list.
+  const weather = all.find((c) => c.weather);
+  const items = all.filter((c) => c !== weather);
+  $("deck").replaceChildren(...deckItems(items, now));
+  drawSky(weather);
+  drawStrip(items[0], weather, items.length - 1, now);
+}
+
+async function refreshCards() {
+  drawDate(new Date());
+  try {
+    const { cards } = await api("api/cards");
+    keepBottom(() => drawCards(cards));
+  } catch {
+    // The chat reports connection trouble; the next poll tries again.
+  }
+}
+
+// --- What there is to pick from. It stays until something is picked or it is dismissed.
+
+let choice = null, selected = "", offered = "";
+let tapped = false; // the user has looked at one themselves
+const wide = matchMedia("(min-width: 60rem)");
+const tight = 5; // minutes to change trains
+const minutesBetween = (from, to) => Math.round((new Date(to) - new Date(from)) / 60000);
+const outer = (o) => [o.legs[0], o.legs[o.legs.length - 1]];
+
+function lasting(minutes) {
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours} h ${pad(minutes % 60)}` : `${minutes} min`;
+}
+
+function clockOf(at, planned) {
+  const time = make("time", "", at);
+  if (planned && planned !== at) time.append(" ", make("s", "", planned));
+  return time;
+}
+
+const tripMinutes = (o) => minutesBetween(outer(o)[0].leaves, outer(o)[1].arrives);
+
+// rideLine draws the ride as a line, as long as it takes beside the others.
+function rideLine(legs) {
+  const line = make("span", "ride"), room = make("span", "room", line);
+  room.setAttribute("aria-hidden", "true");
+  const longest = Math.max(...choice.options.map(tripMinutes));
+  line.style.width = `${Math.round((100 * tripMinutes({ legs })) / longest)}%`;
+  legs.forEach((l, i) => {
+    if (i) {
+      const wait = make("i", "wait");
+      wait.style.flexGrow = Math.max(1, minutesBetween(legs[i - 1].arrives, l.leaves));
+      line.append(wait);
+    }
+    const part = make("i", "");
+    part.style.flexGrow = Math.max(1, minutesBetween(l.leaves, l.arrives));
+    line.append(part);
+  });
+  return room;
+}
+
+function waits(legs) {
+  return legs.slice(1).map((l, i) => minutesBetween(legs[i].arrives, l.leaves));
+}
+
+function optionRow(o) {
+  const [first, last] = outer(o), changes = o.legs.length - 1;
+  const row = make("button", "option",
+    make("span", "times", clockOf(first.depart, first.planned_depart), rideLine(o.legs), clockOf(last.arrive, last.planned_arrive)),
+    make("span", "when", [first.track && `Track ${first.track}`, changes ? "" : first.train].filter(Boolean).join(" · ")),
+    make("span", "when", `${lasting(tripMinutes(o))}, ${changes ? `${changes} change${changes > 1 ? "s" : ""}` : "direct"}`));
+  const marks = [];
+  if (o.id === choice.suggested) marks.push(make("span", "pick", "Daisy's pick"));
+  if (waits(o.legs).some((m) => m < tight)) marks.push(make("span", "state bad", "Tight change"));
+  if (marks.length) row.append(make("span", "marks", ...marks));
+  row.type = "button";
+  row.dataset.id = o.id;
+  row.setAttribute("aria-pressed", String(o.id === selected));
+  row.addEventListener("click", () => {
+    tapped = true;
+    // Where the detail unfolds in the list, a second tap folds it.
+    selected = selected === o.id && !wide.matches ? "" : o.id;
+    drawChoice();
+    document.querySelector(`#options [data-id="${o.id}"]`)?.focus();
+    if (!wide.matches) document.querySelector(".picked")?.scrollIntoView({ block: "start" });
+  });
+  return row;
+}
+
+function stopRow(name, at, planned, track, kind) {
+  return make("div", `stop ${kind}`, clockOf(at, planned), make("i", "dot"), make("b", "", name), make("span", "when", track ? `Track ${track}` : ""));
+}
+
+function legDetail(l, before) {
+  const out = [];
+  if (before) {
+    const minutes = minutesBetween(before.arrives, l.leaves);
+    out.push(make("div", "change", make("span", minutes < tight ? "state bad" : "when", `${minutes} min to change`)));
+  }
+  const about = make("div", "about", make("span", "", [l.train, l.operator].filter(Boolean).join(", ") + (l.toward ? ` to ${l.toward}` : "")));
+  if (l.stops?.length) {
+    const more = make("details", "", make("summary", "", `${l.stops.length} stop${l.stops.length > 1 ? "s" : ""} on the way`));
+    more.append(...l.stops.map((s) => make("div", "", make("time", "", s.at), ` ${s.name}`)));
+    about.append(more);
+  }
+  out.push(make("div", "train-leg", stopRow(l.from, l.depart, l.planned_depart, l.track, "board"), about, stopRow(l.to, l.arrive, l.planned_arrive, l.to_track, "leave")));
+  return out;
+}
+
+async function choose(button, method, path, done) {
+  button.disabled = true;
+  try {
+    await api(`api/choice/${path}`, { method });
+    statusLine.textContent = done;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+  button.disabled = false;
+  await Promise.all([refreshChoice(), refreshCards()]);
+}
+
+function detailOf(o) {
+  const use = make("button", "use", "Use this one");
+  use.type = "button";
+  use.addEventListener("click", () => choose(use, "POST", `pick/${encodeURIComponent(o.id)}`, "Put with your day. It is not a booking."));
+  const live = o.legs.every((l) => l.live) ? "Live times" : o.legs.some((l) => l.live) ? "Partly live times" : "Timetable only";
+  return make("div", "trip", ...o.legs.flatMap((l, i) => legDetail(l, o.legs[i - 1])), make("div", "foot", make("span", "when", live), use));
+}
+
+function moreButton(side, there) {
+  const more = make("button", "more", side === "later" ? "Later" : "Earlier");
+  more.type = "button";
+  more.hidden = !there;
+  more.addEventListener("click", () => choose(more, "POST", `${side}/${encodeURIComponent(choice.id)}`, ""));
+  return more;
+}
+
+function optionList(now) {
+  const out = [];
+  let on = "";
+  for (const o of choice.options) {
+    if (o.legs[0].date !== on) {
+      on = o.legs[0].date;
+      out.push(make("div", "on", on === day(now) ? "Today" : dayName(on, now)));
+    }
+    const li = make("div", o.id === selected ? "choice-item picked" : "choice-item", optionRow(o));
+    if (o.id === selected) li.append(detailOf(o)); // shown on a narrow screen only
+    out.push(li);
+  }
+  return out;
+}
+
+function drawChoice() {
+  $("choice").hidden = !choice;
+  if (!choice) return $("picker").querySelectorAll("#options, #detail").forEach((e) => e.replaceChildren());
+  const now = new Date(), top = $("options").scrollTop;
+  if (!tapped || !choice.options.some((o) => o.id === selected)) selected = wide.matches ? choice.suggested || choice.options[0].id : "";
+  $("choosing").textContent = choice.title;
+  const link = make("a", "when", new URL(choice.url).host);
+  link.href = choice.url;
+  link.target = "_blank";
+  link.rel = "noreferrer noopener";
+  $("source").replaceChildren(make("span", "when", `as of ${stampOf(choice.as_of)} · `), link);
+  $("options").replaceChildren(moreButton("earlier", choice.earlier), ...optionList(now), moreButton("later", choice.later));
+  $("options").scrollTop = top;
+  const o = choice.options.find((one) => one.id === selected);
+  $("detail").replaceChildren(...(o ? [detailOf(o)] : []));
+}
+
+async function refreshChoice() {
+  try {
+    const { choice: now } = await api("api/choice");
+    const key = JSON.stringify(now);
+    if (key === offered) return; // keeps the focus, the scroll position and what is unfolded
+    offered = key;
+    if (now?.id !== choice?.id) tapped = false;
+    choice = now;
+    keepBottom(drawChoice);
+  } catch {
+    // The chat reports connection trouble; the next poll tries again.
+  }
+}
+
+$("dismiss").addEventListener("click", () => choose($("dismiss"), "DELETE", encodeURIComponent(choice.id), ""));
+wide.addEventListener("change", drawChoice);
+
+$("strip").addEventListener("click", () => {
+  const open = $("strip").getAttribute("aria-expanded") === "true";
+  keepBottom(() => $("strip").setAttribute("aria-expanded", String(!open)));
+});
+
 // refresh picks up what other devices said, and what was forgotten.
 async function refresh(options) {
+  refreshCards();
+  refreshChoice();
   const body = await api("api/messages");
   const latest = body.messages;
   // Keep older pages only if they still join up with the newest one.
@@ -100,10 +630,19 @@ async function refresh(options) {
   messages = older.concat(latest);
   noted = body.noted;
   timers = body.timers;
+  proposals = body.proposals;
+  const open = proposals.filter((p) => p.status === "pending").length;
+  const badge = () => (open ? [make("span", "badge", String(open))] : []);
+  $("approvals").replaceChildren("Approvals", ...badge());
+  $("menu").replaceChildren("☰", ...badge()); // what waits for a tap shows with the menu closed
+  $("menu").setAttribute("aria-label", open ? `Menu, approvals waiting: ${open}` : "Menu");
   const waiting = timers.filter((t) => t.status === "pending").length;
   $("timers").textContent = waiting ? `Timers (${waiting})` : "Timers";
-  $("gauge").value = body.fill;
-  $("gauge").title = `${Math.round(body.fill * 100)}% full; tidied up when full`;
+  // She loses her petals as she fills up, and has them back after tidying.
+  const left = 10 - Math.round(body.fill * 10);
+  [...$("petals").children].forEach((petal, i) => petal.toggleAttribute("hidden", i >= left));
+  $("full").textContent = `${Math.round(body.fill * 100)}% full; tidied up when full`;
+  $("gauge").setAttribute("aria-label", $("full").textContent);
   draw(options);
 }
 
@@ -142,10 +681,10 @@ $("compose").addEventListener("submit", async (event) => {
       body: JSON.stringify({ content }),
     });
     pending = null;
-    const forgot = body.forgot.messages + body.forgot.notes + body.forgot.events + body.forgot.timers;
+    const forgot = body.forgot.messages + body.forgot.notes + body.forgot.events + body.forgot.timers + body.forgot.cards;
     if (forgot) messages = []; // drop erased items from older pages too
     statusLine.textContent = forgot
-      ? `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events and ${body.forgot.timers} timers.`
+      ? `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers and ${body.forgot.cards} cards.`
       : "";
     await refresh({ stick: true }).catch(() => {
       messages.push(body.user, body.reply);
@@ -154,7 +693,7 @@ $("compose").addEventListener("submit", async (event) => {
   } catch (err) {
     pending = null;
     const gone = err.body?.forgot;
-    if (gone && gone.messages + gone.notes + gone.events + gone.timers) messages = [];
+    if (gone && gone.messages + gone.notes + gone.events + gone.timers + gone.cards) messages = [];
     statusLine.textContent = `No reply: ${err.message}`;
     await refresh({ stick: true }).catch(() => draw());
     // Give the text back only if the server never logged it.
@@ -216,7 +755,8 @@ function fetched(f) {
   from.type = "button";
   from.className = "time";
   const at = new Date(f.at);
-  from.textContent = `${day(at)} ${clock(at)} · ${f.message.slice(0, 80)}`;
+  from.textContent = `${day(at)} ${clock(at)} · ${f.message.slice(0, 80) || "on its own"}`;
+  from.disabled = !f.message;
   from.addEventListener("click", () => showMessage(f.message_id).catch((err) => (statusLine.textContent = err.message)));
   li.append(link, address, from);
   return li;
@@ -237,13 +777,13 @@ $("links").addEventListener("click", async () => {
 
 function timerItem(t) {
   const li = document.createElement("li");
-  li.className = "fetched";
+  li.className = t.status === "pending" ? "fetched" : "fetched past";
   const text = document.createElement("span");
   text.textContent = timerText(t, t.at);
   const set = document.createElement("span");
   set.className = "address";
   const made = new Date(t.created_at);
-  set.textContent = `set ${day(made)} ${clock(made)}${t.depth ? ", by the assistant's own check" : ""}`;
+  set.textContent = t.event ? (t.event === "brief" ? "every day" : "from the calendar") : `set ${day(made)} ${clock(made)}${t.depth ? ", by the assistant's own check" : ""}`;
   li.append(text, set);
   if (t.status === "pending") {
     const cancel = document.createElement("button");
@@ -263,13 +803,38 @@ function timerItem(t) {
   return li;
 }
 
+function reminderItem(r) {
+  const li = document.createElement("li");
+  li.className = "fetched";
+  const text = document.createElement("span");
+  text.textContent = `📅 Reminder ${stampOf(r.at)}: ${r.title}`;
+  const from = document.createElement("span");
+  from.className = "address";
+  from.textContent = `from the calendar, for ${stampOf(r.start)}${r.repeats ? ", repeats" : ""}`;
+  li.append(text, from);
+  return li;
+}
+
+function briefItem(at) {
+  const li = document.createElement("li");
+  li.className = "fetched";
+  const text = document.createElement("span");
+  text.textContent = at ? `☀️ Morning brief ${stampOf(at)}` : "☀️ Morning brief: off";
+  const how = document.createElement("span");
+  how.className = "address";
+  how.textContent = `${at ? "every day; skipped if you write first" : ""}${at ? ". " : ""}Tell Daisy to change it.`;
+  li.append(text, how);
+  return li;
+}
+
 async function showTimers() {
   try {
-    const { timers: all } = await api("api/timers");
+    const { timers: all, reminders, brief_at: brief } = await api("api/timers");
     const waiting = all.filter((t) => t.status === "pending").sort((a, b) => new Date(a.at) - new Date(b.at));
     const past = all.filter((t) => t.status !== "pending").reverse().slice(0, 50);
-    $("found").textContent = waiting.length ? `${waiting.length} waiting` : "No timers waiting";
-    $("hits").replaceChildren(...waiting.concat(past).map(timerItem));
+    const count = waiting.length + reminders.length;
+    $("found").textContent = count ? `${count} waiting` : "No timers waiting";
+    $("hits").replaceChildren(briefItem(brief), ...waiting.map(timerItem), ...reminders.map(reminderItem), ...(past.length ? [heading("History")] : []), ...past.map(timerItem));
     $("notify").hidden = false;
     scroller.hidden = true;
     $("results").hidden = false;
@@ -284,7 +849,7 @@ $("timers").addEventListener("click", showTimers);
 $("notify").addEventListener("click", async () => {
   try {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-      throw new Error("needs HTTPS (see the README), and on iPhone the page added to the home screen");
+      throw new Error("needs HTTPS (see Getting started in the docs), and on iPhone the page added to the home screen");
     }
     if ((await Notification.requestPermission()) !== "granted") throw new Error("permission was not given");
     const { key } = await api("api/push");
@@ -333,8 +898,14 @@ function memoryItem(text, details, source) {
   return li;
 }
 
+function signalItems(signals) {
+  if (!signals.length) return [];
+  return [heading("Signals, newest first"), ...signals.map((s) => memoryItem(s.name, [stampOf(s.at), s.source]))];
+}
+
 function memoryItems(memory) {
-  const out = [];
+  const out = [heading("Settings")];
+  for (const s of memory.settings) out.push(memoryItem(`${s.name}: ${s.value}`, ["tell Daisy to change it"]));
   for (const [title, notes] of [["Facts", memory.facts], ["Open matters", memory.open]]) {
     out.push(heading(`${title} (${notes.length})`));
     for (const n of notes) {
@@ -364,10 +935,76 @@ function memoryItems(memory) {
 
 $("memory").addEventListener("click", async () => {
   try {
-    const memory = await api("api/memory");
+    const [memory, { signals }] = await Promise.all([api("api/memory"), api("api/signals")]);
     $("notify").hidden = true;
     $("found").textContent = "What is remembered. To change it, say so in the chat.";
-    $("hits").replaceChildren(...memoryItems(memory));
+    $("hits").replaceChildren(...memoryItems(memory), ...signalItems(signals));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+});
+
+async function showProposals() {
+  try {
+    const { proposals: all } = await api("api/proposals");
+    $("notify").hidden = true;
+    $("found").textContent = all.length ? "What Daisy asked to change, newest first" : "Daisy has not asked for anything yet";
+    $("hits").replaceChildren(...all.map(proposalItem));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("approvals").addEventListener("click", showProposals);
+
+// serviceState says how a service is doing, and whether that is bad news.
+function serviceState(s) {
+  if (s.last_failed && !(new Date(s.last_ok || 0) >= new Date(s.last_failed))) return [s.problem, true];
+  if (s.uncounted) return ["On", false];
+  return [s.last_ok ? "Works" : "Not used yet", false];
+}
+
+function serviceCount(s) {
+  if (s.uncounted) return "";
+  const failed = s.failed ? `, ${s.failed} failed` : "";
+  return `${s.today} requests today, ${s.month} this month${failed}`;
+}
+
+function serviceItem(s) {
+  const li = make("li", s.on ? "fetched" : "fetched past", make("b", "", s.name));
+  if (s.on) {
+    const [state, bad] = serviceState(s);
+    li.firstChild.append(" ", make("span", bad ? "state bad" : "state good", state));
+  }
+  li.append(make("span", "address", [s.for, s.on && s.detail].filter(Boolean).join(" · ")));
+  if (!s.on) {
+    li.append(make("span", "address", s.setting ? `set ${s.setting}` : "turn on under ☰ Timers, on each device"));
+    return li;
+  }
+  const last = s.last_ok ? `last worked ${stampOf(s.last_ok)}` : "";
+  li.append(make("span", "address", [serviceCount(s), s.allowance, last].filter(Boolean).join(" · ")));
+  if (/^https?:\/\//.test(s.dashboard || "")) {
+    const here = /^(127\.|\[::1\])|(^|\.)localhost$/.test(new URL(s.dashboard).hostname);
+    const link = make("a", "address", here ? "Dashboard (only on the computer Daisy runs on)" : "Dashboard");
+    link.href = s.dashboard;
+    link.target = "_blank";
+    link.rel = "noreferrer noopener";
+    li.append(link);
+  }
+  return li;
+}
+
+$("services").addEventListener("click", async () => {
+  try {
+    const { services, since } = await api("api/services");
+    const on = services.filter((s) => s.on), off = services.filter((s) => !s.on);
+    $("notify").hidden = true;
+    $("found").textContent = since ? `Services, counted since ${since}` : "Services";
+    $("hits").replaceChildren(...on.map(serviceItem), ...(off.length ? [heading("Not set up")] : []), ...off.map(serviceItem));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {
@@ -376,8 +1013,21 @@ $("memory").addEventListener("click", async () => {
 });
 
 $("close").addEventListener("click", closeSearch);
+
+function showMenu(open) {
+  $("views").hidden = !open;
+  $("menu").setAttribute("aria-expanded", String(open));
+}
+$("menu").addEventListener("click", () => showMenu($("views").hidden));
+$("views").addEventListener("click", () => showMenu(false));
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest("#views, #menu")) showMenu(false);
+});
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeSearch();
+  if (event.key !== "Escape") return;
+  if ($("views").hidden) return closeSearch();
+  showMenu(false);
+  $("menu").focus();
 });
 
 function poll() {

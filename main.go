@@ -18,19 +18,25 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata" // containers and Windows may not have time zones
 
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/flights"
+	"tuesdaisy/internal/google"
+	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/push"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/tailnet"
+	"tuesdaisy/internal/trains"
+	"tuesdaisy/internal/usage"
 	"tuesdaisy/internal/web"
 )
 
-const usage = `usage:
+const usageText = `usage:
   tuesdaisy [serve]                  run the API and web page
   tuesdaisy backup                   make a backup now
   tuesdaisy restore FILE             restore a backup into an empty log
@@ -102,7 +108,7 @@ func run(args []string) (err error) {
 	case command == "restore" && flags.NArg() == 1:
 	case (command == "serve" || command == "backup") && flags.NArg() == 0:
 	default:
-		return errors.New(usage)
+		return errors.New(usageText)
 	}
 
 	dir, err := dataDir()
@@ -157,40 +163,75 @@ func run(args []string) (err error) {
 	return serve(db, arch)
 }
 
-func serve(db *store.Store, arch *archive.Archive) error {
+// newAssistant sets the assistant up from the environment.
+func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant, *usage.Meter, error) {
 	client := &model.Client{URL: os.Getenv("TUESDAISY_MODEL_URL"), Model: os.Getenv("TUESDAISY_MODEL"), Key: os.Getenv("TUESDAISY_API_KEY"),
 		// One session per day of the user's, so a router can tell them apart.
 		Session: func() string { return "tuesdaisy-" + assistant.Today(time.Now()) }}
 	if client.URL == "" || client.Model == "" {
-		return errors.New("set TUESDAISY_MODEL_URL (ending in /v1) and TUESDAISY_MODEL")
+		return nil, nil, errors.New("set TUESDAISY_MODEL_URL (ending in /v1) and TUESDAISY_MODEL")
 	}
 	chars, err := strconv.Atoi(env("TUESDAISY_CONTEXT_CHARS", "60000"))
 	if err != nil {
-		return fmt.Errorf("TUESDAISY_CONTEXT_CHARS: %w", err)
+		return nil, nil, fmt.Errorf("TUESDAISY_CONTEXT_CHARS: %w", err)
 	}
 	tidy := *client
 	tidy.Model = env("TUESDAISY_CLEANUP_MODEL", client.Model)
+	hass, err := home.New(os.Getenv("TUESDAISY_HOME_ASSISTANT_URL"), os.Getenv("TUESDAISY_HOME_ASSISTANT_TOKEN"),
+		os.Getenv("TUESDAISY_HOME_ASSISTANT_SLEEP"), os.Getenv("TUESDAISY_HOME_ASSISTANT_PERSON"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("TUESDAISY_HOME_ASSISTANT_*: %w", err)
+	}
+	mine, err := google.New(os.Getenv("TUESDAISY_GOOGLE_KEY"), os.Getenv("TUESDAISY_GOOGLE_CALENDAR"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("TUESDAISY_GOOGLE_*: %w", err)
+	}
+	rail, err := trains.New(os.Getenv("TUESDAISY_TRAINS"), "")
+	if err != nil {
+		return nil, nil, fmt.Errorf("TUESDAISY_TRAINS: %w", err)
+	}
 	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
 		Calendars: calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")),
-		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")}}
+		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
+		Google:    mine,
+		Trains:    rail,
+		Flights:   flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
+		Home:      hass}
+	meter := count(asst, db)
+	client.Transport = meter.Transport("model")
+	tidy.Transport = client.Transport
+	return asst, meter, nil
+}
+
+func serve(db *store.Store, arch *archive.Archive) error {
+	asst, meter, err := newAssistant(db, arch)
+	if err != nil {
+		return err
+	}
 	sender, err := push.New(filepath.Join(filepath.Dir(arch.Journal), "push-keys.json"),
 		env("TUESDAISY_PUSH_CONTACT", "assistant@example.com"), db)
 	if err != nil {
 		return err
 	}
+	sender.Client = &http.Client{Transport: meter.Transport(server.PushService, http.StatusNotFound, http.StatusGone)}
 	asst.Notify = func(ctx context.Context, text string) {
 		if err := sender.Send(ctx, "Daisy", text); err != nil {
 			log.Printf("notify: %v", err)
 		}
 	}
-	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Push: sender}).Handler()
+	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Push: sender, Services: services(asst)}).Handler()
 	if err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	name := os.Getenv("TUESDAISY_TAILSCALE")
+	open := handler
+	if name != "" {
+		open = server.LocalOnly(handler)
+	}
+	srv := &http.Server{Handler: open, ReadHeaderTimeout: 10 * time.Second}
 	failed := make(chan error, 1)
 	for addr := range strings.SplitSeq(env("TUESDAISY_LISTEN", "127.0.0.1:8484"), ",") {
 		l, err := net.Listen("tcp", strings.TrimSpace(addr))
@@ -198,6 +239,9 @@ func serve(db *store.Store, arch *archive.Archive) error {
 			return errors.Join(err, srv.Close())
 		}
 		log.Printf("listening on http://%s", l.Addr())
+		if at, ok := l.Addr().(*net.TCPAddr); ok && name != "" && !at.IP.IsLoopback() {
+			log.Printf("warning: anyone who can reach %s gets in without signing in", l.Addr())
+		}
 		go func() {
 			if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
 				failed <- err
@@ -205,23 +249,34 @@ func serve(db *store.Store, arch *archive.Archive) error {
 		}()
 	}
 
-	leave := func() error { return nil }
-	if name := os.Getenv("TUESDAISY_TAILSCALE"); name != "" {
+	leave := func(context.Context) error { return nil }
+	if name != "" {
 		node := tailnet.New(name, filepath.Join(filepath.Dir(arch.Journal), "tailscale"))
+		signedIn := &http.Server{ReadHeaderTimeout: 10 * time.Second}
+		// Whose assistant a caller gets. There is one, the owner's.
+		pick := func(c tailnet.Caller) http.Handler {
+			if c.Owner {
+				return handler
+			}
+			return nil
+		}
 		var joined sync.WaitGroup
 		joined.Go(func() {
 			// The other addresses keep working without it.
-			if err := node.Serve(ctx, srv); err != nil {
+			if err := node.Serve(ctx, signedIn, pick); err != nil {
 				log.Printf("tailscale: %v", err)
 			}
 		})
-		leave = func() error {
+		leave = func(ctx context.Context) error {
+			err := signedIn.Shutdown(ctx)
 			joined.Wait()
-			return node.Close()
+			return errors.Join(err, node.Close())
 		}
 	}
 
 	asst.Timers(ctx)
+	asst.Listen(ctx)
+	asst.Track(ctx)
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for {
@@ -233,9 +288,9 @@ func serve(db *store.Store, arch *archive.Archive) error {
 		case <-ctx.Done():
 			shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			err := srv.Shutdown(shutdown)
+			err := errors.Join(srv.Shutdown(shutdown), leave(shutdown))
 			asst.Wait()
-			return errors.Join(err, leave())
+			return err
 		}
 	}
 }

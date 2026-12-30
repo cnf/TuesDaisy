@@ -1,12 +1,14 @@
 package assistant
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,11 +29,23 @@ var fetchPage = tool("fetch_page", "Read a web page. Only addresses the user wro
 // toolset is what the model may call, given what is configured.
 func (a *Assistant) toolset() []json.RawMessage {
 	out := tools[:len(tools):len(tools)]
+	if a.Google != nil {
+		out = slices.Clone(out)
+		for i := range out {
+			out[i] = bytes.ReplaceAll(out[i], []byte(`"enum":["own","shared"]`), []byte(`"enum":["own","shared","google"]`))
+		}
+	}
 	if a.Web.CanSearch() {
 		out = append(out, searchWeb)
 	}
 	if a.Web.CanFetch() {
 		out = append(out, fetchPage)
+	}
+	if a.Flights != nil {
+		out = append(out, flightTool)
+	}
+	if a.Trains != nil {
+		out = append(out, trainTool, suggestTool)
 	}
 	return out
 }
@@ -117,6 +131,7 @@ func (a *Assistant) webSearch(ctx context.Context, t *turn, query string) (strin
 	for _, h := range hits {
 		if key := address(h.URL); key != "" {
 			a.found[key] = true
+			t.web = append(t.web, key)
 			fmt.Fprintf(&b, "- %s\n  %s\n  %s\n", h.Title, h.URL, h.Description)
 		}
 	}
@@ -161,7 +176,7 @@ func (a *Assistant) fetch(ctx context.Context, t *turn, raw string) (string, err
 	if failed != nil {
 		return "", failed
 	}
-	t.readWeb = true
+	t.readWeb, t.web = true, append(t.web, key)
 	text := []rune(page.Text)
 	if len(text) > pageChars {
 		text = append(text[:pageChars], []rune("\n… (cut off)")...)

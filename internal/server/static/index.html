@@ -12,16 +12,39 @@
 <script src="app.js" defer></script>
 </head>
 <body>
+<svg id="art" aria-hidden="true">
+  <symbol id="sky-sun" viewBox="0 0 100 100"><circle cx="50" cy="50" r="20" fill="#ff6700"/><g stroke="#ff6700" stroke-width="5" stroke-linecap="round"><path d="M50 25v-8" transform="rotate(0 50 50)"/><path d="M50 25v-8" transform="rotate(45 50 50)"/><path d="M50 25v-8" transform="rotate(90 50 50)"/><path d="M50 25v-8" transform="rotate(135 50 50)"/><path d="M50 25v-8" transform="rotate(180 50 50)"/><path d="M50 25v-8" transform="rotate(225 50 50)"/><path d="M50 25v-8" transform="rotate(270 50 50)"/><path d="M50 25v-8" transform="rotate(315 50 50)"/></g></symbol>
+  <symbol id="sky-partly" viewBox="0 0 100 100"><circle cx="64" cy="34" r="14" fill="#ff6700"/><g stroke="#ff6700" stroke-width="5" stroke-linecap="round"><path d="M64 15v-8" transform="rotate(0 64 34)"/><path d="M64 15v-8" transform="rotate(45 64 34)"/><path d="M64 15v-8" transform="rotate(90 64 34)"/><path d="M64 15v-8" transform="rotate(135 64 34)"/><path d="M64 15v-8" transform="rotate(180 64 34)"/><path d="M64 15v-8" transform="rotate(225 64 34)"/><path d="M64 15v-8" transform="rotate(270 64 34)"/><path d="M64 15v-8" transform="rotate(315 64 34)"/></g><path d="M22 80a14 14 0 0 1 1-28 20 20 0 0 1 38-3 16 16 0 0 1 5 31z" fill="var(--cloud)"/></symbol>
+  <symbol id="sky-cloud" viewBox="0 0 100 100"><path d="M40 52a12 12 0 0 1 1-24 17 17 0 0 1 32-2 13 13 0 0 1 4 26z" fill="var(--drop)" opacity=".45"/><path d="M22 80a16 16 0 0 1 1-32 22 22 0 0 1 42-3 18 18 0 0 1 5 35z" fill="var(--cloud)"/></symbol>
+  <symbol id="sky-fog" viewBox="0 0 100 100"><g stroke="var(--cloud)" stroke-width="7" stroke-linecap="round"><path d="M24 34h44M16 50h62M30 66h52M20 82h38"/></g></symbol>
+  <symbol id="sky-rain" viewBox="0 0 100 100"><path d="M26 66a15 15 0 0 1 1-30 21 21 0 0 1 40-3 17 17 0 0 1 5 33z" fill="var(--cloud)"/><g stroke="var(--drop)" stroke-width="5" stroke-linecap="round"><path d="M34 74l-5 13M50 74l-5 13M66 74l-5 13"/></g></symbol>
+  <symbol id="sky-snow" viewBox="0 0 100 100"><path d="M26 66a15 15 0 0 1 1-30 21 21 0 0 1 40-3 17 17 0 0 1 5 33z" fill="var(--cloud)"/><g stroke="var(--drop)" stroke-width="3" stroke-linecap="round"><path d="M28 71v16" transform="rotate(0 28 79)"/><path d="M28 71v16" transform="rotate(60 28 79)"/><path d="M28 71v16" transform="rotate(120 28 79)"/><path d="M50 80v16" transform="rotate(0 50 88)"/><path d="M50 80v16" transform="rotate(60 50 88)"/><path d="M50 80v16" transform="rotate(120 50 88)"/><path d="M72 71v16" transform="rotate(0 72 79)"/><path d="M72 71v16" transform="rotate(60 72 79)"/><path d="M72 71v16" transform="rotate(120 72 79)"/></g></symbol>
+  <symbol id="sky-storm" viewBox="0 0 100 100"><path d="M26 66a15 15 0 0 1 1-30 21 21 0 0 1 40-3 17 17 0 0 1 5 33z" fill="var(--cloud)"/><path d="M52 62L40 80h11l-5 15 17-21H52l7-12z" fill="#ff6700"/></symbol>
+  <symbol id="sky-night" viewBox="0 0 100 100"><g fill="var(--moon)"><path d="M62 20a32 32 0 1 0 18 48 27 27 0 0 1-18-48z"/><circle cx="76" cy="30" r="3"/><circle cx="86" cy="46" r="2"/></g></symbol>
+</svg>
 <header>
+  <svg id="gauge" viewBox="0 0 100 100" role="img" aria-label="How full the context is"><title id="full"></title><g id="petals"><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(0 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(36 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(72 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(108 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(144 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(180 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(216 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(252 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(288 50 50)"/><ellipse cx="50" cy="20" rx="8.5" ry="17" transform="rotate(324 50 50)"/></g><circle cx="50" cy="50" r="17" fill="#111214"/><circle cx="50" cy="50" r="12" fill="#ff6700"/><circle cx="50" cy="50" r="5" fill="#111214"/></svg>
   <h1>Daisy</h1>
-  <meter id="gauge" min="0" max="1" low="0.5" high="0.8" optimum="0" value="0" aria-label="How full the context is"></meter>
-  <button id="links" type="button">Links</button>
-  <button id="timers" type="button">Timers</button>
-  <button id="memory" type="button">Memory</button>
   <form id="search" role="search">
     <input id="query" type="search" placeholder="Search the log" aria-label="Search the log">
   </form>
+  <button id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="views">☰</button>
+  <nav id="views" hidden>
+    <button id="approvals" type="button">Approvals</button>
+    <button id="timers" type="button">Timers</button>
+    <button id="memory" type="button">Memory</button>
+    <button id="links" type="button">Links</button>
+    <button id="services" type="button">Services</button>
+  </nav>
 </header>
+<aside id="cards" aria-label="Today">
+  <button id="strip" type="button" aria-expanded="false" aria-controls="leaf"></button>
+  <div id="leaf">
+    <div id="today"><div id="weekday"></div><div id="date"></div><div id="month"></div></div>
+    <ol id="deck"></ol>
+    <div id="sky" hidden></div>
+  </div>
+</aside>
 <main id="scroll">
   <button id="older" type="button" hidden>Load older</button>
   <ol id="log"></ol>
@@ -29,6 +52,13 @@
 <section id="results" hidden>
   <div class="bar"><span id="found"></span><button id="notify" type="button" hidden>Notify this device</button><button id="close" type="button">Close</button></div>
   <ol id="hits"></ol>
+</section>
+<section id="choice" aria-label="Pick one" hidden>
+  <div class="bar"><b id="choosing"></b><span id="source"></span><button id="dismiss" class="hide" type="button" title="Dismiss" aria-label="Dismiss these choices">×</button></div>
+  <div id="picker">
+    <div id="options"></div>
+    <div id="detail"></div>
+  </div>
 </section>
 <p id="status" role="status"></p>
 <form id="compose">

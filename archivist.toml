@@ -1,0 +1,5 @@
+docs_root = "docs"
+
+# No generated INDEX.md files.
+[index]
+enabled = false

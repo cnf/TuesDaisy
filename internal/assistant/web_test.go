@@ -87,9 +87,9 @@ func TestWebTextCannotChangeMemory(t *testing.T) {
 	if strings.Count(got[1], "</web>") != 1 {
 		t.Fatal("page closed the mark itself:", got[1])
 	}
-	for _, result := range got[2:] {
-		if !strings.Contains(result, "after reading the web") {
-			t.Fatal(result)
+	for i, want := range []string{"Proposed as", "not possible", "no event"} {
+		if !strings.Contains(got[i+2], want) {
+			t.Fatal(got[i+2])
 		}
 	}
 	f.chat.then(
@@ -98,7 +98,7 @@ func TestWebTextCannotChangeMemory(t *testing.T) {
 		call("calendar_add", args(`{"title":"b","start":"2027-06-09","calendar":"own"}`)),
 		say("ok"))
 	f.send(t, "when is it")
-	if e := f.events(t); len(e) != 1 || e[0].Calendar != "own" {
+	if e := f.events(t); len(e) != 2 || e[0].Calendar != "shared" || e[1].Calendar != "own" {
 		t.Fatalf("%+v", e)
 	}
 	if len(f.notes(t)) != 0 || out.Forgot.Messages != 0 {

@@ -16,6 +16,7 @@ const (
 	agendaLines = 60
 	listDays    = 400 // longest span calendar_list takes
 	maxTitle    = 200
+	maxLead     = 4 * 7 * 24 * 60 // minutes a reminder can come ahead
 )
 
 // midnight is the start of the date of the user's current day.
@@ -30,52 +31,75 @@ func (a *Assistant) calendarEvents(from, to time.Time) ([]calendar.Event, error)
 	if err != nil {
 		return nil, err
 	}
-	out := a.Calendars.Events(from, to)
+	out := append(a.Google.Without(a.Calendars.Events(from, to)), a.Google.Events(from, to)...)
 	for _, s := range stored {
-		e, err := calendar.FromStored(s, from.Location())
+		found, err := calendar.Occurrences(s, from, to)
 		if err != nil {
 			return nil, fmt.Errorf("event %s: %w", s.ID, err)
 		}
-		if e.Overlaps(from, to) {
-			out = append(out, e)
-		}
+		out = append(out, found...)
 	}
 	calendar.Sort(out)
 	return out, nil
 }
 
-func eventLine(b *strings.Builder, e calendar.Event) {
-	const day = "Mon 2006-01-02"
-	if e.AllDay {
-		b.WriteString("- " + e.Start.Format(day))
-		if last := e.End.AddDate(0, 0, -1); last.After(e.Start) {
-			b.WriteString(" to " + last.Format(day))
+// calendarProblems tells the model what may be missing.
+func (a *Assistant) calendarProblems(now, from, to time.Time) (out string) {
+	for _, problem := range []string{a.Calendars.Problem(now), a.Google.Problem(now, from, to)} {
+		if problem != "" {
+			out += problem + "\n"
 		}
-		b.WriteString(", all day: ")
+	}
+	return out
+}
+
+// describe gives an event's time, title, place and whether it is certain.
+func describe(e calendar.Event) string {
+	const day = "Mon 2006-01-02"
+	text := e.Start.Format(day)
+	if e.AllDay {
+		if last := e.End.AddDate(0, 0, -1); last.After(e.Start) {
+			text += " to " + last.Format(day)
+		}
+		text += ", all day"
 	} else {
-		b.WriteString("- " + e.Start.Format(day+" 15:04"))
+		text += e.Start.Format(" 15:04")
 		switch {
 		case e.End.Format(time.DateOnly) != e.Start.Format(time.DateOnly):
-			b.WriteString(" to " + e.End.Format(day+" 15:04"))
+			text += " to " + e.End.Format(day+" 15:04")
 		case e.End.After(e.Start):
-			b.WriteString("-" + e.End.Format("15:04"))
+			text += "-" + e.End.Format("15:04")
 		default:
-			b.WriteString(" (end not known)")
+			text += " (end not known)"
 		}
-		b.WriteString(": ")
 	}
-	b.WriteString(e.Title)
+	text += ": " + e.Title
 	if e.Location != "" {
-		b.WriteString(" @ " + e.Location)
+		text += " @ " + e.Location
 	}
 	if e.Tentative {
-		b.WriteString(" (tentative)")
+		text += " (tentative)"
+	}
+	return text
+}
+
+func eventLine(b *strings.Builder, e calendar.Event) {
+	b.WriteString("- " + describe(e))
+	if e.Flight.Number != "" {
+		b.WriteString(" (" + e.Flight.String() + ")")
 	}
 	if e.ID == "" {
-		b.WriteString(" (user's calendar, read-only)\n")
-	} else {
-		fmt.Fprintf(b, " [%s, %s]\n", e.ID, e.Calendar)
+		b.WriteString(" (" + strings.TrimSpace("user's calendar "+e.Feed) + ", read-only)\n")
+		return
 	}
+	fmt.Fprintf(b, " [%s, %s", e.ID, e.Calendar)
+	if e.Repeat != "" {
+		b.WriteString(", repeats " + e.Repeat)
+	}
+	if e.Remind {
+		fmt.Fprintf(b, ", reminder %d min before", e.Lead)
+	}
+	b.WriteString("]\n")
 }
 
 func eventLines(events []calendar.Event, limit int) string {
@@ -93,21 +117,19 @@ func eventLines(events []calendar.Event, limit int) string {
 // agenda is the coming week, or "" when there is nothing to say about it.
 func (a *Assistant) agenda(now time.Time) (string, error) {
 	from := midnight(now)
-	events, err := a.calendarEvents(from, from.AddDate(0, 0, agendaDays))
+	to := from.AddDate(0, 0, agendaDays)
+	events, err := a.calendarEvents(from, to)
 	if err != nil {
 		return "", err
 	}
-	if len(events) == 0 && a.Calendars == nil {
+	if len(events) == 0 && a.Calendars == nil && a.Google == nil {
 		return "", nil
 	}
 	lines := eventLines(events, agendaLines)
 	if lines == "" {
 		lines = "nothing\n"
 	}
-	if problem := a.Calendars.Problem(now); problem != "" {
-		lines += problem + "\n"
-	}
-	return "Calendar, today and the next week:\n" + lines, nil
+	return "Calendar, today and the next week:\n" + lines + a.calendarProblems(now, from, to), nil
 }
 
 // when reads a date or time as a model writes it, in the form events store.
@@ -141,7 +163,7 @@ func checkEvent(e store.Event, loc *time.Location) (store.Event, error) {
 	if e.End == "" || e.End == "null" {
 		// For a timed event, ending at its start means the end is not known.
 		e.End = start
-		return e, nil
+		return e, checkRepeat(&e, from.In(loc), allDay)
 	}
 	end, to, endAllDay, err := when(e.End, loc)
 	if err != nil {
@@ -151,7 +173,74 @@ func checkEvent(e store.Event, loc *time.Location) (store.Event, error) {
 		return e, errors.New("end must be of the same form as start, and not before it")
 	}
 	e.End = end
-	return e, nil
+	return e, checkRepeat(&e, from.In(loc), allDay)
+}
+
+func checkRepeat(e *store.Event, start time.Time, allDay bool) (err error) {
+	if e.Remind && allDay {
+		return errors.New("a reminder needs an event with a start time")
+	}
+	if e.Repeat != "" {
+		e.Repeat, err = calendar.CleanRule(e.Repeat, start)
+	}
+	return err
+}
+
+// setReminder applies what a model asked for: minutes ahead, or below 0 for none.
+func setReminder(e *store.Event, minutes *int) error {
+	if minutes == nil {
+		return nil
+	}
+	if *minutes > maxLead {
+		return fmt.Errorf("a reminder comes at most %d minutes ahead", maxLead)
+	}
+	e.Remind, e.Lead = *minutes >= 0, max(*minutes, 0)
+	return nil
+}
+
+// tooLate refuses a reminder that was asked for but would never come.
+func tooLate(e store.Event, in input, now time.Time) error {
+	if in.RemindBefore == nil || !e.Remind || e.Repeat != "" {
+		return nil
+	}
+	_, start, _, err := when(e.Start, now.Location())
+	if err != nil {
+		return err
+	}
+	if at := start.Add(-time.Duration(e.Lead) * time.Minute); !at.After(now) {
+		return fmt.Errorf("that reminder would be at %s, which has passed; it is now %s", at.Format(stamp), now.Format(stamp))
+	}
+	return nil
+}
+
+// without splits one date off a repeating event: the event that leaves it out,
+// and that occurrence as an event of its own.
+func without(old store.Event, date string, now time.Time) (series, one store.Event, err error) {
+	if old.Repeat == "" {
+		return series, one, errors.New("that event does not repeat; leave occurrence out")
+	}
+	day, err := time.ParseInLocation(time.DateOnly, date, now.Location())
+	if err != nil {
+		return series, one, errors.New("occurrence must be yyyy-mm-dd")
+	}
+	found, err := calendar.Occurrences(old, day, day.AddDate(0, 0, 1))
+	if err != nil {
+		return series, one, err
+	}
+	i := slices.IndexFunc(found, func(e calendar.Event) bool { return e.Start.Format(time.DateOnly) == date })
+	if i < 0 {
+		return series, one, fmt.Errorf("it does not take place on %s", date)
+	}
+	series, one = old, old
+	series.ID, series.Created = store.NewID("e"), now.UTC().Truncate(time.Millisecond)
+	series.Skip = strings.TrimPrefix(old.Skip+","+date, ",")
+	one.Repeat, one.Skip = "", ""
+	if found[i].AllDay {
+		one.Start, one.End = date, found[i].End.AddDate(0, 0, -1).Format(time.DateOnly)
+	} else {
+		one.Start, one.End = found[i].Start.Format(time.RFC3339), found[i].End.Format(time.RFC3339)
+	}
+	return series, one, nil
 }
 
 func (a *Assistant) liveEvent(uid string) (store.Event, error) {
@@ -166,28 +255,31 @@ func (a *Assistant) liveEvent(uid string) (store.Event, error) {
 	return events[i], nil
 }
 
-func (a *Assistant) addEvent(t *turn, in input) (string, error) {
+func (a *Assistant) addEvent(t *turn, in input) (alteration, error) {
 	now := a.Now()
-	e, err := checkEvent(store.Event{Calendar: in.Calendar, Title: in.Title, Location: in.Location, Start: in.Start, End: in.End,
-		Tentative: in.Tentative != nil && *in.Tentative}, now.Location())
-	if err != nil {
-		return "", err
+	if in.Repeat == "none" {
+		in.Repeat = ""
 	}
-	// What a web page suggests stays out of the calendar the user relies on.
-	if t.readWeb && e.Calendar == "shared" {
-		return "", errors.New("in a check or after reading the web only your own calendar can be added to; offer to add it to theirs in their next message")
+	wanted := store.Event{Calendar: in.Calendar, Title: in.Title, Location: in.Location, Start: in.Start, End: in.End,
+		Tentative: in.Tentative != nil && *in.Tentative, Repeat: in.Repeat}
+	if err := setReminder(&wanted, in.RemindBefore); err != nil {
+		return alteration{}, err
+	}
+	e, err := checkEvent(wanted, now.Location())
+	if err != nil {
+		return alteration{}, err
+	}
+	if err := tooLate(e, in, now); err != nil {
+		return alteration{}, err
 	}
 	e.ID = store.NewID("e")
 	e.UID, e.Created, e.Source = e.ID, now.UTC().Truncate(time.Millisecond), t.current
-	return fmt.Sprintf("added to the %s calendar as %s", e.Calendar, e.UID), a.Store.Apply(store.Change{AddEvents: []store.Event{e}}, now)
+	return alteration{change: store.Change{AddEvents: []store.Event{e}}, done: fmt.Sprintf("added to the %s calendar as %s", e.Calendar, e.UID),
+		text: "Add: " + eventDetail(e, now.Location())}, nil
 }
 
-func (a *Assistant) changeEvent(t *turn, in input) (string, error) {
-	now := a.Now()
-	old, err := a.liveEvent(in.ID)
-	if err != nil {
-		return "", err
-	}
+// edited applies what a model wants different about an event.
+func edited(old store.Event, in input, loc *time.Location) (store.Event, error) {
 	e := old
 	if in.Title != "" {
 		e.Title = in.Title
@@ -209,11 +301,11 @@ func (a *Assistant) changeEvent(t *turn, in input) (string, error) {
 		if in.End == "" {
 			// Moving an event keeps its length.
 			e.End = ""
-			was, err := calendar.FromStored(old, now.Location())
+			was, err := calendar.FromStored(old, loc)
 			if err != nil {
-				return "", err
+				return e, err
 			}
-			if _, at, allDay, err := when(in.Start, now.Location()); err == nil && allDay == was.AllDay {
+			if _, at, allDay, err := when(in.Start, loc); err == nil && allDay == was.AllDay {
 				if allDay {
 					days := int((was.End.Sub(was.Start) + 12*time.Hour) / (24 * time.Hour))
 					e.End = at.AddDate(0, 0, days-1).Format(time.DateOnly)
@@ -223,22 +315,81 @@ func (a *Assistant) changeEvent(t *turn, in input) (string, error) {
 			}
 		}
 	}
-	if e, err = checkEvent(e, now.Location()); err != nil {
-		return "", err
-	}
-	e.ID, e.Created, e.Source, e.Reason = store.NewID("e"), now.UTC().Truncate(time.Millisecond), t.current, ""
-	return "changed", a.Store.Apply(store.Change{
-		RetireEvents: []store.Retirement{{ID: old.ID, Reason: "changed"}},
-		AddEvents:    []store.Event{e},
-	}, now)
+	return checkEvent(e, loc)
 }
 
-func (a *Assistant) cancelEvent(in input) (string, error) {
+func (a *Assistant) changeEvent(t *turn, in input) (alteration, error) {
+	now := a.Now()
 	old, err := a.liveEvent(in.ID)
+	if err != nil {
+		return alteration{}, err
+	}
+	base := old
+	var series store.Event
+	if in.Occurrence != "" {
+		if in.Repeat != "" {
+			return alteration{}, errors.New("one occurrence cannot repeat")
+		}
+		if series, base, err = without(old, in.Occurrence, now); err != nil {
+			return alteration{}, err
+		}
+	}
+	e := base
+	switch in.Repeat {
+	case "":
+	case "none":
+		e.Repeat, e.Skip = "", ""
+	default:
+		e.Repeat = in.Repeat
+	}
+	if err := setReminder(&e, in.RemindBefore); err != nil {
+		return alteration{}, err
+	}
+	if e, err = edited(e, in, now.Location()); err != nil {
+		return alteration{}, err
+	}
+	if err := tooLate(e, in, now); err != nil {
+		return alteration{}, err
+	}
+	e.ID, e.Created, e.Source, e.Reason = store.NewID("e"), now.UTC().Truncate(time.Millisecond), t.current, ""
+	add, done := []store.Event{e}, "changed"
+	if in.Occurrence != "" {
+		add[0].UID = old.UID + "-" + strings.ReplaceAll(in.Occurrence, "-", "")
+		add, done = append(add, series), "changed that one only; it is now "+add[0].UID
+	}
+	return alteration{change: store.Change{RetireEvents: []store.Retirement{{ID: old.ID, Reason: "changed"}}, AddEvents: add}, done: done,
+		text: changeText(in.Occurrence, base, e, now.Location())}, nil
+}
+
+func (a *Assistant) cancelEvent(in input) (out alteration, err error) {
+	now := a.Now()
+	old, err := a.liveEvent(in.ID)
+	if err != nil {
+		return out, err
+	}
+	out = alteration{done: "cancelled", text: "Remove: " + eventDetail(old, now.Location())}
+	out.change.RetireEvents = []store.Retirement{{ID: old.ID, Reason: in.Reason}}
+	if in.Occurrence != "" {
+		series, one, err := without(old, in.Occurrence, now)
+		if err != nil {
+			return out, err
+		}
+		out.change.AddEvents, out.done = []store.Event{series}, "cancelled on that date only"
+		out.text = "Remove on that date only: " + eventDetail(one, now.Location())
+	}
+	return out, nil
+}
+
+// withTimerHint reminds the model of timers that may have been set for an event.
+func (a *Assistant) withTimerHint(done string, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "cancelled", a.Store.Apply(store.Change{RetireEvents: []store.Retirement{{ID: old.ID, Reason: in.Reason}}}, a.Now())
+	waiting, err := a.Store.Waiting()
+	if len(waiting) > 0 {
+		done += "; if any of the timers were set for it, cancel or replace those too"
+	}
+	return done, err
 }
 
 func (a *Assistant) listEvents(in input) (string, error) {
@@ -263,8 +414,5 @@ func (a *Assistant) listEvents(in input) (string, error) {
 	if out == "" {
 		out = "nothing\n"
 	}
-	if problem := a.Calendars.Problem(a.Now()); problem != "" {
-		out += problem + "\n"
-	}
-	return out, nil
+	return out + a.calendarProblems(a.Now(), from, to), nil
 }

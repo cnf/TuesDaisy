@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "entries": {
+    "internal/archive/archive.go#decode": 44,
+    "internal/assistant/agenda.go#changeEvent": 22,
+    "internal/assistant/assistant.go#prompt": 19,
+    "internal/assistant/brief.go#dawn": 18,
+    "internal/assistant/cards.go#showCard": 24,
+    "internal/assistant/cleanup.go#Cleanup": 18,
+    "internal/assistant/cleanup.go#plan": 20,
+    "internal/assistant/memory.go#Memory": 26,
+    "internal/assistant/tools.go#forget": 16,
+    "internal/assistant/tools.go#run": 24,
+    "internal/assistant/triggers.go#schedule": 22,
+    "internal/calendar/calendar.go#expand": 23,
+    "internal/server/static/app.js#memoryItems": 17,
+    "internal/store/notes.go#Related": 55,
+    "internal/store/notes.go#fill": 22,
+    "main.go#run": 20,
+    "main.go#serve": 17
+  }
+}

@@ -1,0 +1,84 @@
+# Web, flights, trains and Home Assistant
+
+All are optional.
+
+## Web
+
+- **Searching** uses Brave: set `TUESDAISY_BRAVE_API_KEY`.
+- **Reading pages** uses Firecrawl: set `TUESDAISY_FIRECRAWL_URL`.
+
+Either works without the other. **Links** lists every page she opened, with the message
+that led to it.
+
+She opens only addresses that you wrote, search results, and pages she opened before. That
+way a web page cannot make her build a link that carries your data out. What else changes
+after she reads the web is in [Safety and privacy](safety.md).
+
+## Flights
+
+With a key from [FlightByte](https://flightbyte.dev) in `TUESDAISY_FLIGHTBYTE_KEY`, Daisy
+knows about delays and gates. The free plan is enough and needs no card.
+
+- **Your flights** in a [TripIt link](calendars.md#let-her-read-yours) are followed from a
+  day ahead, more often as they get closer. The ticket shows the new times, the gate, the
+  baggage belt and when that was last checked.
+- **You get a message** for a cancellation, a diversion, a delay that changes by 15 minutes
+  or more, and a new gate.
+- **Any other flight:** ask how it is doing, by number and date. Details come about two
+  days ahead.
+- **Limits:** the free plan has 120 lookups a month, and a flight takes about 25. Following
+  stops at 100, so that some are left for questions.
+- **What it sees:** the flight numbers, dates and airports looked up. No model is involved
+  in following a flight.
+
+The airport's screens are right when they differ.
+
+## Trains
+
+Set `TUESDAISY_TRAINS=transitous` to have Daisy find trains, in many countries. It needs no
+key.
+
+- **Ask** for trains between two stations, to leave or arrive at a time. They open in a panel
+  above the message box, with platforms, stops and time to change. An orange label means less
+  than 5 minutes to change.
+- **Pick one** with **Use this one** and it becomes a ticket with your day, until an hour after
+  it arrives. It is not a booking. **Earlier** and **Later** look up more. The panel stays until
+  you pick, dismiss it with ×, search again, or the last train has left.
+- **Daisy's pick** marks the one she would take. The program fills in all times, not the model.
+- **Times** are as they were when she looked. Some railways give live times, others only the
+  timetable, and the ticket says which. It is not followed, so check before you leave.
+- **What it sees:** the stations and times you ask about.
+- **Its rules:** [Transitous](https://transitous.org/api/) is run by volunteers, for open source
+  and non-commercial use only. They want to be asked before a program sends requests on its
+  own, so Daisy searches only when you ask in the chat or tap a button.
+- **Its data** comes from [these sources](https://transitous.org/sources/), OpenStreetMap among
+  them.
+
+## Home Assistant
+
+Tuesdaisy can read from Home Assistant whether you sleep and whether you are
+at home. It reads the entities you name, once a minute, and never changes anything.
+
+    TUESDAISY_HOME_ASSISTANT_URL=https://hass.example
+    TUESDAISY_HOME_ASSISTANT_SLEEP=alarm_control_panel.home=armed_night
+    TUESDAISY_HOME_ASSISTANT_PERSON=person.me
+
+- **Sleep** takes `entity=state`, the state being the one that means asleep. Any other
+  state means awake, except those in between (arming, pending, triggered, unavailable).
+  Give several with commas, such as an alarm and a phone's sleep sensor.
+- **Person** is optional. Only "home" or "away" is kept, not where you are.
+- **Token:** make a long-lived access token under your profile, Security, and pass it as
+  `TUESDAISY_HOME_ASSISTANT_TOKEN`, not through the chat. A token can do whatever its
+  user can, so make a separate user that is no administrator. That it only reads, and only
+  these entities, is up to Tuesdaisy; the token itself is not limited to that. Guard it
+  like a password.
+- **The brief** comes 15 minutes after you get up, or with the reply if you write first.
+  Its set time is then the latest it comes. Getting up counts after three hours of sleep
+  and in the six hours before that time, once a day. Back to bed calls it off. Ask Daisy
+  to change the minutes.
+- **What is kept:** each change, with its time and source, in the database and backups.
+  **Memory** on the page lists them; `DELETE /api/messages/ID` erases one, but the
+  current state is noted again while it still holds.
+- **What the model sees:** the latest state of each entity, so it reaches your model
+  provider. The address and token do not.
+- **To take it back,** remove the variables and delete the token in Home Assistant.

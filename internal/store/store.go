@@ -72,7 +72,11 @@ CREATE TABLE IF NOT EXISTS events (
 	source        TEXT NOT NULL DEFAULT '',
 	reason        TEXT NOT NULL DEFAULT '',
 	retired       INTEGER NOT NULL DEFAULT 0,
-	retire_reason TEXT NOT NULL DEFAULT ''
+	retire_reason TEXT NOT NULL DEFAULT '',
+	repeats       TEXT NOT NULL DEFAULT '',
+	skips         TEXT NOT NULL DEFAULT '',
+	remind        INTEGER NOT NULL DEFAULT 0,
+	lead          INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS fetches (
 	n       INTEGER PRIMARY KEY,
@@ -95,12 +99,89 @@ CREATE TABLE IF NOT EXISTS triggers (
 	status   TEXT NOT NULL CHECK (status IN ('pending', 'done', 'cancelled', 'failed')),
 	finished INTEGER NOT NULL DEFAULT 0,
 	result   TEXT NOT NULL DEFAULT '',
-	attempts INTEGER NOT NULL DEFAULT 0
+	attempts INTEGER NOT NULL DEFAULT 0,
+	event    TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS subscriptions (
 	endpoint TEXT PRIMARY KEY,
 	p256dh   TEXT NOT NULL,
 	auth     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cards (
+	n       INTEGER PRIMARY KEY,
+	id      TEXT NOT NULL UNIQUE,
+	title   TEXT NOT NULL,
+	text    TEXT NOT NULL,
+	url     TEXT NOT NULL,
+	event   TEXT NOT NULL,
+	at      INTEGER NOT NULL,
+	created INTEGER NOT NULL,
+	expires INTEGER NOT NULL,
+	source  TEXT NOT NULL,
+	sky     TEXT NOT NULL DEFAULT '',
+	temp    INTEGER NOT NULL DEFAULT 0,
+	high    INTEGER NOT NULL DEFAULT 0,
+	low     INTEGER NOT NULL DEFAULT 0,
+	trip    TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS settings (
+	key     TEXT PRIMARY KEY,
+	value   TEXT NOT NULL,
+	changed INTEGER NOT NULL,
+	before  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wakings (
+	n      INTEGER PRIMARY KEY,
+	id     TEXT NOT NULL UNIQUE,
+	at     INTEGER NOT NULL,
+	status TEXT NOT NULL,
+	source TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS signals (
+	n      INTEGER PRIMARY KEY,
+	id     TEXT NOT NULL UNIQUE,
+	at     INTEGER NOT NULL,
+	name   TEXT NOT NULL,
+	source TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS signals_at ON signals (at);
+CREATE TABLE IF NOT EXISTS proposals (
+	n       INTEGER PRIMARY KEY,
+	id      TEXT NOT NULL UNIQUE,
+	created INTEGER NOT NULL,
+	expires INTEGER NOT NULL,
+	source  TEXT NOT NULL,
+	text    TEXT NOT NULL,
+	change  TEXT NOT NULL,
+	status  TEXT NOT NULL,
+	decided INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS state (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS request_days (
+	service  TEXT NOT NULL,
+	day      TEXT NOT NULL,
+	requests INTEGER NOT NULL,
+	failed   INTEGER NOT NULL,
+	PRIMARY KEY (service, day)
+);
+CREATE TABLE IF NOT EXISTS request_last (
+	service TEXT PRIMARY KEY,
+	ok      INTEGER NOT NULL DEFAULT 0,
+	bad     INTEGER NOT NULL DEFAULT 0,
+	problem TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS choices (
+	id      TEXT PRIMARY KEY,
+	source  TEXT NOT NULL,
+	data    TEXT NOT NULL,
+	created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hidden_cards (
+	id    TEXT PRIMARY KEY,
+	until INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS cleanups (
 	n       INTEGER PRIMARY KEY,
@@ -150,16 +231,31 @@ func Open(path string) (*Store, error) {
 
 // migrate adds what older databases lack.
 func migrate(db *sql.DB) error {
-	var n int
-	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name = 'model'").Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		if _, err := db.Exec("ALTER TABLE messages ADD COLUMN model TEXT NOT NULL DEFAULT ''"); err != nil {
+	for _, c := range []struct{ table, column, definition string }{
+		{"messages", "model", "TEXT NOT NULL DEFAULT ''"},
+		{"events", "repeats", "TEXT NOT NULL DEFAULT ''"},
+		{"events", "skips", "TEXT NOT NULL DEFAULT ''"},
+		{"events", "remind", "INTEGER NOT NULL DEFAULT 0"},
+		{"events", "lead", "INTEGER NOT NULL DEFAULT 0"},
+		{"triggers", "event", "TEXT NOT NULL DEFAULT ''"},
+		{"cards", "sky", "TEXT NOT NULL DEFAULT ''"},
+		{"cards", "temp", "INTEGER NOT NULL DEFAULT 0"},
+		{"cards", "high", "INTEGER NOT NULL DEFAULT 0"},
+		{"cards", "low", "INTEGER NOT NULL DEFAULT 0"},
+		{"cards", "trip", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		var n int
+		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", c.table, c.column).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.Exec("ALTER TABLE " + c.table + " ADD COLUMN " + c.column + " " + c.definition); err != nil {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 6")
+	_, err := db.Exec("PRAGMA user_version = 12")
 	return err
 }
 

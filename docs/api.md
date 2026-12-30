@@ -1,0 +1,35 @@
+# API
+
+The page uses this, and other programs can too. On `127.0.0.1` it needs no sign-in.
+The other addresses are in [Getting started](getting-started.md).
+
+| | |
+|---|---|
+| `GET /api/messages?before=ID` | 50 newest, or 50 before ID |
+| `POST /api/messages` `{"content": "..."}` | send, returns the reply |
+| `DELETE /api/messages/ID` | forget for good (also on restores) |
+| `GET /api/search?q=words` | messages with all words (prefixes match) |
+| `POST /api/backup` | back up now |
+| `POST /api/cleanup` | tidy now |
+| `GET /api/memory` | the Memory view's data |
+| `GET /api/notes` | all notes, retired ones included, with reasons |
+| `GET /calendar.ics` | the shared calendar |
+| `GET /api/events` | own and shared events, old versions included |
+| `GET /api/timers` | all timers, and the next reminder of each event |
+| `DELETE /api/timers/ID` | cancel a pending one |
+| `GET /api/cards` | the cards to show now, in order |
+| `DELETE /api/cards/ID` | hide a card |
+| `GET /api/choice` | what there is to pick from now, or null |
+| `POST /api/choice/pick/ID` | pick an option, by its ID; it becomes a card |
+| `POST /api/choice/earlier/ID` | look up earlier options, by the choice's ID |
+| `POST /api/choice/later/ID` | look up later ones |
+| `DELETE /api/choice/ID` | dismiss it |
+| `GET /api/signals` | 50 newest signals, such as asleep and awake |
+| `GET /api/proposals` | 100 newest proposals and what became of them |
+| `POST /api/proposals/ID/approve` | carry it out |
+| `POST /api/proposals/ID/reject` | close it |
+| `GET /api/push` | public key for notifications |
+| `POST /api/push` | subscribe a browser, with its `PushSubscription` |
+| `GET /api/services` | services, whether they work, and requests sent to each |
+| `GET /api/fetches` | pages fetched, newest first |
+| `GET /api/cleanups` | what each cleanup added, changed and removed |

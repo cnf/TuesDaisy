@@ -48,6 +48,19 @@ type Change struct {
 	AddEvents    []Event
 	RetireEvents []Retirement
 	Cleanup      *Cleanup
+	Remote       *Remote `json:",omitempty"`
+}
+
+// Remote is a change to an event in a calendar outside the database. It is only
+// kept here, in a proposal; Apply refuses it.
+type Remote struct {
+	Op   string // "add", "change" or "remove"
+	ID   string
+	ETag string // the version it was proposed for
+	// What a change leaves alone is nil or empty. Start and End are as in Event.
+	Title, Location *string
+	Start, End      string
+	Tentative       *bool
 }
 
 // Snapshot is everything in the store.
@@ -57,7 +70,13 @@ type Snapshot struct {
 	Events   []Event
 	Fetches  []Fetch
 	Triggers []Trigger
-	Cleanups []Cleanup
+	Cards    []Card
+	Settings []Setting
+	Wakings  []Waking
+	Signals  []Signal
+	// Proposals and what became of them.
+	Proposals []Proposal
+	Cleanups  []Cleanup
 }
 
 // NewID returns a random ID with the given prefix.
@@ -108,34 +127,39 @@ func (s *Store) transaction(do func(*sql.Tx) error) error {
 
 // Apply makes a change to the notes and events, all or nothing.
 func (s *Store) Apply(c Change, now time.Time) error {
-	return s.transaction(func(tx *sql.Tx) error {
-		for _, n := range c.Add {
-			if _, err := putNote(tx, n); err != nil {
-				return err
-			}
+	return s.transaction(func(tx *sql.Tx) error { return apply(tx, c, now) })
+}
+
+func apply(tx *sql.Tx, c Change, now time.Time) error {
+	if c.Remote != nil {
+		return errors.New("that change is not one to the database")
+	}
+	for _, n := range c.Add {
+		if _, err := putNote(tx, n); err != nil {
+			return err
 		}
-		for _, r := range c.Retire {
-			if _, err := tx.Exec("UPDATE notes SET retired = ?, replaced_by = ?, retire_reason = ? WHERE id = ? AND retired = 0",
-				millis(now), r.ReplacedBy, r.Reason, r.ID); err != nil {
-				return err
-			}
+	}
+	for _, r := range c.Retire {
+		if _, err := tx.Exec("UPDATE notes SET retired = ?, replaced_by = ?, retire_reason = ? WHERE id = ? AND retired = 0",
+			millis(now), r.ReplacedBy, r.Reason, r.ID); err != nil {
+			return err
 		}
-		for _, r := range c.RetireEvents {
-			if _, err := tx.Exec("UPDATE events SET retired = ?, retire_reason = ? WHERE id = ? AND retired = 0",
-				millis(now), r.Reason, r.ID); err != nil {
-				return err
-			}
+	}
+	for _, r := range c.RetireEvents {
+		if _, err := tx.Exec("UPDATE events SET retired = ?, retire_reason = ? WHERE id = ? AND retired = 0",
+			millis(now), r.Reason, r.ID); err != nil {
+			return err
 		}
-		for _, e := range c.AddEvents {
-			if _, err := putEvent(tx, e); err != nil {
-				return err
-			}
+	}
+	for _, e := range c.AddEvents {
+		if _, err := putEvent(tx, e); err != nil {
+			return err
 		}
-		if c.Cleanup != nil {
-			return putCleanup(tx, *c.Cleanup)
-		}
-		return nil
-	})
+	}
+	if c.Cleanup != nil {
+		return putCleanup(tx, *c.Cleanup)
+	}
+	return nil
 }
 
 // Notes returns all notes, retired ones included, oldest first.
@@ -210,6 +234,21 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Triggers, err = s.Triggers(); err != nil {
 		return out, err
 	}
+	if out.Cards, err = s.Cards(); err != nil {
+		return out, err
+	}
+	if out.Settings, err = s.Settings(); err != nil {
+		return out, err
+	}
+	if out.Wakings, err = s.Wakings(); err != nil {
+		return out, err
+	}
+	if out.Signals, err = s.Signals(time.Time{}); err != nil {
+		return out, err
+	}
+	if out.Proposals, err = s.Proposals(); err != nil {
+		return out, err
+	}
 	out.Cleanups, err = s.Cleanups()
 	return out, err
 }
@@ -219,55 +258,94 @@ func (s *Store) Load(snap Snapshot) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	newest := s.last
-	err := s.transaction(func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers)").Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			return fmt.Errorf("the database already holds %d items; a full restore needs an empty one", n)
-		}
-		for _, m := range snap.Messages {
-			if _, err := putMessage(tx, m); err != nil {
-				return fmt.Errorf("message %s: %w", m.ID, err)
-			}
-			newest = max(newest, m.At.UnixMilli())
-		}
-		for _, note := range snap.Notes {
-			if _, err := putNote(tx, note); err != nil {
-				return fmt.Errorf("note %s: %w", note.ID, err)
-			}
-		}
-		for _, e := range snap.Events {
-			if _, err := putEvent(tx, e); err != nil {
-				return fmt.Errorf("event %s: %w", e.ID, err)
-			}
-		}
-		for _, f := range snap.Fetches {
-			if _, err := putFetch(tx, f); err != nil {
-				return fmt.Errorf("fetch %s: %w", f.ID, err)
-			}
-		}
-		for _, t := range snap.Triggers {
-			if _, err := putTrigger(tx, t); err != nil {
-				return fmt.Errorf("timer %s: %w", t.ID, err)
-			}
-		}
-		// Cleanups of an empty store have no meaning; replace them.
-		if _, err := tx.Exec("DELETE FROM cleanups"); err != nil {
-			return err
-		}
-		for _, c := range snap.Cleanups {
-			if err := putCleanup(tx, c); err != nil {
-				return fmt.Errorf("cleanup %s: %w", c.ID, err)
-			}
-		}
-		return nil
-	})
+	for _, m := range snap.Messages {
+		newest = max(newest, m.At.UnixMilli())
+	}
+	err := s.transaction(func(tx *sql.Tx) error { return fill(tx, snap) })
 	if err == nil {
 		s.last = newest
 	}
 	return err
+}
+
+// fill writes a snapshot into an empty database.
+func fill(tx *sql.Tx, snap Snapshot) error {
+	var n int
+	if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers)").Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("the database already holds %d items; a full restore needs an empty one", n)
+	}
+	for _, m := range snap.Messages {
+		if _, err := putMessage(tx, m); err != nil {
+			return fmt.Errorf("message %s: %w", m.ID, err)
+		}
+	}
+	for _, note := range snap.Notes {
+		if _, err := putNote(tx, note); err != nil {
+			return fmt.Errorf("note %s: %w", note.ID, err)
+		}
+	}
+	for _, e := range snap.Events {
+		if _, err := putEvent(tx, e); err != nil {
+			return fmt.Errorf("event %s: %w", e.ID, err)
+		}
+	}
+	for _, f := range snap.Fetches {
+		if _, err := putFetch(tx, f); err != nil {
+			return fmt.Errorf("fetch %s: %w", f.ID, err)
+		}
+	}
+	for _, t := range snap.Triggers {
+		if _, err := putTrigger(tx, t); err != nil {
+			return fmt.Errorf("timer %s: %w", t.ID, err)
+		}
+	}
+	for _, c := range snap.Cards {
+		if _, err := putCard(tx, c); err != nil {
+			return fmt.Errorf("card %s: %w", c.ID, err)
+		}
+	}
+	if err := fillHabits(tx, snap); err != nil {
+		return err
+	}
+	// Cleanups of an empty store have no meaning; replace them.
+	if _, err := tx.Exec("DELETE FROM cleanups"); err != nil {
+		return err
+	}
+	for _, c := range snap.Cleanups {
+		if err := putCleanup(tx, c); err != nil {
+			return fmt.Errorf("cleanup %s: %w", c.ID, err)
+		}
+	}
+	return nil
+}
+
+// fillHabits writes the settings, what is known of the user's days, and the
+// proposals.
+func fillHabits(tx *sql.Tx, snap Snapshot) error {
+	for _, one := range snap.Settings {
+		if err := putSetting(tx, one); err != nil {
+			return fmt.Errorf("setting %s: %w", one.Key, err)
+		}
+	}
+	for _, w := range snap.Wakings {
+		if _, err := putWaking(tx, w); err != nil {
+			return fmt.Errorf("waking %s: %w", w.ID, err)
+		}
+	}
+	for _, one := range snap.Signals {
+		if _, err := putSignal(tx, one); err != nil {
+			return fmt.Errorf("signal %s: %w", one.ID, err)
+		}
+	}
+	for _, p := range snap.Proposals {
+		if _, err := putProposal(tx, p); err != nil {
+			return fmt.Errorf("proposal %s: %w", p.ID, err)
+		}
+	}
+	return nil
 }
 
 // Related expands IDs to everything that forgetting them must remove. A message
@@ -286,6 +364,18 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	cards, err := s.Cards()
+	if err != nil {
+		return nil, err
+	}
+	asked := map[string]bool{}
+	for _, id := range ids {
+		asked[id] = true
+	}
+	wakings, err := s.Wakings()
+	if err != nil {
+		return nil, err
+	}
 	// Versions of one note or event form a group.
 	type item struct{ id, source, group string }
 	var items []item
@@ -301,15 +391,23 @@ func (s *Store) Related(ids []string) ([]string, error) {
 		items = append(items, item{n.ID, n.Source, newest})
 	}
 	for _, e := range events {
-		items = append(items, item{e.ID, e.Source, e.UID})
+		items = append(items, item{e.ID, e.Source, Series(e.UID)})
+		if asked[e.UID] {
+			asked[Series(e.UID)] = true
+		}
 	}
 	for _, t := range triggers {
 		items = append(items, item{t.ID, t.Source, t.ID})
 	}
-	asked, found := map[string]bool{}, map[string]bool{}
+	for _, c := range cards {
+		items = append(items, item{c.ID, c.Source, c.ID})
+	}
+	for _, w := range wakings {
+		items = append(items, item{w.ID, w.Source, w.ID})
+	}
+	found := map[string]bool{}
 	for _, id := range ids {
-		asked[id] = true
-		if ok, err := s.has(id); err != nil {
+		if ok, err := s.alone(id); err != nil {
 			return nil, err
 		} else if ok {
 			found[id] = true
@@ -324,10 +422,16 @@ func (s *Store) Related(ids []string) ([]string, error) {
 			erase[it.group] = true
 		}
 	}
-	// What a timer sent repeats its text.
+	// What a timer sent repeats its text, and an event's reminders its title.
 	for _, t := range triggers {
-		if t.Result != "" && asked[t.Result] {
+		if (t.Result != "" && asked[t.Result]) || (t.Event != "" && erase[Series(t.Event)]) {
 			erase[t.ID] = true
+		}
+	}
+	// The morning brief is itself the source of what it set up.
+	for _, it := range items {
+		if it.source != "" && erase[it.source] {
+			erase[it.group] = true
 		}
 	}
 	for _, it := range items {
@@ -362,7 +466,34 @@ func (s *Store) Related(ids []string) ([]string, error) {
 			found[t.Result] = true
 		}
 	}
-	// The list of fetched pages follows its messages.
+	return s.followers(asked, found, erase, cards, triggers)
+}
+
+// followers completes found with what hangs on it: cards, fetched pages and
+// proposals.
+func (s *Store) followers(asked, found, erase map[string]bool, cards []Card, triggers []Trigger) ([]string, error) {
+	// Also what a check put up, if the check goes.
+	follows := func(source string) bool {
+		return source != "" && (found[source] || slices.ContainsFunc(triggers, func(t Trigger) bool { return found[t.ID] && t.Source == source }))
+	}
+	proposals, err := s.Proposals()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range proposals {
+		c, err := p.Content()
+		if err != nil {
+			return nil, err
+		}
+		if asked[p.ID] || follows(p.Source) || slices.ContainsFunc(c.touches(), func(id string) bool { return found[id] }) {
+			found[p.ID] = true
+		}
+	}
+	for _, c := range cards {
+		if follows(c.Source) || (c.Event != "" && erase[Series(c.Event)]) {
+			found[c.ID] = true
+		}
+	}
 	fetches, err := s.Fetches()
 	if err != nil {
 		return nil, err
@@ -375,18 +506,25 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	return slices.Sorted(maps.Keys(found)), nil
 }
 
+// alone reports whether id is a message or a signal, which come from nothing else.
+func (s *Store) alone(id string) (bool, error) {
+	var n int
+	err := s.db.QueryRow("SELECT (SELECT COUNT(*) FROM messages WHERE id = ?) + (SELECT COUNT(*) FROM signals WHERE id = ?)", id, id).Scan(&n)
+	return n > 0, err
+}
+
 func (s *Store) has(id string) (bool, error) {
 	var n int
 	err := s.db.QueryRow("SELECT COUNT(*) FROM messages WHERE id = ?", id).Scan(&n)
 	return n > 0, err
 }
 
-// Delete removes messages, notes, events, fetches and timers and scrubs them from the database files.
+// Delete removes messages, notes, events, fetches, timers and cards and scrubs them from the database files.
 func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM choices WHERE source = ?", "DELETE FROM wakings WHERE id = ?", "DELETE FROM signals WHERE id = ?", "DELETE FROM proposals WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

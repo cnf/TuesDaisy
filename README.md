@@ -1,146 +1,60 @@
+<p><img src="docs/logo/a2-bluebar.svg" alt="" width="96"></p>
+
 # Tuesdaisy
 
-Daisy for short. A personal assistant with one ongoing conversation. Phase 1: chat, web page, log,
-search, backup and restore. Phase 2: memory and cleanup. Phase 3: calendars.
-Phase 4: web lookup and a context gauge.
-Phase 5: reminders, checks and notifications.
+Daisy for short. A personal assistant that lives in one ongoing conversation, runs on
+your own computer and is used from a browser, also on your phone.
 
-## How it remembers
+You never start a new chat or manage what is in it. Daisy keeps what matters, lets the
+rest fade, and can search everything that was ever said.
 
-- The model sees its **notes** (dated sentences: lasting facts and open matters)
-  and the messages no cleanup has covered yet. It can search the whole log.
-- **Night cleanup:** during your usual night, after an hour of quiet. The night is
-  learned from the last 14 days (23:00-07:00 until then). Notes expire at 04:00.
-- **Size cleanup:** when the uncovered log passes `TUESDAISY_CONTEXT_CHARS`.
-- The system prompt holds the notes as of this morning and stays fixed for the
-  day. Today's note changes and the calendar travel with your newest message
-  (not stored in the log).
-- Every model request carries `X-Session-Id: tuesdaisy-YYYY-MM-DD` (the day ends at
-  04:00). Each reply shows the model the API says it came from.
-- **Memory** on the page lists what is in view, what left it in the last two
-  weeks, and what each cleanup added, changed and dropped, with its reason.
-- A backup is made before each cleanup. Changed and dropped notes are kept.
-- Say "that's wrong" to correct a note. Say "forget that" to erase for good: a
-  note goes with the message it came from and the reply to it.
+## What she does
 
-## Calendars
+- **Remembers.** Lasting facts and open matters stay in view. A nightly cleanup decides
+  what goes, and shows what it did and why.
+- **Forgets when told.** "Forget that" erases it for good, also from restored backups.
+- **Keeps track of time.** Reminders, checks she carries out later, repeating events, and
+  a morning brief.
+- **Works with your calendars.** She reads yours, keeps her own, and can write to a Google
+  calendar once you approve.
+- **Looks things up** on the web, and lists every page she opened.
+- **Asks first** where it counts. Changes that a web page could have talked her into wait
+  for your tap.
+- **Has an attitude,** which you can change by telling her.
 
-- **own**: the assistant's. It adds plans there unasked, tentative if unsure.
-- **shared**: written when you ask for something in your calendar. Subscribe to
-  `http://HOST:8484/calendar.ics` with a client that fetches on the device
-  (Google's servers cannot reach a tailnet address).
-- **yours**: read-only, from the private `.ics` links in `TUESDAISY_CALENDAR_URL`
-  (Google: calendar settings, "Secret address in iCal format"). The link is a
-  password: keep it out of the repo. Read every 10 minutes, held in memory only.
+## What it is not
 
-The assistant sees today and the coming week, and can look further.
+- **Not for several people.** One Daisy has one owner. Run one each.
+- **Not a model.** It needs an OpenAI-compatible API that supports tool calls. What Daisy
+  sees goes to that model's provider, see [Safety and privacy](docs/safety.md).
+- **Not a hosted service.** Your data stays in one folder on your machine.
 
-## Web
+## Where to start
 
-- Search goes to Brave (`TUESDAISY_BRAVE_API_KEY`), pages are read through Firecrawl
-  (`TUESDAISY_FIRECRAWL_URL`). Either works without the other.
-- It opens only addresses you wrote, search results, and pages it fetched before,
-  so a web page cannot make it build a link that carries your data out.
-- After reading the web it cannot change its notes, change or cancel events, or
-  erase anything until your next message. It can still add to its own calendar.
-- **Links** lists every page fetched, with the message that led to it.
+- [Getting started](docs/getting-started.md): run it, and put it on your phone
+- [Using Daisy](docs/using-daisy.md): memory, timers, the brief, cards, approvals
+- [Calendars](docs/calendars.md): yours, hers, and Google
+- [Web, flights, trains and Home Assistant](docs/connections.md)
+- [Safety and privacy](docs/safety.md): what she may do, and what the model sees
+- [Configuration](docs/configuration.md): all variables, and backups
+- [Nix](nix/README.md): home-manager and NixOS modules
+- [API](docs/api.md)
 
-Replies are shown as Markdown. HTML in them stays text, images become links, and
-a link whose text does not name its host gets the host added.
+## Working on it
 
-## Timers
-
-- **Reminder:** sends you a message at a time. **Check:** the assistant runs
-  again then, looks things up, and tells you the outcome.
-- Every timer shows in the chat where it was set and under **Timers**, where you
-  can cancel it. A check may set one follow-up, at most three in a row.
-- A check runs unattended, so like a turn that read the web it cannot change
-  notes, events or other timers, erase, or write to your calendar.
-- A timer missed while Tuesdaisy was not running fires at the next start.
-
-## Tailscale
-
-Optional. Set `TUESDAISY_TAILSCALE=daisy` and Tuesdaisy joins your tailnet as a
-machine with that name, at `https://daisy.YOUR-TAILNET.ts.net/`. Nothing else needs
-to be installed, and the addresses in `TUESDAISY_LISTEN` keep working.
-
-- Enable MagicDNS and HTTPS certificates for the tailnet first. The machine name
-  then appears in public certificate logs.
-- The first start logs a link: open it to add the machine. Or set `TS_AUTHKEY`.
-- Logins expire after a while (180 days by default). Restart for a new link, or
-  disable key expiry for this machine in the admin console.
-- The login is kept in the `tailscale` folder next to the database, not in backups.
-- Sending Tailscale's own logs to the company is turned off.
-
-## Notifications
-
-Browsers only allow them over HTTPS, which the address above has. Without it, on
-the machine running Tuesdaisy:
-
-    tailscale serve --bg 8484
-
-(enable HTTPS certificates for your tailnet first). Open the `https://...ts.net`
-address it prints on each device, then **Timers** -> **Notify this device**. On an
-iPhone, add the page to the home screen first.
-
-If something else already uses that address, mount Tuesdaisy under a path (iPhones
-did not accept another HTTPS port):
-
-    tailscale serve --bg --set-path=/daisy 8484
-
-Open it **with the trailing slash** (`https://.../daisy/`): without it the page
-shows, but its buttons do nothing.
-
-## Run
+Written in Go, with SQLite and a little plain JavaScript. The tools come from
+[devenv](https://devenv.sh):
 
     devenv shell
     go build -o build/tuesdaisy .
-    TUESDAISY_MODEL_URL=http://127.0.0.1:PORT/v1 TUESDAISY_MODEL=NAME \
-    TUESDAISY_LISTEN=127.0.0.1:8484,TAILSCALE_IP:8484 ./build/tuesdaisy
+    go test ./...
+    golangci-lint run
+    code-check
 
-There is no login: anyone who can reach a listen address can read and delete the
-log. Keep it to localhost and the tailnet.
+`code-check` holds functions to a complexity limit and checks the import rules, see
+[AGENTS.md](AGENTS.md). `devenv up` runs a build with the settings in `devenv.nix`; put
+your own in `devenv.local.nix`.
 
-| Variable | Default | |
-|---|---|---|
-| `TUESDAISY_MODEL_URL` | required | OpenAI-compatible API, ending in `/v1` |
-| `TUESDAISY_MODEL` | required | model name; must support tool calls |
-| `TUESDAISY_CLEANUP_MODEL` | `TUESDAISY_MODEL` | model that does the cleanup |
-| `TUESDAISY_API_KEY` | none | if the API needs one |
-| `TUESDAISY_LISTEN` | `127.0.0.1:8484` | comma separated |
-| `TUESDAISY_TAILSCALE` | none | machine name on your tailnet; off if not set |
-| `TUESDAISY_DATA` | `~/.local/share/tuesdaisy` | database and forget journal |
-| `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
-| `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links, comma separated |
-| `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
-| `TUESDAISY_FIRECRAWL_URL` | none | enables reading pages |
-| `TUESDAISY_PUSH_CONTACT` | a placeholder | your address, for push services |
-| `TUESDAISY_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
+## License
 
-## Backups
-
-Written before each cleanup, when the newest is a day old, and on `tuesdaisy backup`.
-Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
-12 months.
-
-    tuesdaisy restore FILE          # whole log, only into an empty one
-    tuesdaisy restore -id ID FILE   # one message or note
-
-## API
-
-| | |
-|---|---|
-| `GET /api/messages?before=ID` | 50 newest, or 50 before ID |
-| `POST /api/messages` `{"content": "..."}` | send, returns the reply |
-| `DELETE /api/messages/ID` | forget for good (also on restores) |
-| `GET /api/search?q=words` | messages with all words (prefixes match) |
-| `POST /api/backup` | back up now |
-| `POST /api/cleanup` | tidy now |
-| `GET /api/memory` | the Memory view's data |
-| `GET /api/notes` | all notes, retired ones included, with reasons |
-| `GET /calendar.ics` | the shared calendar |
-| `GET /api/events` | own and shared events, old versions included |
-| `GET /api/timers` | all timers |
-| `DELETE /api/timers/ID` | cancel a pending one |
-| `GET /api/fetches` | pages fetched, newest first |
-| `GET /api/cleanups` | what each cleanup added, changed and removed |
+[GNU General Public License, version 3](LICENSE).

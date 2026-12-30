@@ -163,3 +163,96 @@ func TestRefusals(t *testing.T) {
 		t.Error("empty:", w.Code)
 	}
 }
+
+func TestLocalOnly(t *testing.T) {
+	_, h := setup(t, &fake{}, 1000)
+	h = LocalOnly(h)
+	for name, c := range map[string]struct {
+		headers []string
+		want    int
+	}{
+		"direct":              {nil, 200},
+		"local proxy":         {[]string{"X-Forwarded-For", "127.0.0.1"}, 200},
+		"tailscale serve":     {[]string{"Host", "laptop.tail1234.ts.net", "X-Forwarded-For", "100.64.0.7"}, 403},
+		"its name only":       {[]string{"Host", "Laptop.Tail1234.TS.net."}, 403},
+		"another machine":     {[]string{"X-Forwarded-For", "100.64.0.7"}, 403},
+		"posing as local":     {[]string{"X-Forwarded-For", "127.0.0.1, 100.64.0.7"}, 403},
+		"unreadable forwards": {[]string{"X-Forwarded-For", "unknown"}, 403},
+	} {
+		if got := do(h, "GET", "/api/messages", "", c.headers...).Code; got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
+	}
+}
+
+func TestCards(t *testing.T) {
+	s, h := setup(t, &fake{}, 1000)
+	if got := strings.TrimSpace(do(h, "GET", "/api/cards", "").Body.String()); got != `{"cards":[]}` {
+		t.Fatal(got)
+	}
+	now := time.Now()
+	if _, err := s.Store.PutTrigger(store.Trigger{ID: "t1", Kind: "remind", Text: "laundry", At: now.Add(time.Hour), Created: now, Status: store.Pending}); err != nil {
+		t.Fatal(err)
+	}
+	if got := do(h, "GET", "/api/cards", "").Body.String(); !strings.Contains(got, `"title":"laundry"`) || strings.Contains(got, `"end"`) {
+		t.Fatal(got)
+	}
+	for _, want := range []int{200, 404} {
+		if w := do(h, "DELETE", "/api/cards/t1", ""); w.Code != want {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+}
+
+func TestRepeatsInFeedAndTimers(t *testing.T) {
+	s, h := setup(t, &fake{}, 1000)
+	start := time.Now().Add(time.Hour).Truncate(time.Second)
+	for _, calendar := range []string{"shared", "own"} {
+		if _, err := s.Store.PutEvent(store.Event{ID: "e" + calendar, UID: "e" + calendar, Calendar: calendar, Title: calendar + " thing",
+			Start: start.Format(time.RFC3339), End: start.Format(time.RFC3339), Repeat: "FREQ=DAILY;COUNT=3", Remind: true, Created: start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	feed := do(h, "GET", "/calendar.ics", "").Body.String()
+	if strings.Count(feed, "SUMMARY:shared thing") != 3 || strings.Contains(feed, "own thing") {
+		t.Fatal(feed)
+	}
+	var out struct{ Reminders []assistant.Reminder }
+	if err := json.Unmarshal(do(h, "GET", "/api/timers", "").Body.Bytes(), &out); err != nil || len(out.Reminders) != 2 || !out.Reminders[0].At.Equal(start) {
+		t.Fatal(out, err)
+	}
+}
+
+func TestDecide(t *testing.T) {
+	s, h := setup(t, &fake{}, 1000)
+	now := time.Now()
+	for _, id := range []string{"p1", "p2"} {
+		change := `{"Add":[{"id":"n` + id + `","kind":"fact","text":"fact ` + id + `"}]}`
+		if _, err := s.Store.PutProposal(store.Proposal{ID: id, Created: now, Expires: now.Add(time.Hour), Text: "Remember: fact " + id, Change: change, Status: store.Pending}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		method, path string
+		headers      []string
+		want         int
+	}{
+		{"GET", "p1/approve", nil, 404},
+		{"POST", "p1/approve", []string{"Sec-Fetch-Site", "cross-site"}, 403},
+		{"POST", "p1/approve", nil, 200},
+		{"POST", "p1/approve", nil, 409},
+		{"POST", "p2/reject", nil, 200},
+		{"POST", "p3/approve", nil, 404},
+	} {
+		if w := do(h, c.method, "/api/proposals/"+c.path, "", c.headers...); w.Code != c.want {
+			t.Fatal(c, w.Code, w.Body)
+		}
+	}
+	notes, err := s.Store.Notes()
+	if err != nil || len(notes) != 1 || notes[0].Text != "fact p1" {
+		t.Fatal(notes, err)
+	}
+	if got := do(h, "GET", "/api/messages", "").Body.String(); !strings.Contains(got, `"status":"rejected"`) || strings.Contains(got, `"change"`) {
+		t.Fatal(got)
+	}
+}

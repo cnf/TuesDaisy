@@ -27,7 +27,12 @@ const (
 	pageSize       = 50
 	searchLimit    = 100
 	fetchLimit     = 200
+	signalLimit    = 50
+	proposalLimit  = 100
 	maxRequestBody = 1 << 20
+
+	// Repeating events are written out over this many days in the feed.
+	feedBack, feedAhead = 90, 400
 )
 
 // Server handles requests. All fields but Push are required.
@@ -36,6 +41,7 @@ type Server struct {
 	Archive   *archive.Archive
 	Assistant *assistant.Assistant
 	Push      *push.Sender
+	Services  []Service // shown to the user
 }
 
 // Handler returns the routes.
@@ -55,9 +61,21 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/memory", s.memory)
 	mux.HandleFunc("GET /api/timers", s.timers)
 	mux.HandleFunc("DELETE /api/timers/{id}", s.cancelTimer)
+	mux.HandleFunc("GET /api/cards", s.cards)
+	mux.HandleFunc("GET /api/signals", s.signals)
+	mux.HandleFunc("GET /api/proposals", s.proposals)
+	mux.HandleFunc("POST /api/proposals/{id}/approve", s.decide(true))
+	mux.HandleFunc("POST /api/proposals/{id}/reject", s.decide(false))
+	mux.HandleFunc("DELETE /api/cards/{id}", s.hideCard)
+	mux.HandleFunc("GET /api/choice", s.choice)
+	mux.HandleFunc("DELETE /api/choice/{id}", s.dismiss)
+	mux.HandleFunc("POST /api/choice/pick/{id}", s.pick)
+	mux.HandleFunc("POST /api/choice/earlier/{id}", s.moreChoice(false))
+	mux.HandleFunc("POST /api/choice/later/{id}", s.moreChoice(true))
 	mux.HandleFunc("GET /api/push", s.pushKey)
 	mux.HandleFunc("POST /api/push", s.subscribe)
 	mux.HandleFunc("GET /api/fetches", s.fetches)
+	mux.HandleFunc("GET /api/services", s.services)
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /calendar.ics", s.calendar)
 	mux.HandleFunc("GET /api/cleanups", s.cleanups)
@@ -82,6 +100,29 @@ func guard(next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// LocalOnly refuses requests that a proxy on this machine passes on from
+// another one, such as "tailscale serve". They would get around the sign-in.
+func LocalOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		remote := strings.HasSuffix(strings.ToLower(strings.TrimSuffix(host, ".")), ".ts.net")
+		for _, line := range r.Header.Values("X-Forwarded-For") {
+			for from := range strings.SplitSeq(line, ",") {
+				ip := net.ParseIP(strings.TrimSpace(from))
+				remote = remote || ip == nil || !ip.IsLoopback()
+			}
+		}
+		if remote {
+			http.Error(w, "This address has no sign-in. Use Daisy's own Tailscale address.", http.StatusForbidden)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -115,13 +156,19 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
+	proposals, err := s.Assistant.Proposals()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
 	// Fill reads the store only, so it does not wait for a running exchange.
 	fill, err := s.Assistant.Fill()
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "more": len(messages) == pageSize, "noted": facts, "fill": fill, "timers": timers})
+	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "more": len(messages) == pageSize, "noted": facts, "fill": fill, "timers": timers,
+		"proposals": proposals[:min(len(proposals), proposalLimit)]})
 }
 
 func (s *Server) notes(w http.ResponseWriter, _ *http.Request) {
@@ -154,12 +201,19 @@ func (s *Server) calendar(w http.ResponseWriter, _ *http.Request) {
 		if one.Calendar != "shared" {
 			continue
 		}
-		e, err := calendar.FromStored(one, time.Local)
+		var found []calendar.Event
+		if one.Repeat != "" {
+			now := time.Now()
+			found, err = calendar.Occurrences(one, now.AddDate(0, 0, -feedBack), now.AddDate(0, 0, feedAhead))
+		} else {
+			found = make([]calendar.Event, 1)
+			found[0], err = calendar.FromStored(one, time.Local)
+		}
 		if err != nil {
 			fail(w, http.StatusInternalServerError, err)
 			return
 		}
-		events = append(events, e)
+		events = append(events, found...)
 	}
 	data, err := calendar.Encode(events, time.Now())
 	if err != nil {
@@ -187,12 +241,78 @@ func (s *Server) timers(w http.ResponseWriter, _ *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"timers": timers})
+	reminders, err := s.Assistant.Reminders()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	brief, err := s.Assistant.NextBrief()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"timers": timers, "reminders": reminders, "brief_at": brief})
 }
 
 func (s *Server) cancelTimer(w http.ResponseWriter, r *http.Request) {
 	switch err := s.Assistant.Cancel(r.PathValue("id")); {
 	case errors.Is(err, assistant.ErrNoTimer):
+		fail(w, http.StatusNotFound, err)
+	case err != nil:
+		fail(w, http.StatusInternalServerError, err)
+	default:
+		reply(w, http.StatusOK, map[string]string{})
+	}
+}
+
+func (s *Server) proposals(w http.ResponseWriter, _ *http.Request) {
+	proposals, err := s.Assistant.Proposals()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"proposals": proposals[:min(len(proposals), proposalLimit)]})
+}
+
+// decide takes the user's tap on a proposal.
+func (s *Server) decide(approve bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch err := s.Assistant.Decide(r.PathValue("id"), approve); {
+		case errors.Is(err, assistant.ErrNoProposal):
+			fail(w, http.StatusNotFound, err)
+		case errors.Is(err, assistant.ErrDecided), errors.Is(err, assistant.ErrOutdated):
+			fail(w, http.StatusConflict, err)
+		case errors.Is(err, assistant.ErrNotReached):
+			fail(w, http.StatusBadGateway, err)
+		case err != nil:
+			fail(w, http.StatusInternalServerError, err)
+		default:
+			reply(w, http.StatusOK, map[string]string{})
+		}
+	}
+}
+
+func (s *Server) signals(w http.ResponseWriter, _ *http.Request) {
+	signals, err := s.Store.RecentSignals(signalLimit)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"signals": signals})
+}
+
+func (s *Server) cards(w http.ResponseWriter, _ *http.Request) {
+	cards, err := s.Assistant.Cards()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"cards": cards})
+}
+
+func (s *Server) hideCard(w http.ResponseWriter, r *http.Request) {
+	switch err := s.Assistant.HideCard(r.PathValue("id")); {
+	case errors.Is(err, assistant.ErrNoCard):
 		fail(w, http.StatusNotFound, err)
 	case err != nil:
 		fail(w, http.StatusInternalServerError, err)

@@ -1,0 +1,56 @@
+# Configuration
+
+Tuesdaisy is configured with environment variables. To run it at all, see
+[Getting started](getting-started.md); for other programs there is an [API](api.md). With Nix, the [modules](../nix/README.md)
+have options for them. The time of the brief and Daisy's attitude are not here: you change
+those by telling her.
+
+## Variables
+
+| Variable | Default | |
+|---|---|---|
+| `TUESDAISY_MODEL_URL` | required | OpenAI-compatible API, ending in `/v1` |
+| `TUESDAISY_MODEL` | required | model name; must support tool calls |
+| `TUESDAISY_CLEANUP_MODEL` | `TUESDAISY_MODEL` | model that does the cleanup |
+| `TUESDAISY_API_KEY` | none | if the API needs one |
+| `TUESDAISY_LISTEN` | `127.0.0.1:8484` | addresses without sign-in, comma separated |
+| `TUESDAISY_TAILSCALE` | none | machine name on your tailnet; off if not set |
+| `TUESDAISY_DATA` | `~/.local/share/tuesdaisy` | database and forget journal |
+| `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
+| `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links as `LINK` or `NAME=LINK`, comma separated |
+| `TUESDAISY_GOOGLE_CALENDAR` | none | ID of the Google calendar to write to |
+| `TUESDAISY_GOOGLE_KEY` | none | contents of the service account's JSON key |
+| `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
+| `TUESDAISY_FIRECRAWL_URL` | none | enables reading pages |
+| `TUESDAISY_FLIGHTBYTE_KEY` | none | enables [flight tracking](connections.md#flights) |
+| `TUESDAISY_TRAINS` | none | `transitous` enables [finding trains](connections.md#trains) |
+| `TUESDAISY_HOME_ASSISTANT_URL` | none | see [Home Assistant](connections.md#home-assistant) |
+| `TUESDAISY_HOME_ASSISTANT_TOKEN` | none | access token |
+| `TUESDAISY_HOME_ASSISTANT_SLEEP` | none | `entity=state` that means asleep, comma separated |
+| `TUESDAISY_HOME_ASSISTANT_PERSON` | none | person entity, for home or away |
+| `TUESDAISY_PUSH_CONTACT` | a placeholder | your address, for push services |
+| `TUESDAISY_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
+
+## Secrets
+
+These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_CALENDAR_URL`, `TUESDAISY_GOOGLE_KEY`,
+`TUESDAISY_BRAVE_API_KEY` (or `BRAVE_API_KEY`), `TUESDAISY_FLIGHTBYTE_KEY` and `TUESDAISY_HOME_ASSISTANT_TOKEN`.
+[secretspec](https://secretspec.dev) can keep them in your keyring:
+
+    secretspec set TUESDAISY_CALENDAR_URL
+    secretspec set TUESDAISY_GOOGLE_KEY --from-file key.json
+    secretspec run -- ./build/tuesdaisy
+
+`set` replaces the old value.
+
+## Backups
+
+Written before each cleanup, when the newest is a day old, and on `tuesdaisy backup`.
+Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
+12 months.
+
+    tuesdaisy restore FILE          # whole log, only into an empty one
+    tuesdaisy restore -id ID FILE   # one message or note
+
+Stop Tuesdaisy before restoring a whole log. Newer versions read older backups, not the
+other way round. What was forgotten is not restored.

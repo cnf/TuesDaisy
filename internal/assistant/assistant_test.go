@@ -79,6 +79,10 @@ func setup(t *testing.T) *fixture {
 		Chat:    f.chat, Tidy: f.tidy, ContextChars: 10000,
 		Now: func() time.Time { return f.now },
 	}
+	// Tests that are not about the morning go by without a brief.
+	if err := db.SetSetting("brief_time", "off", "off", f.now, f.now); err != nil {
+		t.Fatal(err)
+	}
 	return f
 }
 

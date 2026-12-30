@@ -3,13 +3,16 @@ package calendar
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,13 +35,19 @@ const (
 // Event is one occurrence. End is exclusive.
 type Event struct {
 	ID        string // empty for entries from a feed, which are read-only
-	Calendar  string // "own", "shared", or "" for a feed
+	UID       string // as the calendar it comes from has it; not for our own
+	Calendar  string // "own", "shared", "google", or "" for a feed
+	Feed      string // name of the feed it is from, if that has one
 	Title     string
 	Location  string
 	Start     time.Time
 	End       time.Time
 	AllDay    bool
 	Tentative bool
+	Repeat    string // rule it comes from; our own events only
+	Remind    bool   // our own events only
+	Lead      int    // minutes before the start
+	Flight    Flight // empty unless a feed says it is one
 }
 
 // Overlaps reports whether the event falls partly within [from, to).
@@ -53,7 +62,7 @@ func Sort(events []Event) {
 
 // FromStored converts one of our own events.
 func FromStored(s store.Event, loc *time.Location) (Event, error) {
-	e := Event{ID: s.UID, Calendar: s.Calendar, Title: s.Title, Location: s.Location, Tentative: s.Tentative, AllDay: len(s.Start) == len(time.DateOnly)}
+	e := Event{ID: s.UID, Calendar: s.Calendar, Title: s.Title, Location: s.Location, Tentative: s.Tentative, Repeat: s.Repeat, Remind: s.Remind, Lead: s.Lead, AllDay: len(s.Start) == len(time.DateOnly)}
 	layout := time.RFC3339
 	if e.AllDay {
 		layout = time.DateOnly
@@ -85,7 +94,13 @@ func Encode(events []Event, now time.Time) ([]byte, error) {
 	cal.Props.SetText("X-WR-CALNAME", "Assistant")
 	for _, e := range events {
 		out := ical.NewEvent()
-		out.Props.SetText(ical.PropUID, e.ID+"@assistant")
+		uid := e.ID
+		if e.Repeat != "" {
+			// Each occurrence is written out, so that no reader has to know our
+			// time zone.
+			uid += "-" + e.Start.Format(dateValue)
+		}
+		out.Props.SetText(ical.PropUID, uid+"@assistant")
 		out.Props.SetDateTime(ical.PropDateTimeStamp, now.UTC())
 		if e.AllDay {
 			for name, t := range map[string]time.Time{ical.PropDateTimeStart: e.Start, ical.PropDateTimeEnd: e.End} {
@@ -118,9 +133,19 @@ func Encode(events []Event, now time.Time) ([]byte, error) {
 }
 
 type feed struct {
+	name string // may be empty
 	url  string
+	http http.Client
 	cal  *ical.Calendar // last good copy
 	read time.Time
+}
+
+// label is the name to put after "calendar", or nothing.
+func (f feed) label() string {
+	if f.name == "" {
+		return ""
+	}
+	return " " + f.name
 }
 
 // Feeds are the user's calendars, read through private links. The links are
@@ -130,19 +155,44 @@ type Feeds struct {
 	feeds []feed
 }
 
-// NewFeeds takes links separated by commas or spaces. It returns nil for none.
+var named = regexp.MustCompile(`^([\p{L}\p{N}_-]+)=(.+)$`)
+
+// NewFeeds takes links separated by commas or spaces, each as LINK or NAME=LINK.
+// It returns nil for none.
 func NewFeeds(links string) *Feeds {
 	f := &Feeds{}
 	for _, link := range strings.Fields(strings.ReplaceAll(links, ",", " ")) {
+		name := ""
+		if m := named.FindStringSubmatch(link); m != nil {
+			name, link = m[1], m[2]
+		}
 		if rest, ok := strings.CutPrefix(link, "webcal://"); ok {
 			link = "https://" + rest
 		}
-		f.feeds = append(f.feeds, feed{url: link})
+		f.feeds = append(f.feeds, feed{name: name, url: link})
 	}
 	if len(f.feeds) == 0 {
 		return nil
 	}
 	return f
+}
+
+// Names returns what each feed is called: its name, or its place in the list.
+func (f *Feeds) Names() (out []string) {
+	if f == nil {
+		return nil
+	}
+	for i, one := range f.feeds {
+		out = append(out, cmp.Or(one.name, strconv.Itoa(i+1)))
+	}
+	return out
+}
+
+// Use has another transport carry the requests of each feed, by its name.
+func (f *Feeds) Use(via func(name string) http.RoundTripper) {
+	for i, name := range f.Names() {
+		f.feeds[i].http.Transport = via(name)
+	}
 }
 
 // Refresh reads every feed. A feed that fails keeps its last good copy.
@@ -152,9 +202,9 @@ func (f *Feeds) Refresh(ctx context.Context, now time.Time) error {
 	}
 	var failed []error
 	for i := range f.feeds { // the list and its links never change
-		cal, err := fetch(ctx, f.feeds[i].url)
+		cal, err := fetch(ctx, &f.feeds[i].http, f.feeds[i].url)
 		if err != nil {
-			failed = append(failed, fmt.Errorf("calendar %d: %w", i+1, err))
+			failed = append(failed, fmt.Errorf("calendar %s: %w", cmp.Or(f.feeds[i].name, strconv.Itoa(i+1)), err))
 			continue
 		}
 		f.mu.Lock()
@@ -164,14 +214,14 @@ func (f *Feeds) Refresh(ctx context.Context, now time.Time) error {
 	return errors.Join(failed...)
 }
 
-func fetch(ctx context.Context, link string) (cal *ical.Calendar, err error) {
+func fetch(ctx context.Context, client *http.Client, link string) (cal *ical.Calendar, err error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchLimit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return nil, errors.New("not a valid link")
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		// A url.Error repeats the link.
 		var withURL *url.Error
@@ -196,10 +246,10 @@ func (f *Feeds) Problem(now time.Time) string {
 	defer f.mu.Unlock()
 	for _, one := range f.feeds {
 		if one.cal == nil {
-			return "Some of the user's calendars could not be read, so do not assume they are free."
+			return "The user's calendar" + one.label() + " could not be read, so do not assume they are free."
 		}
 		if now.Sub(one.read) > staleAfter {
-			return "The user's calendars were last read " + one.read.Local().Format("2006-01-02 15:04") + " and may be out of date."
+			return "The user's calendar" + one.label() + " was last read " + one.read.Local().Format("2006-01-02 15:04") + " and may be out of date."
 		}
 	}
 	return ""
@@ -215,7 +265,10 @@ func (f *Feeds) Events(from, to time.Time) []Event {
 	var out []Event
 	for _, one := range f.feeds {
 		if one.cal != nil {
-			out = append(out, expand(one.cal, from, to)...)
+			for _, e := range expand(one.cal, from, to) {
+				e.Feed = one.name
+				out = append(out, e)
+			}
 		}
 	}
 	Sort(out)
@@ -245,6 +298,11 @@ func plain(event ical.Event, name string) string {
 	if err != nil {
 		return ""
 	}
+	return Plain(text)
+}
+
+// Plain does that for any text.
+func Plain(text string) string {
 	text = strings.Join(strings.Fields(strings.NewReplacer("<", "(", ">", ")").Replace(text)), " ")
 	if runes := []rune(text); len(runes) > maxTitle {
 		text = string(runes[:maxTitle])
@@ -280,8 +338,8 @@ func expand(cal *ical.Calendar, from, to time.Time) []Event {
 			continue
 		}
 		e := Event{
-			Title: plain(event, ical.PropSummary), Location: plain(event, ical.PropLocation),
-			AllDay: len(startProp.Value) == len(dateValue),
+			UID: plain(event, ical.PropUID), Title: plain(event, ical.PropSummary), Location: plain(event, ical.PropLocation),
+			AllDay: len(startProp.Value) == len(dateValue), Flight: flightOf(event),
 		}
 		status, _ := event.Status()
 		e.Tentative = status == ical.EventTentative

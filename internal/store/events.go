@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -10,7 +11,7 @@ import (
 // cancelled ones are retired, not deleted.
 type Event struct {
 	ID       string `json:"id"`
-	UID      string `json:"uid"`
+	UID      string `json:"uid"`      // see Series
 	Calendar string `json:"calendar"` // "own" (the assistant's) or "shared" (the user subscribes)
 	Title    string `json:"title"`
 	Location string `json:"location,omitempty"`
@@ -19,6 +20,10 @@ type Event struct {
 	Start        string    `json:"start"`
 	End          string    `json:"end"`
 	Tentative    bool      `json:"tentative,omitempty"`
+	Repeat       string    `json:"repeat,omitempty"` // RRULE; Start is the first occurrence
+	Skip         string    `json:"skip,omitempty"`   // dates left out, yyyy-mm-dd, comma separated
+	Remind       bool      `json:"remind,omitempty"` // send a reminder, Lead minutes before the start
+	Lead         int       `json:"remind_lead,omitempty"`
 	Created      time.Time `json:"created_at"`
 	Source       string    `json:"source,omitempty"`
 	Reason       string    `json:"reason,omitempty"`
@@ -26,9 +31,16 @@ type Event struct {
 	RetireReason string    `json:"retire_reason,omitempty"`
 }
 
+// Series is the UID of the repeating event that a moved occurrence came from,
+// and any other event's own UID.
+func Series(uid string) string {
+	base, _, _ := strings.Cut(uid, "-")
+	return base
+}
+
 func putEvent(x execer, e Event) (bool, error) {
-	return inserted(x.Exec("INSERT INTO events (id, uid, calendar, title, location, starts, ends, tentative, created, source, reason, retired, retire_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		e.ID, e.UID, e.Calendar, e.Title, e.Location, e.Start, e.End, e.Tentative, millis(e.Created), e.Source, e.Reason, millis(e.Retired), e.RetireReason))
+	return inserted(x.Exec("INSERT INTO events (id, uid, calendar, title, location, starts, ends, tentative, created, source, reason, retired, retire_reason, repeats, skips, remind, lead) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		e.ID, e.UID, e.Calendar, e.Title, e.Location, e.Start, e.End, e.Tentative, millis(e.Created), e.Source, e.Reason, millis(e.Retired), e.RetireReason, e.Repeat, e.Skip, e.Remind, e.Lead))
 }
 
 // PutEvent inserts an existing event (restore). It reports false if present.
@@ -36,7 +48,7 @@ func (s *Store) PutEvent(e Event) (bool, error) { return putEvent(s.db, e) }
 
 // Events returns all event versions, retired ones included, oldest first.
 func (s *Store) Events() (out []Event, err error) {
-	rows, err := s.db.Query("SELECT id, uid, calendar, title, location, starts, ends, tentative, created, source, reason, retired, retire_reason FROM events ORDER BY created, n")
+	rows, err := s.db.Query("SELECT id, uid, calendar, title, location, starts, ends, tentative, created, source, reason, retired, retire_reason, repeats, skips, remind, lead FROM events ORDER BY created, n")
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +57,7 @@ func (s *Store) Events() (out []Event, err error) {
 	for rows.Next() {
 		var e Event
 		var created, retired int64
-		if err := rows.Scan(&e.ID, &e.UID, &e.Calendar, &e.Title, &e.Location, &e.Start, &e.End, &e.Tentative, &created, &e.Source, &e.Reason, &retired, &e.RetireReason); err != nil {
+		if err := rows.Scan(&e.ID, &e.UID, &e.Calendar, &e.Title, &e.Location, &e.Start, &e.End, &e.Tentative, &created, &e.Source, &e.Reason, &retired, &e.RetireReason, &e.Repeat, &e.Skip, &e.Remind, &e.Lead); err != nil {
 			return nil, err
 		}
 		e.Created, e.Retired = fromMillis(created), fromMillis(retired)

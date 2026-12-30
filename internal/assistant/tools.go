@@ -33,43 +33,73 @@ var tools = []json.RawMessage{
 			`"until":{"type":"string","description":"last day it matters, yyyy-mm-dd; omit if no foreseeable end"},"replaces":{"type":"string","description":"note id"}`, `"text","kind"`),
 	tool("drop_note", "Take a note out of view because it is wrong, finished or cancelled. The log keeps the history.",
 		`"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
-	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event and timer ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
+	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event, timer and card ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
 		`"items":{"type":"array","items":{"type":"string"}}`, `"items"`),
 	tool("calendar_add", "Put a dated thing in a calendar. Times are local: yyyy-mm-dd for all day, else yyyy-mm-dd HH:MM.",
 		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day; omit if the user gave none"},`+
 			`"location":{"type":"string"},"tentative":{"type":"boolean"},`+
-			`"calendar":{"type":"string","enum":["own","shared"],"description":"shared only if the user asked for it in their calendar"}`, `"title","start","calendar"`),
-	tool("calendar_change", "Change an event. Pass only what changes.",
+			`"repeat":{"type":"string","description":"RRULE, such as FREQ=WEEKLY;BYDAY=MO,TH or FREQ=DAILY;UNTIL=20270630; daily at most; start must be its first date"},`+
+			`"remind_before":{"type":"integer","description":"remind the user this many minutes before the start, 0 for at the start; omit for no reminder"},`+
+			`"calendar":{"type":"string","enum":["own","shared"],"description":"own: your planning; shared: information for the user"}`, `"title","start","calendar"`),
+	tool("calendar_change", "Change an event. Pass only what changes. For a repeating event this changes all of it, unless you give occurrence.",
 		`"id":{"type":"string"},"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string"},"location":{"type":"string"},`+
+			`"occurrence":{"type":"string","description":"yyyy-mm-dd, the one date of a repeating event to change"},`+
+			`"repeat":{"type":"string","description":"new RRULE, or none"},"remind_before":{"type":"integer","description":"minutes, or -1 for no reminder"},`+
 			`"tentative":{"type":"boolean"},"calendar":{"type":"string","enum":["own","shared"]}`, `"id"`),
-	tool("calendar_cancel", "Remove an event that is off.", `"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
+	tool("calendar_cancel", "Remove an event that is off.", `"id":{"type":"string"},"occurrence":{"type":"string","description":"yyyy-mm-dd, to take out only that date of a repeating event"},"reason":{"type":"string"}`, `"id","reason"`),
 	tool("calendar_list", "Look up all calendars between two dates, both included.",
 		`"from":{"type":"string","description":"yyyy-mm-dd"},"to":{"type":"string","description":"yyyy-mm-dd"}`, `"from","to"`),
+	tool("show_card", "Keep something in view on the user's screen for a while: a title and a line. Current cards are listed in the context; to update one, pass its id as replaces. For an appointment, pass event_start and its title only.",
+		`"title":{"type":"string"},"text":{"type":"string","description":"one short line, plain text"},`+
+			`"until":{"type":"string","description":"when it stops being useful, usually within hours; local yyyy-mm-dd HH:MM"},`+
+			`"at":{"type":"string","description":"the time it is about, such as a departure; yyyy-mm-dd HH:MM; omit if none"},`+
+			`"url":{"type":"string","description":"where it came from; needed if it is from the web"},`+
+			skyHelp()+
+			`"trip":{"type":"string","description":"id of a train journey that was found; the title and times then come from it"},`+
+			`"event_start":{"type":"string","description":"start of an event in any calendar, as listed"},"replaces":{"type":"string","description":"card id"}`, `"title","until"`),
+	tool("remove_card", "Take one of your cards off the screen.", `"id":{"type":"string"}`, `"id"`),
+	tool("change_setting", "Change one of your settings, only when the user asks for it. "+settingsHelp(), `"key":{"type":"string"},"value":{"type":"string"}`, `"key","value"`),
+	tool("sleep_status", "Record it when the user says that they are still up (have not slept yet) or already up (for the day). Not for guesses.",
+		`"status":{"type":"string","enum":["still_up","already_up"]}`, `"status"`),
 	scheduleTool,
 	cancelTool,
 }
 
 // input holds the arguments of any tool.
 type input struct {
-	Query     string   `json:"query"`
-	Text      string   `json:"text"`
-	Kind      string   `json:"kind"`
-	Until     string   `json:"until"`
-	Replaces  string   `json:"replaces"`
-	ID        string   `json:"id"`
-	Reason    string   `json:"reason"`
-	Items     []string `json:"items"`
-	Title     string   `json:"title"`
-	Location  string   `json:"location"`
-	Calendar  string   `json:"calendar"`
-	Start     string   `json:"start"`
-	End       string   `json:"end"`
-	Tentative *bool    `json:"tentative"`
-	From      string   `json:"from"`
-	To        string   `json:"to"`
-	URL       string   `json:"url"`
-	At        string   `json:"at"`
-	InMinutes int      `json:"in_minutes"`
+	Query        string   `json:"query"`
+	Text         string   `json:"text"`
+	Kind         string   `json:"kind"`
+	Until        string   `json:"until"`
+	Replaces     string   `json:"replaces"`
+	ID           string   `json:"id"`
+	Reason       string   `json:"reason"`
+	Items        []string `json:"items"`
+	Title        string   `json:"title"`
+	Location     string   `json:"location"`
+	Calendar     string   `json:"calendar"`
+	Start        string   `json:"start"`
+	End          string   `json:"end"`
+	Tentative    *bool    `json:"tentative"`
+	From         string   `json:"from"`
+	To           string   `json:"to"`
+	URL          string   `json:"url"`
+	Repeat       string   `json:"repeat"`
+	RemindBefore *int     `json:"remind_before"`
+	Occurrence   string   `json:"occurrence"`
+	At           string   `json:"at"`
+	EventStart   string   `json:"event_start"`
+	Key          string   `json:"key"`
+	Value        string   `json:"value"`
+	Status       string   `json:"status"`
+	Sky          string   `json:"sky"`
+	Temp         *float64 `json:"temp"`
+	High         *float64 `json:"high"`
+	Low          *float64 `json:"low"`
+	Flight       string   `json:"flight"`
+	Trip         string   `json:"trip"`
+	Arrive       bool     `json:"arrive"`
+	InMinutes    int      `json:"in_minutes"`
 }
 
 // turn is the state of one exchange.
@@ -78,13 +108,18 @@ type turn struct {
 	refs    map[string]string // short reference to message ID
 	erased  int
 	fetched int
-	readWeb bool // outside text has been shown to the model
+	readWeb bool     // outside text has been shown to the model
+	web     []string // addresses that text came from
 	// unattended marks a check the model runs on its own, depth how many such
 	// checks led to it.
 	unattended bool
 	depth      int
 	followed   bool   // a timer has been set in this turn
 	due        string // ID of the timer being run
+	brief      bool   // the morning brief is part of this turn
+	proposed   int
+	flights    int // looked up
+	trains     int // searches
 }
 
 func (t *turn) ref(id string) string {
@@ -130,52 +165,49 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	if err := json.Unmarshal([]byte(arguments), &in); err != nil {
 		return "", fmt.Errorf("arguments: %w", err)
 	}
-	now := a.Now()
-	// A web page must not get to change what is remembered or planned. Adding
-	// an event stays possible, for looking up a date and putting it down.
-	if t.readWeb && slices.Contains([]string{"remember", "drop_note", "forget", "calendar_change", "calendar_cancel", "cancel_timer"}, name) {
+	// A web page must not get to do these. Changes to notes and events are
+	// proposed to the user instead, see alter.
+	if t.readWeb && slices.Contains([]string{"forget", "cancel_timer", "change_setting", "sleep_status"}, name) {
 		return "", errors.New("not possible in a check or after reading the web; tell the user to ask again in a new message")
 	}
+	switch name {
+	case "search_log":
+		return a.search(t, in.Query)
+	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel":
+		return a.alter(ctx, t, name, in)
+	case "forget":
+		return a.forget(t, in.Items, forgot)
+	case "calendar_list":
+		return a.listEvents(in)
+	case "show_card":
+		return a.showCard(t, in)
+	case "remove_card":
+		return a.removeCard(in.ID)
+	case "change_setting":
+		return a.changeSetting(in.Key, in.Value)
+	case "sleep_status":
+		return a.sleepStatus(t, in.Status)
+	case "schedule":
+		return a.schedule(t, in)
+	case "cancel_timer":
+		return "cancelled", a.Cancel(in.ID)
+	}
+	return a.lookUp(ctx, t, name, in)
+}
+
+// lookUp runs the tools that ask a service outside.
+func (a *Assistant) lookUp(ctx context.Context, t *turn, name string, in input) (string, error) {
 	switch name {
 	case "web_search":
 		return a.webSearch(ctx, t, in.Query)
 	case "fetch_page":
 		return a.fetch(ctx, t, in.URL)
-	case "search_log":
-		return a.search(t, in.Query)
-	case "remember":
-		note, err := cleanNote(in.Kind, in.Text, in.Until)
-		if err != nil {
-			return "", err
-		}
-		note.Created, note.Source = now.UTC().Truncate(time.Millisecond), t.current
-		change := store.Change{Add: []store.Note{note}}
-		if in.Replaces != "" {
-			if _, err := a.activeNote(in.Replaces); err != nil {
-				return "", err
-			}
-			change.Retire = []store.Retirement{{ID: in.Replaces, ReplacedBy: note.ID, Reason: "corrected in conversation"}}
-		}
-		return "noted as " + note.ID, a.Store.Apply(change, now)
-	case "drop_note":
-		if _, err := a.activeNote(in.ID); err != nil {
-			return "", err
-		}
-		return "dropped", a.Store.Apply(store.Change{Retire: []store.Retirement{{ID: in.ID, Reason: in.Reason}}}, now)
-	case "forget":
-		return a.forget(t, in.Items, forgot)
-	case "calendar_add":
-		return a.addEvent(t, in)
-	case "calendar_change":
-		return a.changeEvent(t, in)
-	case "calendar_cancel":
-		return a.cancelEvent(in)
-	case "calendar_list":
-		return a.listEvents(in)
-	case "schedule":
-		return a.schedule(t, in)
-	case "cancel_timer":
-		return "cancelled", a.Cancel(in.ID)
+	case "flight_status":
+		return a.flightStatus(ctx, t, in)
+	case "train_search":
+		return a.trainSearch(ctx, t, in)
+	case "suggest_option":
+		return a.suggest(in.ID)
 	}
 	return "", fmt.Errorf("no tool %q", name)
 }
@@ -241,8 +273,10 @@ func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, 
 			forgot.Events++
 		case strings.HasPrefix(id, "t"):
 			forgot.Timers++
-		case strings.HasPrefix(id, "u"):
-			// Listed pages go with their message.
+		case strings.HasPrefix(id, "k"):
+			forgot.Cards++
+		case strings.ContainsAny(id[:1], "uwsp"):
+			// Pages, wakings, signals and proposals are not worth a mention.
 		default:
 			forgot.Messages++
 		}

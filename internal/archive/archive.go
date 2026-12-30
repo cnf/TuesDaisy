@@ -1,7 +1,7 @@
 // Package archive handles backups, restores and the forget journal.
 //
 // A backup is JSON Lines: a header, one line per record (message, note,
-// event, fetch, timer or cleanup), and an end line with the record count. It does not mirror the
+// event, fetch, timer, card, setting, waking, signal, proposal or cleanup), and an end line with the record count. It does not mirror the
 // database schema. Older versions, with fewer
 // record types, still restore.
 //
@@ -30,7 +30,7 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 5
+	version     = 12
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"
@@ -47,17 +47,22 @@ var ErrForgotten = errors.New("that item was forgotten")
 var ErrNotFound = errors.New("no such item")
 
 type line struct {
-	Type      string         `json:"type"`
-	Format    string         `json:"format,omitempty"`
-	Version   int            `json:"version,omitempty"`
-	CreatedAt *time.Time     `json:"created_at,omitempty"`
-	Count     *int           `json:"count,omitempty"`
-	Message   *store.Message `json:"message,omitempty"`
-	Note      *store.Note    `json:"note,omitempty"`
-	Event     *store.Event   `json:"event,omitempty"`
-	Fetch     *store.Fetch   `json:"fetch,omitempty"`
-	Trigger   *store.Trigger `json:"timer,omitempty"`
-	Cleanup   *store.Cleanup `json:"cleanup,omitempty"`
+	Type      string          `json:"type"`
+	Format    string          `json:"format,omitempty"`
+	Version   int             `json:"version,omitempty"`
+	CreatedAt *time.Time      `json:"created_at,omitempty"`
+	Count     *int            `json:"count,omitempty"`
+	Message   *store.Message  `json:"message,omitempty"`
+	Note      *store.Note     `json:"note,omitempty"`
+	Event     *store.Event    `json:"event,omitempty"`
+	Fetch     *store.Fetch    `json:"fetch,omitempty"`
+	Trigger   *store.Trigger  `json:"timer,omitempty"`
+	Card      *store.Card     `json:"card,omitempty"`
+	Setting   *store.Setting  `json:"setting,omitempty"`
+	Waking    *store.Waking   `json:"waking,omitempty"`
+	Signal    *store.Signal   `json:"signal,omitempty"`
+	Proposal  *store.Proposal `json:"proposal,omitempty"`
+	Cleanup   *store.Cleanup  `json:"cleanup,omitempty"`
 }
 
 type forgotten struct {
@@ -219,6 +224,10 @@ func (a *Archive) Restore(path string) (store.Snapshot, error) {
 	snap.Events = slices.DeleteFunc(snap.Events, func(e store.Event) bool { return gone(e.ID) })
 	snap.Fetches = slices.DeleteFunc(snap.Fetches, func(f store.Fetch) bool { return gone(f.ID) || gone(f.MessageID) })
 	snap.Triggers = slices.DeleteFunc(snap.Triggers, func(t store.Trigger) bool { return gone(t.ID) })
+	snap.Cards = slices.DeleteFunc(snap.Cards, func(c store.Card) bool { return gone(c.ID) || gone(c.Source) || gone(c.Event) })
+	snap.Wakings = slices.DeleteFunc(snap.Wakings, func(w store.Waking) bool { return gone(w.ID) || gone(w.Source) })
+	snap.Signals = slices.DeleteFunc(snap.Signals, func(s store.Signal) bool { return gone(s.ID) })
+	snap.Proposals = slices.DeleteFunc(snap.Proposals, func(p store.Proposal) bool { return gone(p.ID) || gone(p.Source) })
 	if err := a.Store.Load(snap); err != nil {
 		return store.Snapshot{}, err
 	}
@@ -250,6 +259,11 @@ func (a *Archive) RestoreOne(path, id string) (bool, error) {
 	for _, t := range snap.Triggers {
 		if t.ID == id {
 			return a.Store.PutTrigger(t)
+		}
+	}
+	for _, c := range snap.Cards {
+		if c.ID == id {
+			return a.Store.PutCard(c)
 		}
 	}
 	for _, f := range snap.Fetches {
@@ -295,6 +309,21 @@ func encode(snap store.Snapshot, now time.Time) ([]byte, error) {
 	}
 	for i := range snap.Triggers {
 		lines = append(lines, line{Type: "timer", Trigger: &snap.Triggers[i]})
+	}
+	for i := range snap.Cards {
+		lines = append(lines, line{Type: "card", Card: &snap.Cards[i]})
+	}
+	for i := range snap.Settings {
+		lines = append(lines, line{Type: "setting", Setting: &snap.Settings[i]})
+	}
+	for i := range snap.Wakings {
+		lines = append(lines, line{Type: "waking", Waking: &snap.Wakings[i]})
+	}
+	for i := range snap.Signals {
+		lines = append(lines, line{Type: "signal", Signal: &snap.Signals[i]})
+	}
+	for i := range snap.Proposals {
+		lines = append(lines, line{Type: "proposal", Proposal: &snap.Proposals[i]})
 	}
 	for i := range snap.Cleanups {
 		lines = append(lines, line{Type: "cleanup", Cleanup: &snap.Cleanups[i]})
@@ -360,6 +389,9 @@ func decode(data []byte) (snap store.Snapshot, err error) {
 			snap.Fetches = append(snap.Fetches, *l.Fetch)
 		case l.Type == "timer" && l.Trigger != nil && l.Trigger.ID != "":
 			snap.Triggers = append(snap.Triggers, *l.Trigger)
+		case l.Type == "card" && l.Card != nil && l.Card.ID != "":
+			snap.Cards = append(snap.Cards, *l.Card)
+		case habit(l, &snap):
 		case l.Type == "cleanup" && l.Cleanup != nil && l.Cleanup.ID != "":
 			snap.Cleanups = append(snap.Cleanups, *l.Cleanup)
 		case l.Type == "end" && l.Count != nil && *l.Count == count:
@@ -376,6 +408,31 @@ func decode(data []byte) (snap store.Snapshot, err error) {
 		return snap, errors.New("backup is truncated")
 	}
 	return snap, nil
+}
+
+// habit takes a setting, waking, signal or proposal, and reports whether the line was one.
+func habit(l line, snap *store.Snapshot) bool {
+	switch {
+	case l.Type == "setting" && l.Setting != nil && l.Setting.Key != "":
+		snap.Settings = append(snap.Settings, *l.Setting)
+	case l.Type == "waking" && l.Waking != nil && l.Waking.ID != "":
+		snap.Wakings = append(snap.Wakings, *l.Waking)
+	case l.Type == "signal" && l.Signal != nil && l.Signal.ID != "":
+		snap.Signals = append(snap.Signals, *l.Signal)
+	case l.Type == "proposal" && l.Proposal != nil && l.Proposal.ID != "":
+		snap.Proposals = append(snap.Proposals, *l.Proposal)
+	default:
+		return false
+	}
+	return true
+}
+
+func same(a, b store.Snapshot) bool {
+	return slices.Equal(a.Messages, b.Messages) && slices.Equal(a.Notes, b.Notes) && slices.Equal(a.Events, b.Events) &&
+		slices.Equal(a.Fetches, b.Fetches) && slices.Equal(a.Triggers, b.Triggers) && slices.Equal(a.Cards, b.Cards) &&
+		slices.Equal(a.Settings, b.Settings) && slices.Equal(a.Wakings, b.Wakings) && slices.Equal(a.Signals, b.Signals) &&
+		slices.Equal(a.Proposals, b.Proposals) &&
+		slices.Equal(a.Cleanups, b.Cleanups)
 }
 
 // verify restores the backup into a throwaway database and compares.
@@ -396,7 +453,7 @@ func verify(data []byte, want store.Snapshot) (err error) {
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || !slices.Equal(got.Fetches, want.Fetches) || !slices.Equal(got.Triggers, want.Triggers) || !slices.Equal(got.Cleanups, want.Cleanups) {
+	if !same(got, want) {
 		return errors.New("restored data differs from the original")
 	}
 	return nil

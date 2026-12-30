@@ -62,6 +62,8 @@ type Client struct {
 	Key   string
 	// Session, if set, gives the X-Session-Id of each request.
 	Session func() string
+	// Transport, if set, carries the requests.
+	Transport http.RoundTripper
 }
 
 // Reply returns the model's next turn: text or tool calls.
@@ -88,7 +90,7 @@ func (c *Client) Reply(ctx context.Context, r Request) (out Message, err error) 
 	if c.Key != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Key)
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := (&http.Client{Transport: c.Transport}).Do(req)
 	if err != nil {
 		return out, err
 	}
