@@ -14,7 +14,7 @@ In the menu:
 - **Approvals**: what she asked to change
 - **Timers**: the next brief, reminders and checks
 - **Memory**: what she knows, her settings, and what each cleanup did
-- **Links**: every web page she opened
+- **Links**: every web page she opened, and the subject of every mail
 - **Services**: what is set up, whether it works, and how many requests went there, with
   links to the dashboards. It shows no keys. The numbers are Daisy's own count, so other
   programs that use the same account are not in it.

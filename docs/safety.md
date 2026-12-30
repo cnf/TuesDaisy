@@ -2,18 +2,19 @@
 
 ## What Daisy may do
 
-| Action | When you ask in the chat | After reading the web, or on her own |
+| Action | When you ask in the chat | After reading the web or mail, or on her own |
 |---|---|---|
-| Add a plain event to her own or the shared calendar | done | done |
+| Add a plain event to her own or the shared calendar | done | done; after mail, needs your tap |
 | Change or cancel events, add ones that repeat or remind | done | needs your tap |
 | Save, change or drop a note | done | needs your tap |
 | Anything in a calendar of yours | needs your tap, unless you [set otherwise](calendars.md#several-calendars) | needs your tap |
-| Set a reminder or check | done | a check: one, three in a row at most; the brief: several |
+| Search the web, open a page | done | done; after mail, not possible |
+| Set a reminder or check | done | after mail, only reminders; a check: one, three in a row at most; the brief: several |
 | Put up a card | done | done, naming its source if it came from the web |
 | Erase, cancel timers, change settings | done | not possible |
 
 "On her own" means a check or the morning brief. The reason for the last column: text on a
-web page could try to give her orders, and nobody is watching when she works alone. The
+web page or in a mail could try to give her orders, and nobody is watching when she works alone. The
 program enforces this, not the model.
 
 Where a tap is needed, only **Approve** counts. The text you approve is written by the
@@ -29,7 +30,7 @@ program and is exactly what will be done.
 ## What leaves your machine
 
 - **To your model's provider:** the recent conversation, notes, the calendars, timers and
-  cards in view, what she looks up in the log and on the web, and the latest state of the
+  cards in view, what she looks up in the log, on the web and in your mail, and the latest state of the
   Home Assistant entities you chose. If your model runs at home, none of this leaves it.
 - **To Brave:** search queries. She is told to keep private details out of them.
 - **To the sites she reads:** a request from your own internet address, unless you use

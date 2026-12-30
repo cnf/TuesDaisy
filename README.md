@@ -17,6 +17,7 @@ rest fade, and can search everything that was ever said.
   a morning brief.
 - **Works with your calendars.** She reads yours, keeps her own, and can write to a Google
   calendar once you approve.
+- **Reads your mail,** if you let her, and never sends or deletes any.
 - **Looks things up** on the web, and lists every page she opened.
 - **Asks first** where it counts. Changes that a web page could have talked her into wait
   for your tap.
@@ -34,6 +35,7 @@ rest fade, and can search everything that was ever said.
 - [Getting started](docs/getting-started.md): run it, and put it on your phone
 - [Using Daisy](docs/using-daisy.md): memory, timers, the brief, cards, approvals
 - [Calendars](docs/calendars.md): yours, hers, and Google
+- [Mail](docs/mail.md)
 - [Web, flights, trains and Home Assistant](docs/connections.md)
 - [Safety and privacy](docs/safety.md): what she may do, and what the model sees
 - [Configuration](docs/configuration.md): all variables, and backups

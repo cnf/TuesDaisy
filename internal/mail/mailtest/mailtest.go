@@ -1,0 +1,71 @@
+// Package mailtest is a stand-in for a mail server, for tests only.
+package mailtest
+
+import (
+	"bytes"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapserver"
+	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
+
+	"tuesdaisy/internal/mail"
+)
+
+// Fake is one mailbox with the folders INBOX, Receipts and Private.
+type Fake struct {
+	t    *testing.T
+	user *imapmemserver.User
+}
+
+// New starts one, and an account that may open INBOX and Receipts.
+func New(t *testing.T, name string) (*Fake, *mail.Account) {
+	t.Helper()
+	user := imapmemserver.NewUser("me@mail.test", "pw")
+	for _, folder := range []string{"INBOX", "Receipts", "Private"} {
+		if err := user.Create(folder, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	box := imapmemserver.New()
+	box.AddUser(user)
+	srv := imapserver.New(&imapserver.Options{
+		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+			return box.NewSession(), nil, nil
+		},
+		Logger: log.New(io.Discard, "", 0),
+	})
+	// Only for its certificate.
+	web := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(web.Close)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_ = srv.Serve(tls.NewListener(l, &tls.Config{Certificates: web.TLS.Certificates, MinVersion: tls.VersionTLS12}))
+	}()
+	t.Cleanup(func() { _ = srv.Close() })
+	roots := x509.NewCertPool()
+	roots.AddCert(web.Certificate())
+	return &Fake{t, user}, &mail.Account{Name: name, Server: l.Addr().String(), User: "me@mail.test", Password: "pw",
+		Folders: []string{"INBOX", "Receipts"}, TLS: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
+}
+
+// Put adds a message. The text holds the headers too.
+func (f *Fake) Put(folder string, at time.Time, text string, flags ...imap.Flag) {
+	f.t.Helper()
+	text = strings.ReplaceAll(text, "\n", "\r\n")
+	if _, err := f.user.Append(folder, bytes.NewReader([]byte(text)), &imap.AppendOptions{Time: at, Flags: flags}); err != nil {
+		f.t.Fatal(err)
+	}
+}

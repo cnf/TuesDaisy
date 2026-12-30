@@ -29,6 +29,7 @@ import (
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/home"
+	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/push"
 	"tuesdaisy/internal/server"
@@ -169,10 +170,11 @@ func run(args []string) (err error) {
 // calendars are the user's: links, and those on a service. They come from the
 // variables and from the configuration file.
 func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
-	listed, err := config.Calendars(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
+	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
 	}
+	listed := file.Calendars
 	key, id := os.Getenv("TUESDAISY_GOOGLE_KEY"), os.Getenv("TUESDAISY_GOOGLE_CALENDAR")
 	if id == "" && len(listed) > 0 {
 		key = "" // it is there for the file
@@ -205,6 +207,18 @@ func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
 		out = append(out, assistant.Outside{Name: c.Name, Writable: client, For: c.For, ReadOnly: c.ReadOnly(), Direct: c.Ask == config.AskNever, Smart: c.Ask == config.AskSmart})
 	}
 	return feeds, out, nil
+}
+
+// mailboxes are the user's mail accounts, from the configuration file.
+func mailboxes() (out []*mail.Account, err error) {
+	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
+	}
+	for _, m := range file.Mail {
+		out = append(out, &mail.Account{Name: m.Name, Server: m.Server, User: m.User, Password: m.Password, Folders: m.Folders, For: m.For, Brief: m.Brief()})
+	}
+	return out, nil
 }
 
 func connect(c config.Calendar) (assistant.Writable, error) {
@@ -249,6 +263,10 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, nil, err
 	}
+	post, err := mailboxes()
+	if err != nil {
+		return nil, nil, err
+	}
 	rail, err := trains.New(os.Getenv("TUESDAISY_TRAINS"), "")
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_TRAINS: %w", err)
@@ -257,6 +275,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		Calendars: feeds,
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
 		Outside:   mine,
+		Mail:      post,
 		Trains:    rail,
 		Flights:   flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
 		Home:      hass}

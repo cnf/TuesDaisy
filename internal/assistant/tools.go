@@ -100,6 +100,10 @@ type input struct {
 	Trip         string   `json:"trip"`
 	Arrive       bool     `json:"arrive"`
 	InMinutes    int      `json:"in_minutes"`
+	Account      string   `json:"account"`
+	Folder       string   `json:"folder"`
+	Unread       bool     `json:"unread"`
+	Days         int      `json:"days"`
 }
 
 // turn is the state of one exchange.
@@ -108,8 +112,11 @@ type turn struct {
 	refs    map[string]string // short reference to message ID
 	erased  int
 	fetched int
-	readWeb bool     // outside text has been shown to the model
-	web     []string // addresses that text came from
+	readWeb bool // outside text has been shown to the model
+	// readMail says that some of it was mail, which must not get out.
+	readMail         bool
+	mails, mailLists int      // opened and asked for
+	web              []string // addresses that text came from
 	// unattended marks a check the model runs on its own, depth how many such
 	// checks led to it.
 	unattended bool
@@ -165,10 +172,10 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	if err := json.Unmarshal([]byte(arguments), &in); err != nil {
 		return "", fmt.Errorf("arguments: %w", err)
 	}
-	// A web page must not get to do these. Changes to notes and events are
-	// proposed to the user instead, see alter.
-	if t.readWeb && slices.Contains([]string{"forget", "cancel_timer", "change_setting", "sleep_status"}, name) {
-		return "", errors.New("not possible in a check or after reading the web; tell the user to ask again in a new message")
+	// A web page or a mail must not get to do some things. Changes to notes and
+	// events are proposed to the user instead, see alter.
+	if err := t.refuses(name, in); err != nil {
+		return "", err
 	}
 	switch name {
 	case "search_log":
@@ -202,6 +209,10 @@ func (a *Assistant) lookUp(ctx context.Context, t *turn, name string, in input) 
 		return a.webSearch(ctx, t, in.Query)
 	case "fetch_page":
 		return a.fetch(ctx, t, in.URL)
+	case "mail_list":
+		return a.listMail(ctx, t, in)
+	case "mail_read":
+		return a.readMail(ctx, t, in.ID)
 	case "flight_status":
 		return a.flightStatus(ctx, t, in)
 	case "train_search":

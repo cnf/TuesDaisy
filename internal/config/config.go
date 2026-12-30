@@ -78,38 +78,52 @@ var (
 	taken        = []string{"own", "shared", "g"}
 )
 
-// Calendars reads the calendars in a file, by name. Anything it does not know is
-// an error, so that a typing mistake cannot loosen a rule.
-func Calendars(path string, getenv func(string) string) ([]Calendar, error) {
+// File is what the configuration file says, by name.
+type File struct {
+	Calendars []Calendar
+	Mail      []Mail
+}
+
+// Read reads the file. Anything it does not know is an error, so that a typing
+// mistake cannot loosen a rule. Without a path there is nothing.
+func Read(path string, getenv func(string) string) (out File, err error) {
 	if path == "" {
-		return nil, nil
+		return out, nil
 	}
 	// No shell has seen a path that comes from a service file or from devenv.
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		path = filepath.Join(home, rest)
 	}
 	var file struct {
 		Calendars map[string]Calendar `toml:"calendars"`
+		Mail      map[string]Mail     `toml:"mail"`
 	}
 	meta, err := toml.DecodeFile(path, &file)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	if unknown := meta.Undecoded(); len(unknown) > 0 {
-		return nil, fmt.Errorf("unknown setting %s", unknown[0])
+		return out, fmt.Errorf("unknown setting %s", unknown[0])
 	}
-	var out []Calendar
 	for _, name := range slices.Sorted(maps.Keys(file.Calendars)) {
 		c := file.Calendars[name]
 		c.Name = name
 		if err := c.check(getenv); err != nil {
-			return nil, fmt.Errorf("calendar %q: %w", name, err)
+			return File{}, fmt.Errorf("calendar %q: %w", name, err)
 		}
-		out = append(out, c)
+		out.Calendars = append(out.Calendars, c)
+	}
+	for _, name := range slices.Sorted(maps.Keys(file.Mail)) {
+		m := file.Mail[name]
+		m.Name = name
+		if err := m.check(getenv); err != nil {
+			return File{}, fmt.Errorf("mail %q: %w", name, err)
+		}
+		out.Mail = append(out.Mail, m)
 	}
 	return out, nil
 }
@@ -198,14 +212,20 @@ func (c *Calendar) ics(getenv func(string) string) error {
 	return c.secret("url_env", c.URLEnv, getenv)
 }
 
+func (c *Calendar) secret(setting, name string, getenv func(string) string) (err error) {
+	c.Secret, err = secret(setting, name, getenv)
+	return err
+}
+
 // secret reads the variable that a setting names.
-func (c *Calendar) secret(setting, name string, getenv func(string) string) error {
+func secret(setting, name string, getenv func(string) string) (string, error) {
 	if !variable.MatchString(name) {
 		// Not repeated, as it may be the secret itself.
-		return fmt.Errorf("%s must be the name of the variable that holds it", setting)
+		return "", fmt.Errorf("%s must be the name of the variable that holds it", setting)
 	}
-	if c.Secret = getenv(name); c.Secret == "" {
-		return fmt.Errorf("the variable %s is not set", name)
+	value := getenv(name)
+	if value == "" {
+		return "", fmt.Errorf("the variable %s is not set", name)
 	}
-	return nil
+	return value, nil
 }

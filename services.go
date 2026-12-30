@@ -18,6 +18,7 @@ import (
 const (
 	feedService     = "calendar " // and the name of the feed
 	writableService = "writable " // and the name of the calendar
+	mailService     = "mail "     // and the name of the account
 )
 
 // outsideService is what a calendar on a service is counted as.
@@ -58,6 +59,21 @@ func outsideServices(asst *assistant.Assistant) (out []server.Service) {
 	return out
 }
 
+// mailServices lists the mail accounts.
+func mailServices(asst *assistant.Assistant) (out []server.Service) {
+	if len(asst.Mail) == 0 {
+		return []server.Service{{ID: "mail", Name: "Mail", For: "reading your mail", Setting: "TUESDAISY_CONFIG"}}
+	}
+	for _, m := range asst.Mail {
+		when := "only when you ask"
+		if m.Brief {
+			when = "when you ask, and in the morning brief"
+		}
+		out = append(out, server.Service{ID: mailService + m.Name, Name: "Mail " + m.Name, For: "reading your mail", On: true, Detail: when})
+	}
+	return out
+}
+
 // count has the requests of every service counted.
 func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 	meter := &usage.Meter{Store: db, Now: time.Now}
@@ -65,6 +81,9 @@ func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 	// An event that is gone or has changed, and a flight that is not known yet.
 	for _, o := range asst.Outside {
 		o.Use(meter.Transport(outsideService(o.Name), http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
+	}
+	for _, m := range asst.Mail {
+		m.Count = func(problem string) { meter.Note(mailService+m.Name, problem) }
 	}
 	asst.Flights.Use(meter.Transport(server.FlightService, http.StatusNotFound))
 	asst.Trains.Use(meter.Transport("transitous"))
@@ -105,7 +124,7 @@ func services(asst *assistant.Assistant) []server.Service {
 	if !crawl {
 		out = append(out, server.Service{ID: "pages", Name: "Built-in page reader", For: "reading web pages", On: true, Uncounted: true})
 	}
-	out = append(out, outsideServices(asst)...)
+	out = append(append(out, outsideServices(asst)...), mailServices(asst)...)
 	return append(out,
 		server.Service{ID: "brave", Name: "Brave", For: "searching the web", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY"},
