@@ -6,7 +6,23 @@ anything: the program has no code for it. It works with Gmail, Zoho, iCloud and 
 
 ## Set it up
 
-Each account goes in the [configuration file](configuration.md#configuration-file):
+Open **☰ Connections** and tap **Add mail**. Pick your provider, enter your address and an
+[app password](#passwords), and tap **Connect**. Daisy signs in and shows your folders. Then choose:
+
+- **Folders:** the only ones she opens.
+- **What it is for:** optional, and tells her what the account is for.
+- **When she looks:** only when you ask, for the morning brief as well, or
+  [all day](#let-her-watch-for-new-mail).
+- **What she may do:** only read, unless you let her [sort and write drafts](#let-her-sort-it).
+
+It works at once. **Change** and **Remove** are in the same place. Removing an account also calls off what waits for
+your tap there. The password is kept [encrypted](configuration.md#the-key-file), and is asked for again if you
+change the server or address.
+
+### In the configuration file
+
+This is the old way, and will go away. **Move here** on the page takes such an account over, and says what you can
+delete after that. Each account goes in the [configuration file](configuration.md#configuration-file):
 
     [mail.personal]
     server = "imap.gmail.com"
@@ -51,7 +67,7 @@ provider to take it back.
 
 ## Let her watch for new mail
 
-With `check = "new"` she looks every 10 minutes while you are awake:
+If she may look all day (`check = "new"` in the file) she does so every 10 minutes while you are awake:
 
 - **Pressing** mail gets you a message at once.
 - **The rest** comes in a summary at 14:00 and 19:00. Newsletters and the like are only counted. If
@@ -77,7 +93,7 @@ Good to know:
 
 ## Let her sort it
 
-Add this to an account. Without it she can only read:
+Allow it under **☰ Connections**. In the configuration file that is:
 
     access = "write"
     ask = "smart"
@@ -96,7 +112,7 @@ mark it as read or unread. Ask "label these as Receipts" or "archive the newslet
 
 ## Let her write drafts
 
-This needs `access = "write"` too. Ask "write a reply to Lena that eight is fine" or "draft a mail to
+This needs the same permission. Ask "write a reply to Lena that eight is fine" or "draft a mail to
 the plumber about the boiler".
 
 - **You see the whole draft first,** with everyone it is addressed to. It always waits for your tap,

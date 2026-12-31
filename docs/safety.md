@@ -62,6 +62,7 @@ messages that happens before they are saved, so they are not in the log or backu
 ## What is kept
 
 One folder holds the database with the whole conversation, the backups, the list of what
-was forgotten (without its content), the notification keys and the Tailscale login. It is
-not encrypted by Tuesdaisy. The number of requests to each service is kept per day for 400
+was forgotten (without its content), the notification keys, the Tailscale login and the accounts you connected on
+the page. Only those accounts are [encrypted](configuration.md#the-key-file) by Tuesdaisy, and they are not in her
+backups. The number of requests to each service is kept per day for 400
 days, without what was asked, and is not in backups.

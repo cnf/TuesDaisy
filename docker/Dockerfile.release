@@ -7,14 +7,15 @@ ARG TARGETARCH
 RUN apk add --no-cache ca-certificates && \
     addgroup -g ${GID} -S tuesdaisy && \
     adduser -u ${UID} -S tuesdaisy -G tuesdaisy && \
-    mkdir /data && \
-    chown tuesdaisy:tuesdaisy /data
+    mkdir /data /key && \
+    chown tuesdaisy:tuesdaisy /data /key && \
+    chmod 700 /key
 
 # The release workflow puts the program here.
 COPY dist/tuesdaisy-linux-${TARGETARCH}/ /app/
 
-ENV TUESDAISY_DATA=/data
-VOLUME ["/data"]
+ENV TUESDAISY_DATA=/data TUESDAISY_KEY_FILE=/key/connections.key
+VOLUME ["/data", "/key"]
 
 USER tuesdaisy:tuesdaisy
 ENTRYPOINT ["/app/tuesdaisy"]

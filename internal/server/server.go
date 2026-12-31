@@ -16,6 +16,7 @@ import (
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/connect"
 	"tuesdaisy/internal/push"
 	"tuesdaisy/internal/store"
 )
@@ -42,6 +43,8 @@ type Server struct {
 	Assistant *assistant.Assistant
 	Push      *push.Sender
 	Services  func() []Service // shown to the user, as they are now
+
+	Connections *connect.Manager
 }
 
 // Handler returns the routes.
@@ -78,6 +81,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /api/push", s.subscribe)
 	mux.HandleFunc("GET /api/fetches", s.fetches)
 	mux.HandleFunc("GET /api/services", s.services)
+	s.connectionRoutes(mux)
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /calendar.ics", s.calendar)
 	mux.HandleFunc("GET /api/cleanups", s.cleanups)

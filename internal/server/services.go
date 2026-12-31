@@ -21,6 +21,7 @@ type Service struct {
 	Detail    string `json:"detail,omitempty"`
 	Dashboard string `json:"dashboard,omitempty"`
 	Setting   string `json:"setting,omitempty"` // variable that sets it up
+	Where     string `json:"where,omitempty"`   // or how to do so on the page
 	Uncounted bool   `json:"uncounted,omitempty"`
 }
 

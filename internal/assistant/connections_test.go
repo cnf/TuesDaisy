@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/mail/mailtest"
 	"tuesdaisy/internal/secrets"
+	"tuesdaisy/internal/store"
 )
 
 // What is connected while she runs works at once, and is gone at once.
@@ -48,6 +50,44 @@ func TestConnectWhileRunning(t *testing.T) {
 	f.Connect(Connections{})
 	if got := f.do(t, "mail_list", `{"account":"personal"}`); offered() || !strings.Contains(got, "no mail account") {
 		t.Fatal(got)
+	}
+}
+
+// Of an account that is gone nothing is kept, and nothing waits for a tap.
+func TestReplaceForgetsMail(t *testing.T) {
+	f := setup(t)
+	_, box := mailtest.New(t, "personal")
+	_, other := mailtest.New(t, "work")
+	box.New, other.New = true, true
+	f.Connect(Connections{Mail: []*mail.Account{box, other}})
+	if err := f.watchMail(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"personal", "work"} {
+		data, err := json.Marshal(store.Change{Mail: &store.MailChange{Account: name, Op: mail.Star}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Store.PutProposal(store.Proposal{ID: name, Created: f.now, Expires: f.now.Add(time.Hour), Change: string(data), Status: store.Pending}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.Replace(Connections{Mail: []*mail.Account{other}}, "personal"); err != nil {
+		t.Fatal(err)
+	}
+	all, err := f.Store.Proposals()
+	if err != nil || len(all) != 2 || all[0].Status != store.Outdated || all[1].Status != store.Pending {
+		t.Fatal(all, err)
+	}
+	// A look that was under way must not bring it back.
+	if there, err := f.saveWatch(box, mailWatch{Tries: 1}); there || err != nil {
+		t.Fatal(there, err)
+	}
+	if w, err := f.loadWatch("personal"); err != nil || len(w.Marks) != 0 || w.Tries != 0 {
+		t.Fatal(w, err)
+	}
+	if w, err := f.loadWatch("work"); err != nil || len(w.Marks) == 0 {
+		t.Fatal(w, err)
 	}
 }
 

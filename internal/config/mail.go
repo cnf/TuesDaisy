@@ -69,6 +69,15 @@ func (m *Mail) rules() error {
 }
 
 func (m *Mail) check(getenv func(string) string) (err error) {
+	if err := m.Valid(); err != nil {
+		return err
+	}
+	m.Password, err = secret("password_env", m.PasswordEnv, getenv)
+	return err
+}
+
+// Valid checks all but the password, and fills in what was left out.
+func (m *Mail) Valid() error {
 	m.For = strings.Join(strings.Fields(m.For), " ")
 	if m.Check == "" {
 		m.Check = checkAsked
@@ -95,9 +104,5 @@ func (m *Mail) check(getenv func(string) string) (err error) {
 			return fmt.Errorf("the folder %q is there twice", folder)
 		}
 	}
-	if err := m.rules(); err != nil {
-		return err
-	}
-	m.Password, err = secret("password_env", m.PasswordEnv, getenv)
-	return err
+	return m.rules()
 }

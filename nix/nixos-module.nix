@@ -36,13 +36,18 @@ in
       after = [ "network-online.target" ];
       environment = {
         TUESDAISY_DATA = "/var/lib/tuesdaisy";
+        # Not with the data, so that a copy of that does not hold the key.
+        TUESDAISY_KEY_FILE = "/var/lib/tuesdaisy-key/connections.key";
       }
       // shared.environment cfg;
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
         EnvironmentFile = lib.mkIf (cfg.environmentFile != null) [ cfg.environmentFile ];
         DynamicUser = true;
-        StateDirectory = "tuesdaisy";
+        StateDirectory = [
+          "tuesdaisy"
+          "tuesdaisy-key"
+        ];
         StateDirectoryMode = "0700";
         Restart = "on-failure";
         RestartSec = 5;

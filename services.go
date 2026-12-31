@@ -11,6 +11,7 @@ import (
 	"tuesdaisy/internal/alexandria"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/caldav"
+	"tuesdaisy/internal/connect"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/server"
@@ -21,7 +22,6 @@ import (
 const (
 	feedService     = "calendar " // and the name of the feed
 	writableService = "writable " // and the name of the calendar
-	mailService     = "mail "     // and the name of the account
 )
 
 // outsideService is what a calendar on a service is counted as.
@@ -65,7 +65,7 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 // mailServices lists the mail accounts.
 func mailServices(all []*mail.Account) (out []server.Service) {
 	if len(all) == 0 {
-		return []server.Service{{ID: "mail", Name: "Mail", For: "reading your mail", Setting: "TUESDAISY_CONFIG"}}
+		return []server.Service{{ID: "mail", Name: "Mail", For: "reading your mail", Where: "add an account under ☰ Connections"}}
 	}
 	for _, m := range all {
 		when := "only when you ask"
@@ -78,7 +78,7 @@ func mailServices(all []*mail.Account) (out []server.Service) {
 		if m.Sorts {
 			when += "; she can sort it and write drafts"
 		}
-		out = append(out, server.Service{ID: mailService + m.Name, Name: "Mail " + m.Name, For: "reading your mail", On: true, Detail: when})
+		out = append(out, server.Service{ID: connect.MailService + m.Name, Name: "Mail " + m.Name, For: "reading your mail", On: true, Detail: when})
 	}
 	return out
 }
@@ -112,7 +112,13 @@ func countConnections(meter *usage.Meter, c assistant.Connections) {
 		o.Use(meter.Transport(outsideService(o.Name), http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
 	}
 	for _, m := range c.Mail {
-		m.Count = func(problem string) { meter.Note(mailService+m.Name, problem) }
+		countMail(meter)(m)
+	}
+}
+
+func countMail(meter *usage.Meter) func(*mail.Account) {
+	return func(m *mail.Account) {
+		m.Count = func(problem string) { meter.Note(connect.MailService+m.Name, problem) }
 	}
 }
 
