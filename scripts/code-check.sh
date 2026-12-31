@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Complexity and import rules (pitlord.json), and the docs check when enabled.
+# Complexity and import rules (pitlord.json), whether the page loads, and the docs
+# check when enabled.
 # Exit: 0 clean, 1 a rule is broken, 2 the check itself could not run.
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -33,6 +34,12 @@ case $? in
   1) status=1 ;;
   *) echo "code-check: pitlord could not run" >&2; exit 2 ;;
 esac
+
+if command -v node >/dev/null; then
+  node scripts/page-test.js || status=1
+else
+  echo "Page: not checked (needs node)."
+fi
 
 if [ "${CODE_CHECK_DOCS:-0}" = 1 ]; then
   scribe check --repo . --all || status=1

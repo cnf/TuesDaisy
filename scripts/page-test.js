@@ -1,0 +1,179 @@
+// Loads the whole app.js against a stand-in for the page and the server, with a
+// clock of its own. It cannot tell how things look.
+"use strict";
+process.env.TZ = "Europe/Brussels";
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const source = fs.readFileSync(path.join(__dirname, "../internal/server/static/app.js"), "utf8");
+const HEIGHT = 600, MESSAGE = 100;
+const TOP = 28; // the date and a gap are above the first message of a day
+
+class Node {
+  constructor(tag) {
+    Object.assign(this, { tag, kids: [], on: {}, attrs: {}, className: "", dataset: {}, value: "", hidden: false });
+    this.style = { setProperty() {} };
+    this.classList = { toggle() {}, add() {}, remove() {} };
+  }
+  get children() { return this.kids.filter((k) => k instanceof Node); }
+  append(...x) { this.kids.push(...x); }
+  replaceChildren(...x) { this.kids = x; }
+  addEventListener(name, f) { (this.on[name] ??= []).push(f); }
+  fire(name, event = {}) { for (const f of this.on[name] || []) f({ preventDefault() {}, ...event }); }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  toggleAttribute() {}
+  focus() {}
+  querySelectorAll() { return []; }
+  set textContent(v) { this.kids = [v]; }
+  get textContent() { return this.kids.map((k) => (k instanceof Node ? k.textContent : String(k))).join("|"); }
+  get size() { return this.className.startsWith("message") ? MESSAGE : 20; }
+}
+
+// open starts the page. Server and storage are shared by what is passed in.
+function open(server, clock, storage = {}) {
+  const ids = {}, el = (id) => (ids[id] ??= new Node(id)), polls = [];
+  const log = el("log"), scroller = el("scroll");
+  let top = 0;
+  const total = () => log.children.reduce((sum, li) => sum + li.size, 0);
+  const whole = () => total() + (parseFloat(el("room").style.height) || 0);
+  Object.defineProperties(scroller, {
+    clientHeight: { get: () => HEIGHT },
+    scrollHeight: { get: () => Math.max(HEIGHT, whole()) },
+    scrollTop: { get: () => top, set: (v) => (top = Math.max(0, Math.min(v, whole() - HEIGHT))) },
+  });
+  const place = (li) => log.children.slice(0, log.children.indexOf(li)).reduce((sum, one) => sum + one.size, 0) - top;
+  log.getBoundingClientRect = () => ({ bottom: total() - top });
+  el("log").replaceChildren = (...items) => {
+    log.kids = items;
+    for (const li of items) li.getBoundingClientRect = () => ({ top: place(li) });
+  };
+  class Clock extends Date {
+    constructor(...args) { super(...(args.length ? args : [clock.now])); }
+    static now() { return clock.now; }
+  }
+  const document = Object.assign(new Node("document"), { getElementById: el, createElement: (t) => new Node(t), createElementNS: (_, t) => new Node(t), querySelector: () => null });
+  const context = {
+    document, URL, Date: Clock, console, crypto: globalThis.crypto, setTimeout, navigator: {},
+    setInterval: (f) => polls.push(f), matchMedia: () => ({ matches: true, addEventListener() {} }),
+    ResizeObserver: class { observe() {} },
+    localStorage: { getItem: (k) => storage[k] ?? null, setItem: (k, v) => (storage[k] = v) },
+    fetch: async (url, options) => {
+      const [status, body] = server.answer(url, options, clock.now);
+      return { ok: status === 200, status, json: async () => JSON.parse(JSON.stringify(body)) };
+    },
+  };
+  context.window = context.self = context;
+  vm.runInNewContext(source, context);
+  const wait = () => new Promise((done) => setTimeout(done, 10));
+  return {
+    el, scroller, wait,
+    at: async (time) => { clock.now = Date.parse(time); polls.forEach((f) => f()); await wait(); },
+    touch: () => document.fire("keydown", { key: "a" }),
+    send: async (text) => { el("input").value = text; el("compose").fire("submit"); await wait(); },
+    where: (text) => { const li = log.children.find((one) => one.textContent.includes(text)); return li && place(li); },
+    end: () => total() - top,
+  };
+}
+
+function newServer() {
+  const s = { messages: [], seen: null, down: false, open: "" };
+  s.add = (role, content, time) => s.messages.push({ id: `m${s.messages.length}`, role, content, at: new Date(time).toISOString() });
+  s.answer = (url, options, now) => {
+    if (url === "api/seen") {
+      s.seen = { at: JSON.parse(options.body).at, on: new Date(now).toISOString() };
+      return [200, { seen: s.seen }];
+    }
+    if (url === "api/messages" && options) {
+      const m = JSON.parse(options.body);
+      s.add("user", m.content, now);
+      s.received = [m.key];
+      if (s.down) { s.open = s.messages.at(-1).id; return [502, { error: "down", user: {} }]; }
+      s.add("assistant", `re: ${m.content}`, now + 1);
+      return [200, { forgot: null }];
+    }
+    if (url === "api/messages") {
+      const waiting = { answering: false, received: s.received || [], unanswered: s.open || undefined };
+      return [200, { messages: s.messages, more: false, noted: [], timers: [{ id: "t1", status: "pending", text: "tea", at: s.messages[0].at, created_at: s.messages[0].at }], proposals: [], fill: 0.3, waiting, seen: s.seen }];
+    }
+    return [200, { choice: null, cards: [] }];
+  };
+  return s;
+}
+
+function evening() {
+  const server = newServer();
+  for (let i = 0; i < 10; i++) server.add(i % 2 ? "assistant" : "user", `old ${i}.`, `2026-12-30T21:0${i}:00+01:00`);
+  return server;
+}
+
+const near = (got, want, why) => assert(Math.abs(got - want) < 15, `${why}: ${got}, not ${want}`);
+
+async function day() {
+  const server = evening(), clock = { now: Date.parse("2026-12-30T21:10:00+01:00") }, storage = {};
+  const page = open(server, clock, storage);
+  await page.wait();
+  assert.equal(page.el("status").textContent, "");
+  assert.equal(page.el("timers").textContent, "Timers (1)");
+  near(page.end(), HEIGHT, "loads at the newest message");
+  await page.at("2026-12-30T22:05:00+01:00");
+  near(page.end(), HEIGHT, "stays for an hour");
+  await page.at("2026-12-30T23:40:00+01:00");
+  near(page.end(), HEIGHT / 2, "halfway after two and a half");
+  page.touch();
+  await page.send("late");
+  near(page.where("late"), HEIGHT / 2, "carries on below the old ones");
+  // The brief comes while the page is closed.
+  server.add("assistant", "brief", "2026-12-31T10:00:00+01:00");
+  clock.now = Date.parse("2026-12-31T10:30:00+01:00");
+  const morning = open(server, clock, storage);
+  await morning.wait();
+  near(morning.where("brief"), TOP, "the brief is at the top");
+  assert(morning.where("re: late") < 0, "the evening is off the screen");
+  // Reading back holds still, also when it is quiet for long.
+  morning.scroller.scrollTop = 100;
+  for (const time of ["11:00", "11:50", "12:40", "13:30", "14:20"]) await morning.at(`2026-12-31T${time}:00+01:00`);
+  near(morning.scroller.scrollTop, 100, "reading");
+}
+
+async function holds() {
+  const server = evening(), clock = { now: Date.parse("2026-12-30T21:10:00+01:00") };
+  const page = open(server, clock);
+  await page.wait();
+  page.el("input").value = "a draft";
+  await page.at("2026-12-31T09:00:00+01:00");
+  near(page.end(), HEIGHT, "a draft keeps it");
+  page.el("input").value = "";
+  page.touch();
+  server.down = true;
+  await page.send("failing");
+  await page.at("2026-12-31T20:00:00+01:00");
+  near(page.where("failing"), TOP, "what failed stays");
+  assert(page.el("log").textContent.includes("No reply"));
+}
+
+async function otherDevice() {
+  const server = evening(), clock = { now: Date.parse("2026-12-30T21:10:00+01:00") };
+  await open(server, clock).wait();
+  assert(server.seen, "the server was told");
+  clock.now = Date.parse("2026-12-31T09:00:00+01:00");
+  const phone = open(server, clock);
+  await phone.wait();
+  near(phone.end(), 0, "an empty page");
+  // One that comes while nobody is there is not taken as seen.
+  await phone.at("2026-12-31T09:20:00+01:00");
+  server.add("assistant", "reminder", "2026-12-31T09:30:00+01:00");
+  await phone.at("2026-12-31T09:31:00+01:00");
+  await phone.at("2026-12-31T18:00:00+01:00");
+  near(phone.where("reminder"), TOP, "not seen yet");
+  phone.touch();
+  await phone.at("2026-12-31T18:01:00+01:00");
+  await phone.at("2026-12-31T23:00:00+01:00");
+  near(phone.end(), 0, "seen, and gone");
+}
+
+process.on("unhandledRejection", (err) => { console.error(err); process.exit(1); });
+(async () => {
+  await day();
+  await holds();
+  await otherDevice();
+  console.log("Page: loads, and makes room as it should.");
+})();
