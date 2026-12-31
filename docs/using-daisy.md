@@ -107,16 +107,18 @@ Tell her what to put on a list, or do it yourself under **☰ Lists**:
 - "Done with the plumber" ticks it off. She can also change, move and remove things.
 - **Several lists:** without a name it goes on `todo`. A new name makes a new list, and a list is gone when nothing is
   left on it.
-- **A day** is optional. For a time, ask for a [reminder](#timers) instead.
+- **A day** is optional. What is overdue or due today is in the [morning brief](#morning-brief); things without a day
+  are not brought up. For a time, ask for a [reminder](#timers) instead.
 - **Done and removed** things fold away at the bottom for 30 days. Untick one to put it back. After that you can
   still ask her when you did something.
 - She puts things on a list only when you ask. After reading the web or mail, or on her own, that needs
   [your tap](#approvals).
+- At night she sees what is open, so that she does not note it twice. She does not change your lists then.
 - To erase something for good, ask her to [forget it](#forgetting).
 
 ## Morning brief
 
-Every day at 10:00 she looks at your calendar, open matters and the weather, sets
+Every day at 10:00 she looks at your calendar, what is due on your [lists](#lists), open matters and the weather, sets
 timers for entries like "every 3 hours", and tells you what matters.
 
 - Say "do my brief at 11:30 from now on" to change the time, or turn it off.

@@ -1477,7 +1477,7 @@ function todoItem(t, names) {
     words.append(" ", make("span", "address", t.removed_at ? `removed ${stampOf(t.removed_at)}` : `done ${stampOf(t.done_at)}`));
     return li;
   }
-  const late = t.due && t.due < day(new Date());
+  const late = t.due && t.due < day(new Date(dayStart(new Date())));
   if (t.due) words.append(" ", make("span", late ? "state bad" : "address", `${late ? "overdue, " : ""}by ${t.due}`));
   li.append(button("Edit", () => li.replaceChildren(todoEditor(t, names))));
   return li;

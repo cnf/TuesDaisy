@@ -18,6 +18,7 @@ const (
 	maxListRunes = 40
 	maxTodos     = 30                  // changed at once
 	todosShown   = 100                 // to the model
+	dueShown     = 20                  // with every message
 	closedLasts  = 30 * 24 * time.Hour // on the page, after it was done or removed
 	noDue        = "none"
 
@@ -277,6 +278,38 @@ func listNames(all []store.Todo) string {
 		out = append(out, fmt.Sprintf("'%s' (%d open)", name, count[name]))
 	}
 	return "Lists: " + strings.Join(out, ", ") + "."
+}
+
+// todoLines is what the model always sees of the lists: what is due by tomorrow,
+// and which lists there are.
+func (a *Assistant) todoLines(now time.Time) (string, error) {
+	all, err := a.Store.Todos()
+	if err != nil {
+		return "", err
+	}
+	open := slices.DeleteFunc(all, func(t store.Todo) bool { return !t.Open() })
+	if len(open) == 0 {
+		return "", nil
+	}
+	today, tomorrow := Today(now), dayStart(now).AddDate(0, 0, 1).Format(time.DateOnly)
+	due := slices.DeleteFunc(slices.Clone(open), func(t store.Todo) bool { return t.Due == "" || t.Due > tomorrow })
+	slices.SortStableFunc(due, func(x, y store.Todo) int { return strings.Compare(x.Due, y.Due) })
+	var b strings.Builder
+	b.WriteString("The user's lists. " + listNames(open) + "\n")
+	for _, t := range due[:min(len(due), dueShown)] {
+		when := "due tomorrow"
+		switch {
+		case t.Due < today:
+			when = "overdue since " + t.Due
+		case t.Due == today:
+			when = "due today"
+		}
+		fmt.Fprintf(&b, "- [%s, %s] %s, %s\n", t.ID, t.List, t.Text, when)
+	}
+	if len(due) > dueShown {
+		fmt.Fprintf(&b, "(%d more are due; see todo_list)\n", len(due)-dueShown)
+	}
+	return b.String(), nil
 }
 
 // lookThrough runs the tools that list what the user has.

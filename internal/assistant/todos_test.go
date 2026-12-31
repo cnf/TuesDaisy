@@ -168,3 +168,78 @@ func TestForgetTodo(t *testing.T) {
 		t.Fatal(err, f.lists(t))
 	}
 }
+
+// What is due is always in view, by the user's day, which ends at 04:00.
+func TestDueTodosInView(t *testing.T) {
+	f := setup(t)
+	if got := f.writes(t, 8, 12, 0, "hi"); strings.Contains(got, "The user's lists") {
+		t.Fatal(got)
+	}
+	for text, due := range map[string]string{"late one": "2027-06-07", "now one": "2027-06-08", "next one": "2027-06-09", "far one": "2027-06-10", "loose one": ""} {
+		if _, err := f.AddTodo("", text, due); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.ChangeTodo(f.todo(t, "next one").ID, TodoEdit{Status: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	got := f.writes(t, 8, 13, 0, "hi")
+	for _, want := range []string{"'todo' (4 open)", "late one, overdue since 2027-06-07", "now one, due today"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in %s", want, got)
+		}
+	}
+	for _, no := range []string{"next one", "far one", "loose one"} {
+		if strings.Contains(got, no) {
+			t.Errorf("%q in %s", no, got)
+		}
+	}
+	if got := f.writes(t, 9, 3, 0, "hi"); !strings.Contains(got, "now one, due today") {
+		t.Error("the day ended at midnight:", got)
+	}
+	if got := f.writes(t, 9, 5, 0, "hi"); !strings.Contains(got, "now one, overdue") || !strings.Contains(got, "far one, due tomorrow") {
+		t.Error(got)
+	}
+	for range dueShown {
+		if _, err := f.AddTodo("", "many", "2027-06-09"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.writes(t, 9, 12, 0, "hi"); !strings.Contains(got, "(3 more are due") {
+		t.Error(got)
+	}
+}
+
+func TestBriefHasWhatIsDue(t *testing.T) {
+	f := withBrief(t)
+	if _, err := f.AddTodo("", "call the plumber", "2027-06-08"); err != nil {
+		t.Fatal(err)
+	}
+	f.at(8, 10, 1)
+	f.chat.then(say("Call the plumber."))
+	f.run(0)
+	if len(f.chat.seen) == 0 {
+		t.Fatal("no brief")
+	}
+	if got := last(f.chat.seen[len(f.chat.seen)-1]); !strings.Contains(got, briefs) || !strings.Contains(got, "call the plumber, due today") {
+		t.Fatal(got)
+	}
+}
+
+func TestCleanupSeesTodos(t *testing.T) {
+	f := setup(t)
+	f.send(t, "hi")
+	if _, err := f.AddTodo("Groceries", "milk", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.tidy.then(say(`{"add":[],"remove":[{"id":"` + f.todo(t, "milk").ID + `","reason":"x"}]}`))
+	if _, err := f.Cleanup(t.Context(), "night"); err != nil {
+		t.Fatal(err)
+	}
+	if got := last(f.tidy.seen[0]); !strings.Contains(got, "Groceries] milk") {
+		t.Fatal(got)
+	}
+	if got := f.lists(t); got != "Groceries/milk" {
+		t.Fatal("the cleanup changed a list:", got)
+	}
+}
