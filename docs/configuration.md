@@ -12,6 +12,8 @@ those by telling her.
 | `TUESDAISY_MODEL_URL` | required | OpenAI-compatible API, ending in `/v1` |
 | `TUESDAISY_MODEL` | required | model name; must support tool calls |
 | `TUESDAISY_CLEANUP_MODEL` | `TUESDAISY_MODEL` | model that does the cleanup, the check for [`ask = "smart"`](calendars.md#several-calendars), and judging [new mail](mail.md#let-her-watch-for-new-mail) |
+| `TUESDAISY_EFFORT` | `medium` | how hard the model thinks in the chat, checks and the brief: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`, as far as it knows them. `off` leaves it to the API |
+| `TUESDAISY_CLEANUP_EFFORT` | `medium`, `low` for new mail | the same for what `TUESDAISY_CLEANUP_MODEL` does |
 | `TUESDAISY_API_KEY` | none | if the API needs one |
 | `TUESDAISY_LISTEN` | `127.0.0.1:8484`, or none once [Tailscale](getting-started.md#use-it-from-your-phone) has worked | addresses without sign-in, comma separated |
 | `TUESDAISY_TAILSCALE` | none | machine name on your tailnet; off if not set |
@@ -31,6 +33,8 @@ those by telling her.
 | `TUESDAISY_HOME_ASSISTANT_PERSON` | none | person entity, for home or away |
 | `TUESDAISY_PUSH_CONTACT` | a placeholder | your address, for push services |
 | `TUESDAISY_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
+
+If the API or model does not take an effort, she leaves it out until the next start, and the log says so.
 
 ## Configuration file
 

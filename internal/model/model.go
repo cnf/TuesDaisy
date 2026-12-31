@@ -3,13 +3,17 @@ package model
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
+	"slices"
 	"strings"
+	"sync/atomic"
 )
 
 // Message is one turn sent to or received from the model.
@@ -50,6 +54,8 @@ type Request struct {
 	Messages []Message
 	Tools    []json.RawMessage
 	NoTools  bool // tools are declared but must not be called
+	// Effort is how hard to think if the user has not chosen; medium if empty.
+	Effort string
 }
 
 // ErrEmpty is a reply with neither text nor tool calls.
@@ -60,22 +66,87 @@ type Client struct {
 	URL   string // API base, ending in /v1
 	Model string
 	Key   string
+	// Effort is how hard the user wants it to think, NoEffort to leave that to the
+	// API, or empty for what suits the request.
+	Effort string
 	// Session, if set, gives the X-Session-Id of each request.
 	Session func() string
 	// Transport, if set, carries the requests.
 	Transport http.RoundTripper
+
+	plain atomic.Bool // the API does not take an effort
+}
+
+// NoEffort keeps the effort out of requests.
+const NoEffort = "off"
+
+var efforts = []string{NoEffort, "none", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+// CheckEffort reports an error for an effort that is not known. Empty is fine.
+func CheckEffort(effort string) error {
+	if effort != "" && !slices.Contains(efforts, effort) {
+		return fmt.Errorf("must be one of %s, not %q", strings.Join(efforts, ", "), effort)
+	}
+	return nil
+}
+
+// effort is what to send with a request, or "".
+func (c *Client) effort(r Request) string {
+	effort := cmp.Or(c.Effort, r.Effort, "medium")
+	if effort == NoEffort || c.plain.Load() {
+		return ""
+	}
+	return effort
+}
+
+// refusal is an answer other than 200.
+type refusal struct {
+	code         int
+	status, body string
+}
+
+func (r refusal) Error() string { return fmt.Sprintf("model returned %s: %.300s", r.status, r.body) }
+
+// noEffort reports whether an API turned a request down because of the effort.
+func noEffort(err error) bool {
+	var r refusal
+	if !errors.As(err, &r) || (r.code != http.StatusBadRequest && r.code != http.StatusUnprocessableEntity) {
+		return false
+	}
+	body := strings.ToLower(r.body)
+	return strings.Contains(body, "effort") || strings.Contains(body, "reasoning")
 }
 
 // Reply returns the model's next turn: text or tool calls.
-func (c *Client) Reply(ctx context.Context, r Request) (out Message, err error) {
+func (c *Client) Reply(ctx context.Context, r Request) (Message, error) {
+	effort := c.effort(r)
+	out, err := c.send(ctx, r, effort)
+	if effort == "" || !noEffort(err) {
+		return out, err
+	}
+	// Not every API or model knows it. Better an answer without than none.
+	log.Printf("model: it does not take a reasoning effort of %s; sending none until the next start", effort)
+	c.plain.Store(true)
+	return c.send(ctx, r, "")
+}
+
+// body is a request as the API takes it.
+func (c *Client) body(r Request, effort string) ([]byte, error) {
 	payload := map[string]any{"model": c.Model, "messages": r.Messages}
+	if effort != "" {
+		payload["reasoning_effort"] = effort
+	}
 	if len(r.Tools) > 0 {
 		payload["tools"] = r.Tools
 		if r.NoTools {
 			payload["tool_choice"] = "none"
 		}
 	}
-	body, err := json.Marshal(payload)
+	return json.Marshal(payload)
+}
+
+func (c *Client) send(ctx context.Context, r Request, effort string) (out Message, err error) {
+	body, err := c.body(r, effort)
 	if err != nil {
 		return out, err
 	}
@@ -100,8 +171,13 @@ func (c *Client) Reply(ctx context.Context, r Request) (out Message, err error) 
 		return out, err
 	}
 	if res.StatusCode != http.StatusOK {
-		return out, fmt.Errorf("model returned %s: %.300s", res.Status, data)
+		return out, refusal{res.StatusCode, res.Status, string(data)}
 	}
+	return parse(data)
+}
+
+// parse reads the model's turn from an answer.
+func parse(data []byte) (out Message, err error) {
 	var parsed struct {
 		Model   string `json:"model"`
 		Choices []struct {

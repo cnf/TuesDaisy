@@ -257,20 +257,38 @@ func connect(c config.Calendar) (assistant.Writable, error) {
 	return client, nil
 }
 
+// models are the one that answers and the one that tidies up.
+func models() (chat, tidy *model.Client, err error) {
+	set := func(name, effort string) (*model.Client, error) {
+		c := &model.Client{URL: os.Getenv("TUESDAISY_MODEL_URL"), Model: name, Key: os.Getenv("TUESDAISY_API_KEY"), Effort: os.Getenv(effort),
+			// One session per day of the user's, so a router can tell them apart.
+			Session: func() string { return "tuesdaisy-" + assistant.Today(time.Now()) }}
+		if err := model.CheckEffort(c.Effort); err != nil {
+			return nil, fmt.Errorf("%s %w", effort, err)
+		}
+		return c, nil
+	}
+	name := os.Getenv("TUESDAISY_MODEL")
+	if os.Getenv("TUESDAISY_MODEL_URL") == "" || name == "" {
+		return nil, nil, errors.New("set TUESDAISY_MODEL_URL (ending in /v1) and TUESDAISY_MODEL")
+	}
+	if chat, err = set(name, "TUESDAISY_EFFORT"); err != nil {
+		return nil, nil, err
+	}
+	tidy, err = set(env("TUESDAISY_CLEANUP_MODEL", name), "TUESDAISY_CLEANUP_EFFORT")
+	return chat, tidy, err
+}
+
 // newAssistant sets the assistant up from the environment.
 func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant, *usage.Meter, error) {
-	client := &model.Client{URL: os.Getenv("TUESDAISY_MODEL_URL"), Model: os.Getenv("TUESDAISY_MODEL"), Key: os.Getenv("TUESDAISY_API_KEY"),
-		// One session per day of the user's, so a router can tell them apart.
-		Session: func() string { return "tuesdaisy-" + assistant.Today(time.Now()) }}
-	if client.URL == "" || client.Model == "" {
-		return nil, nil, errors.New("set TUESDAISY_MODEL_URL (ending in /v1) and TUESDAISY_MODEL")
+	client, tidy, err := models()
+	if err != nil {
+		return nil, nil, err
 	}
 	chars, err := strconv.Atoi(env("TUESDAISY_CONTEXT_CHARS", "60000"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_CONTEXT_CHARS: %w", err)
 	}
-	tidy := *client
-	tidy.Model = env("TUESDAISY_CLEANUP_MODEL", client.Model)
 	hass, err := home.New(os.Getenv("TUESDAISY_HOME_ASSISTANT_URL"), os.Getenv("TUESDAISY_HOME_ASSISTANT_TOKEN"),
 		os.Getenv("TUESDAISY_HOME_ASSISTANT_SLEEP"), os.Getenv("TUESDAISY_HOME_ASSISTANT_PERSON"))
 	if err != nil {
@@ -292,7 +310,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_TRAINS: %w", err)
 	}
-	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: &tidy, ContextChars: chars, Now: time.Now,
+	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: tidy, ContextChars: chars, Now: time.Now,
 		Calendars: feeds,
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
 		Outside:   mine,

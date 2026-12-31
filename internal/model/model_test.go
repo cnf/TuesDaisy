@@ -58,3 +58,47 @@ func TestEmptyReply(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestEffort(t *testing.T) {
+	var sent []string
+	refuse := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_, effort, _ := strings.Cut(string(body), `"reasoning_effort":"`)
+		effort, _, _ = strings.Cut(effort, `"`)
+		sent = append(sent, effort)
+		if refuse != "" && (effort != "" || !strings.Contains(refuse, "effort")) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, refuse)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"hi"}}]}`)
+	}))
+	defer srv.Close()
+	for _, one := range [][3]string{{"", "", "medium"}, {"", "low", "low"}, {"high", "low", "high"}, {NoEffort, "low", ""}} {
+		sent = nil
+		if _, err := (&Client{URL: srv.URL, Effort: one[0]}).Reply(t.Context(), Request{Effort: one[1]}); err != nil || len(sent) != 1 || sent[0] != one[2] {
+			t.Error(one, sent, err)
+		}
+	}
+	// An API that does not know it is asked once more, and not again.
+	c := &Client{URL: srv.URL}
+	sent, refuse = nil, `{"error":"Unsupported parameter: 'reasoning_effort'"}`
+	for range 2 {
+		if _, err := c.Reply(t.Context(), Request{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if strings.Join(sent, ",") != "medium,," {
+		t.Fatalf("%q", sent)
+	}
+	// Another complaint is not about that.
+	c = &Client{URL: srv.URL}
+	sent, refuse = nil, `{"error":"prompt is too long"}`
+	if _, err := c.Reply(t.Context(), Request{}); err == nil || !strings.Contains(err.Error(), "400") || len(sent) != 1 {
+		t.Fatal(sent, err)
+	}
+	if CheckEffort("") != nil || CheckEffort("off") != nil || CheckEffort("hihg") == nil {
+		t.Fatal("names")
+	}
+}

@@ -259,7 +259,7 @@ func (a *Assistant) triage(ctx context.Context, box *mail.Account, found []mail.
 	}
 	ctx, cancel := context.WithTimeout(ctx, triageLimit)
 	defer cancel()
-	reply, err := a.Tidy.Reply(ctx, model.Request{Messages: []model.Message{{Role: "system", Content: triageRules}, {Role: "user", Content: string(data)}}})
+	reply, err := a.Tidy.Reply(ctx, model.Request{Effort: "low", Messages: []model.Message{{Role: "system", Content: triageRules}, {Role: "user", Content: string(data)}}})
 	if err != nil {
 		return nil, err
 	}
