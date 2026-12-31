@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+
+	"tuesdaisy/internal/secrets"
 )
 
 // Message is one turn sent to or received from the model.
@@ -69,6 +71,8 @@ type Client struct {
 	// Effort is how hard the user wants it to think, NoEffort to leave that to the
 	// API, or empty for what suits the request.
 	Effort string
+	// Secrets are kept out of every request. Nil still knows the usual forms.
+	Secrets *secrets.Scanner
 	// Session, if set, gives the X-Session-Id of each request.
 	Session func() string
 	// Transport, if set, carries the requests.
@@ -132,7 +136,13 @@ func (c *Client) Reply(ctx context.Context, r Request) (Message, error) {
 
 // body is a request as the API takes it.
 func (c *Client) body(r Request, effort string) ([]byte, error) {
-	payload := map[string]any{"model": c.Model, "messages": r.Messages}
+	// Here, as nothing gets to a model any other way. What a model wrote goes back as
+	// it came: it can be signed, and holds no secret that it was not shown.
+	messages := slices.Clone(r.Messages)
+	for i := range messages {
+		messages[i].Content = c.Secrets.Censor(messages[i].Content)
+	}
+	payload := map[string]any{"model": c.Model, "messages": messages}
 	if effort != "" {
 		payload["reasoning_effort"] = effort
 	}

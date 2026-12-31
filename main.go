@@ -33,6 +33,7 @@ import (
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/push"
+	"tuesdaisy/internal/secrets"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/tailnet"
@@ -279,12 +280,45 @@ func models() (chat, tidy *model.Client, err error) {
 	return chat, tidy, err
 }
 
+// ownSecrets are what the program was given to get into things.
+func ownSecrets() (*secrets.Scanner, error) {
+	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
+	}
+	var out []string
+	for _, name := range []string{"TUESDAISY_API_KEY", "TUESDAISY_GOOGLE_KEY", "TUESDAISY_BRAVE_API_KEY", "BRAVE_API_KEY", "TUESDAISY_FLIGHTBYTE_KEY", "TUESDAISY_HOME_ASSISTANT_TOKEN"} {
+		out = append(out, os.Getenv(name))
+	}
+	for link := range strings.SplitSeq(os.Getenv("TUESDAISY_CALENDAR_URL"), ",") {
+		if i := strings.Index(link, "://"); i >= 0 {
+			link = link[strings.LastIndex(link[:i], "=")+1:] // without its name
+		}
+		out = append(out, link)
+	}
+	for _, c := range file.Calendars {
+		out = append(out, c.Secret)
+	}
+	for _, m := range file.Mail {
+		out = append(out, m.Password)
+	}
+	if file.Alexandria != nil {
+		out = append(out, file.Alexandria.Key)
+	}
+	return secrets.New(out...), nil
+}
+
 // newAssistant sets the assistant up from the environment.
 func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant, *usage.Meter, error) {
 	client, tidy, err := models()
 	if err != nil {
 		return nil, nil, err
 	}
+	own, err := ownSecrets()
+	if err != nil {
+		return nil, nil, err
+	}
+	client.Secrets, tidy.Secrets = own, own
 	chars, err := strconv.Atoi(env("TUESDAISY_CONTEXT_CHARS", "60000"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_CONTEXT_CHARS: %w", err)
@@ -312,6 +346,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	}
 	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: tidy, ContextChars: chars, Now: time.Now,
 		Calendars: feeds,
+		Secrets:   own,
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
 		Outside:   mine,
 		Mail:      post,

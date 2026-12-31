@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"tuesdaisy/internal/secrets"
 )
 
 func TestToolCallIsSentBackUnchanged(t *testing.T) {
@@ -100,5 +102,25 @@ func TestEffort(t *testing.T) {
 	}
 	if CheckEffort("") != nil || CheckEffort("off") != nil || CheckEffort("hihg") == nil {
 		t.Fatal("names")
+	}
+}
+
+func TestSecretsStayHere(t *testing.T) {
+	var sent string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		sent = string(body)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"hi"}}]}`)
+	}))
+	defer srv.Close()
+	messages := []Message{{Role: "system", Content: "note: correct horse"}, {Role: "user", Content: "password: hunter22"}, {Role: "tool", Content: "https://me:hunter22@x.test"}}
+	if _, err := (&Client{URL: srv.URL, Secrets: secrets.New("correct horse")}).Reply(t.Context(), Request{Messages: messages}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(sent, "hunter22") || strings.Contains(sent, "horse") || strings.Count(sent, "censored") != 3 {
+		t.Fatal(sent)
+	}
+	if messages[1].Content != "password: hunter22" {
+		t.Fatal("the caller's copy was changed")
 	}
 }

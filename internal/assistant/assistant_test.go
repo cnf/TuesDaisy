@@ -548,3 +548,11 @@ func TestNightTick(t *testing.T) {
 		t.Fatal("nothing left to tidy")
 	}
 }
+
+func TestSecretsAreNotLogged(t *testing.T) {
+	f := setup(t)
+	f.send(t, "my password: hunter22")
+	if got := f.texts(t); strings.Contains(got, "hunter22") || !strings.Contains(got, "<password censored>") {
+		t.Fatal(got)
+	}
+}
