@@ -10,6 +10,8 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -27,6 +29,10 @@ type Caller struct {
 
 // Node is the assistant's place on the tailnet.
 type Node struct {
+	// Joined is called each time the address on the tailnet is there, if set. It
+	// must not block.
+	Joined func()
+
 	server *tsnet.Server
 	cert   func(*tls.ClientHelloInfo) (*tls.Certificate, error) // nil means Tailscale's; set by tests
 }
@@ -37,6 +43,16 @@ func New(name, dir string) *Node {
 	// Tailscale's library sends its logs to the company unless told not to.
 	envknob.SetNoLogsNoSupport()
 	return &Node{server: &tsnet.Server{Hostname: name, Dir: dir, UserLogf: once(log.Printf)}}
+}
+
+// The file that says a login folder has been used with success.
+const joinedFile = "joined"
+
+// JoinedBefore reports whether the login in dir has ever got as far as having an
+// address on the tailnet.
+func JoinedBefore(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, joinedFile))
+	return err == nil
 }
 
 // once drops repeats: the login link comes by every few seconds.
@@ -71,6 +87,12 @@ func (n *Node) Serve(ctx context.Context, srv *http.Server, pick func(Caller) ht
 		return err
 	}
 	srv.Handler = signIn(client, owner, pick)
+	if err := os.WriteFile(filepath.Join(n.server.Dir, joinedFile), nil, 0o600); err != nil {
+		log.Printf("tailscale: %v", err)
+	}
+	if n.Joined != nil {
+		n.Joined()
+	}
 	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -110,7 +132,7 @@ func (n *Node) listen(ctx context.Context) (net.Listener, tailcfg.UserID, error)
 		return nil, 0, errors.New("this machine has no owner, so nobody could sign in; add it with a personal account, without tags")
 	}
 	if len(status.CertDomains) == 0 {
-		return nil, 0, errors.New("enable MagicDNS and HTTPS certificates for the tailnet (https://tailscale.com/s/https), then restart")
+		return nil, 0, errors.New("enable MagicDNS and HTTPS certificates for the tailnet (https://tailscale.com/s/https)")
 	}
 	cert := n.cert
 	if cert == nil {
@@ -128,5 +150,6 @@ func (n *Node) listen(ctx context.Context) (net.Listener, tailcfg.UserID, error)
 	return tls.NewListener(l, &tls.Config{GetCertificate: cert, MinVersion: tls.VersionTLS12}), status.Self.UserID, nil
 }
 
-// Close leaves the tailnet. Call it after Serve has returned.
+// Close leaves the tailnet. Call it after Serve has returned. The node cannot be
+// used again.
 func (n *Node) Close() error { return n.server.Close() }

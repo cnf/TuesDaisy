@@ -92,7 +92,7 @@ Under `services.tuesdaisy`:
 | `modelUrl` | required | OpenAI-compatible API, ending in `/v1` |
 | `model` | required | model name |
 | `cleanupModel` | the same model | does the nightly cleanup |
-| `listen` | `[ "127.0.0.1:8484" ]` | addresses without sign-in; keep them local |
+| `listen` | `[ ]` | addresses without sign-in; keep them local. If empty, `127.0.0.1:8484` until Tailscale has worked |
 | `tailscale` | `null` | machine name on your tailnet |
 | `firecrawlUrl` | `null` | reads pages instead of the built-in reader |
 | `googleCalendar` | `null` | ID of the calendar to write to |

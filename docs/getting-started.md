@@ -65,6 +65,9 @@ Tuesdaisy join your Tailscale network:
 Only the Tailscale account that added the machine gets in. Tagged devices belong to nobody
 and are refused.
 
+- **The address on this computer goes away** as soon as this works, and stays away when Tailscale is
+  down. To keep it, set `TUESDAISY_LISTEN=127.0.0.1:8484`.
+- If Tailscale fails, she keeps running and tries again, at least every 10 minutes. The log says why.
 - Logins expire after a while (180 days by default). Restart for a new link, or disable key
   expiry for this machine in the admin console.
 - Instead of the link you can set `TS_AUTHKEY`.

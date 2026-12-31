@@ -1,6 +1,7 @@
 # API
 
-The page uses this, and other programs can too. On `127.0.0.1` it needs no sign-in.
+The page uses this, and other programs can too. On `127.0.0.1` it needs no sign-in. With
+Tailscale that address is only there if you set `TUESDAISY_LISTEN`.
 The other addresses are in [Getting started](getting-started.md).
 
 | | |

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,5 +64,23 @@ func TestDataFromTheOldNameIsMoved(t *testing.T) {
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAddresses(t *testing.T) {
+	for _, one := range []struct {
+		chosen, tailscale string
+		joined            bool
+		want              string
+	}{
+		{"", "", false, "127.0.0.1:8484"},
+		{"", "", true, "127.0.0.1:8484"}, // Tailscale was turned off again
+		{"", "daisy", false, "127.0.0.1:8484"},
+		{"", "daisy", true, ""},
+		{"127.0.0.1:1,[::1]:1", "daisy", true, "127.0.0.1:1 [::1]:1"},
+	} {
+		if got := strings.Join(addresses(one.chosen, one.tailscale, one.joined), " "); got != one.want {
+			t.Errorf("%+v: %q", one, got)
+		}
 	}
 }

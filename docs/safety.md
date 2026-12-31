@@ -26,6 +26,8 @@ program and is exactly what will be done.
 ## Who can get in
 
 - Over Tailscale, only the account that added the machine.
+- Once Tailscale has worked there is no other way in, also when it is down, unless you set
+  `TUESDAISY_LISTEN`.
 - The addresses in `TUESDAISY_LISTEN` have **no sign-in**. Keep them to `127.0.0.1`. With
   `TUESDAISY_TAILSCALE` set, they refuse what a proxy on this machine passes on from other
   devices.
