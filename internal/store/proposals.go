@@ -37,7 +37,7 @@ func (p Proposal) Content() (c Change, err error) {
 	return c, nil
 }
 
-// touches lists the notes and events that the change adds or retires.
+// touches lists the notes, events and list items that the change is about.
 func (c Change) touches() (ids []string) {
 	for _, n := range c.Add {
 		ids = append(ids, n.ID)
@@ -47,6 +47,12 @@ func (c Change) touches() (ids []string) {
 	}
 	for _, r := range slices.Concat(c.Retire, c.RetireEvents) {
 		ids = append(ids, r.ID)
+	}
+	for _, t := range c.AddTodos {
+		ids = append(ids, t.ID)
+	}
+	for _, e := range c.EditTodos {
+		ids = append(ids, e.Was.ID)
 	}
 	return ids
 }
@@ -125,7 +131,8 @@ func (s *Store) Approve(id string, c Change, now time.Time) (status string, err 
 	return status, err
 }
 
-// unchanged reports whether everything that a change retires is still in force.
+// unchanged reports whether everything that a change retires is still in force, and
+// every list item it edits as it was.
 func unchanged(tx *sql.Tx, c Change) (bool, error) {
 	for query, list := range map[string][]Retirement{
 		"SELECT COUNT(*) FROM notes WHERE id = ? AND retired = 0":  c.Retire,
@@ -136,6 +143,11 @@ func unchanged(tx *sql.Tx, c Change) (bool, error) {
 			if err := tx.QueryRow(query, r.ID).Scan(&n); err != nil || n == 0 {
 				return false, err
 			}
+		}
+	}
+	for _, e := range c.EditTodos {
+		if ok, err := asItWas(tx, e.Was); err != nil || !ok {
+			return false, err
 		}
 	}
 	return true, nil

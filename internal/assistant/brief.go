@@ -23,8 +23,9 @@ const (
 	stillUp, alreadyUp = "still_up", "already_up"
 )
 
-const briefTask = "Do the morning brief. Look at today's calendar, open matters and timers, and at the weather if you can look it up and know where they are. " +
+const briefTask = "Do the morning brief. Look at today's calendar, what is overdue or due today on the user's lists, open matters and timers, and at the weather if you can look it up and know where they are. " +
 	"For a calendar entry that asks for several moments today, such as every 3 hours, set a reminder for each that is still to come and not already set. " +
+	"Leave out things on a list that have no day. " +
 	"Events that have a reminder need none. Put up a card for the weather if you looked it up. " +
 	"Then say in a few lines what matters today, and leave out what does not."
 

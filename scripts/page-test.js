@@ -94,6 +94,7 @@ function newServer() {
       const waiting = { answering: false, received: s.received || [], unanswered: s.open || undefined };
       return [200, { messages: s.messages, more: false, noted: [], timers: [{ id: "t1", status: "pending", text: "tea", at: s.messages[0].at, created_at: s.messages[0].at }], proposals: [], fill: 0.3, waiting, seen: s.seen }];
     }
+    if (url === "api/todos") return [200, { todos: s.todos }];
     return [200, { choice: null, cards: [] }];
   };
   return s;
@@ -170,10 +171,33 @@ async function otherDevice() {
   near(phone.end(), 0, "seen, and gone");
 }
 
+// A day on a list ends at 04:00 too.
+async function lists() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T03:00:00+01:00") };
+  const item = (id, text, due) => ({ id, list: "todo", text, due, created_at: "2026-12-30T12:00:00Z" });
+  server.todos = [item("i1", "plumber", "2026-12-30"), item("i2", "milk"), { ...item("i3", "bread"), done_at: "2026-12-30T13:00:00Z" }];
+  const page = open(server, clock);
+  await page.wait();
+  const show = async () => {
+    page.el("todos").fire("click");
+    await page.wait();
+    assert.equal(page.el("status").textContent, "");
+    assert.equal(page.el("found").textContent, "2 to do");
+    return page.el("hits").textContent;
+  };
+  const night = await show();
+  assert(night.includes("by 2026-12-30") && !night.includes("overdue"), `not overdue before 04:00: ${night}`);
+  assert(night.includes("milk") && night.includes("bread"), night);
+  clock.now = Date.parse("2026-12-31T05:00:00+01:00");
+  const morning = await show();
+  assert(morning.includes("overdue, by 2026-12-30"), `overdue after 04:00: ${morning}`);
+}
+
 process.on("unhandledRejection", (err) => { console.error(err); process.exit(1); });
 (async () => {
   await day();
   await holds();
   await otherDevice();
-  console.log("Page: loads, and makes room as it should.");
+  await lists();
+  console.log("Page: loads, makes room and shows lists as it should.");
 })();

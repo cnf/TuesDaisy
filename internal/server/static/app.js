@@ -1035,7 +1035,7 @@ $("older").addEventListener("click", async () => {
   }
 });
 
-const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards : 0);
+const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards + forgot.todos : 0);
 
 // exchange waits for a reply, and shows how it went.
 async function exchange(what, path, content) {
@@ -1050,7 +1050,7 @@ async function exchange(what, path, content) {
     const body = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(content) });
     if (erased(body.forgot)) {
       messages = []; // drop erased items from older pages too
-      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers and ${body.forgot.cards} cards.`;
+      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers, ${body.forgot.cards} cards and ${body.forgot.todos} list items.`;
     }
   } catch (err) {
     if (erased(err.body?.forgot)) messages = [];
@@ -1398,6 +1398,141 @@ $("services").addEventListener("click", async () => {
     statusLine.textContent = err.message;
   }
 });
+
+// The user's lists of things to do.
+let newList = ""; // named on the page, with nothing on it yet
+
+const sendTodo = (id, edit) => sendJSON(`api/todos${id ? `/${encodeURIComponent(id)}` : ""}`, id ? "PATCH" : "POST", edit);
+
+function lineField(value, hint) {
+  const box = textField(value);
+  box.placeholder = hint;
+  box.maxLength = 300;
+  box.spellcheck = true;
+  box.setAttribute("autocapitalize", "sentences");
+  return box;
+}
+
+function listField(value, names) {
+  const box = lineField(value, "todo"), known = make("datalist", "", ...names.map((name) => {
+    const option = make("option", "");
+    option.value = name;
+    return option;
+  }));
+  known.id = `names-${Math.random().toString(36).slice(2)}`;
+  box.maxLength = 40;
+  box.setAttribute("list", known.id);
+  return { box, row: field("List", box, known) };
+}
+
+// act does something to a list and shows how it is then, ready to add to the list
+// that is named, if any.
+async function act(run, name) {
+  try {
+    await run();
+    statusLine.textContent = "";
+  } catch (err) {
+    statusLine.textContent = err.message;
+    return;
+  }
+  await showTodos(name);
+}
+
+// todoAdder is the line below a list to add to it. The day shows once there is text.
+function todoAdder(name) {
+  const text = lineField("", `Add to ${name}`), due = textField("", "date");
+  text.setAttribute("aria-label", `Add to ${name}`);
+  const form = make("form", "connect adder", text, make("button", "approve", "Add"), field("By, if there is a day", due));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (text.value.trim()) act(() => sendTodo("", { text: text.value, list: name, due: due.value }), name);
+  });
+  return { text, row: make("li", "", form) };
+}
+
+// listMaker asks for the name of a new list, which then opens to add to.
+function listMaker(names) {
+  const li = make("li", "listmaker"), start = button("New list", () => {
+    const name = lineField("", "Name of the list");
+    name.setAttribute("aria-label", "Name of the list");
+    name.maxLength = 40;
+    const form = make("form", "connect adder", name, make("button", "approve", "Create"), button("Cancel", () => li.replaceChildren(start)));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const wanted = name.value.trim().replace(/\s+/g, " ");
+      if (!wanted) return;
+      newList = names.find((one) => one.toLowerCase() === wanted.toLowerCase()) || wanted;
+      showTodos(newList);
+    });
+    li.replaceChildren(form);
+    name.focus();
+  });
+  li.append(start);
+  return li;
+}
+
+function todoEditor(t, names) {
+  const text = lineField(t.text, ""), list = listField(t.list, names), due = textField(t.due || "", "date");
+  const form = make("form", "connect", field("What", text), make("div", "pair", list.row, field("By", due)), make("div", "choice", make("button", "approve", "Save"),
+    button("Remove", () => act(() => sendTodo(t.id, { status: "removed" }))), button("Cancel", () => showTodos())));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    act(() => sendTodo(t.id, { text: text.value, list: list.box.value, due: due.value }));
+  });
+  return form;
+}
+
+function todoItem(t, names) {
+  const open = !t.done_at && !t.removed_at;
+  const box = make("input", ""), words = make("span", "", t.text);
+  box.type = "checkbox";
+  box.checked = !open;
+  box.addEventListener("change", () => act(() => sendTodo(t.id, { status: open ? "done" : "open" })));
+  const li = make("li", open ? "fetched todo" : "fetched past todo", make("label", "tick", box, words));
+  if (!open) {
+    words.append(" ", make("span", "address", t.removed_at ? `removed ${stampOf(t.removed_at)}` : `done ${stampOf(t.done_at)}`));
+    return li;
+  }
+  const late = t.due && t.due < day(new Date(dayStart(new Date())));
+  if (t.due) words.append(" ", make("span", late ? "state bad" : "address", `${late ? "overdue, " : ""}by ${t.due}`));
+  li.append(button("Edit", () => li.replaceChildren(todoEditor(t, names))));
+  return li;
+}
+
+// showTodos shows every list with a line to add to it, and puts the cursor in that
+// of the list named.
+async function showTodos(name) {
+  try {
+    const { todos } = await api("api/todos");
+    const names = [...new Set(["todo", ...todos.map((t) => t.list), ...(newList ? [newList] : [])])];
+    const open = todos.filter((t) => !t.done_at && !t.removed_at);
+    const closed = todos.filter((t) => t.done_at || t.removed_at).sort((a, b) => new Date(b.removed_at || b.done_at) - new Date(a.removed_at || a.done_at));
+    let cursor;
+    const lists = names.flatMap((list) => {
+      const items = open.filter((t) => t.list === list).map((t) => todoItem(t, names));
+      if (!items.length && list !== "todo" && list !== newList) return [];
+      const adder = todoAdder(list);
+      if (list === name) cursor = adder.text;
+      return [make("li", "listname", items.length ? `${list} (${items.length})` : list), ...items, adder.row];
+    });
+    $("notify").hidden = true;
+    $("found").textContent = open.length ? `${open.length} to do` : "Nothing to do";
+    const old = make("details", "", make("summary", "", `Done or removed in the last 30 days (${closed.length})`),
+      make("ol", "closed", ...closed.map((t) => {
+        const li = todoItem(t, names);
+        li.append(make("span", "address", t.list));
+        return li;
+      })));
+    $("hits").replaceChildren(...lists, listMaker(names), ...(closed.length ? [make("li", "", old)] : []));
+    scroller.hidden = true;
+    $("results").hidden = false;
+    cursor?.focus();
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("todos").addEventListener("click", () => { newList = ""; showTodos(); });
 
 // What the user connects: mail accounts and calendars. A password goes to the server and
 // never comes back.

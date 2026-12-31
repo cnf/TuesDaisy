@@ -33,7 +33,7 @@ var tools = []json.RawMessage{
 			`"until":{"type":"string","description":"last day it matters, yyyy-mm-dd; omit if no foreseeable end"},"replaces":{"type":"string","description":"note id"}`, `"text","kind"`),
 	tool("drop_note", "Take a note out of view because it is wrong, finished or cancelled. The log keeps the history.",
 		`"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
-	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event, timer and card ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
+	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event, timer, card and list item ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
 		`"items":{"type":"array","items":{"type":"string"}}`, `"items"`),
 	tool("calendar_add", "Put a dated thing in a calendar. Times are local: yyyy-mm-dd for all day, else yyyy-mm-dd HH:MM.",
 		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day; omit if the user gave none"},`+
@@ -63,6 +63,7 @@ var tools = []json.RawMessage{
 		`"status":{"type":"string","enum":["still_up","already_up"]}`, `"status"`),
 	scheduleTool,
 	cancelTool,
+	todoAdd, todoChange, todoLook,
 }
 
 // input holds the arguments of any tool.
@@ -120,6 +121,8 @@ type input struct {
 	Compare      []comparedRow   `json:"compare"`
 	Show         []string        `json:"show"`
 	Action       string          `json:"action"`
+	List         string          `json:"list"`
+	Due          string          `json:"due"`
 }
 
 // turn is the state of one exchange.
@@ -202,12 +205,12 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	switch name {
 	case "search_log":
 		return a.search(t, in.Query)
-	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel":
+	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel", "todo_add", "todo_change":
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list":
-		return a.listEvents(in)
+	case "calendar_list", "todo_list":
+		return a.lookThrough(name, in)
 	case "show_card":
 		return a.showCard(t, in)
 	case "remove_card":
@@ -313,20 +316,27 @@ func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, 
 		log.Print(warn)
 	}
 	for _, id := range gone {
-		switch {
-		case strings.HasPrefix(id, "n"):
-			forgot.Notes++
-		case strings.HasPrefix(id, "e"):
-			forgot.Events++
-		case strings.HasPrefix(id, "t"):
-			forgot.Timers++
-		case strings.HasPrefix(id, "k"):
-			forgot.Cards++
-		case strings.ContainsAny(id[:1], "uwsp"):
-			// Pages, wakings, signals and proposals are not worth a mention.
-		default:
-			forgot.Messages++
-		}
+		forgot.count(id)
 	}
 	return fmt.Sprintf("erased %d items", len(gone)), nil
+}
+
+// count adds what was erased, by its ID.
+func (f *Forgotten) count(id string) {
+	switch id[:1] {
+	case "n":
+		f.Notes++
+	case "e":
+		f.Events++
+	case "t":
+		f.Timers++
+	case "k":
+		f.Cards++
+	case "i":
+		f.Todos++
+	case "u", "w", "s", "p":
+		// Pages, wakings, signals and proposals are not worth a mention.
+	default:
+		f.Messages++
+	}
 }
