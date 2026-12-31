@@ -867,8 +867,8 @@ async function refresh(options) {
   $("approvals").replaceChildren("Approvals", ...badge());
   $("menu").replaceChildren("☰", ...badge()); // what waits for a tap shows with the menu closed
   $("menu").setAttribute("aria-label", open ? `Menu, approvals waiting: ${open}` : "Menu");
-  const waiting = timers.filter((t) => t.status === "pending").length;
-  $("timers").textContent = waiting ? `Timers (${waiting})` : "Timers";
+  const ahead = timers.filter((t) => t.status === "pending").length;
+  $("timers").textContent = ahead ? `Timers (${ahead})` : "Timers";
   // She loses her petals as she fills up, and has them back after tidying.
   const left = 10 - Math.round(body.fill * 10);
   [...$("petals").children].forEach((petal, i) => petal.toggleAttribute("hidden", i >= left));
