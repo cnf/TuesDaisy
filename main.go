@@ -21,6 +21,7 @@ import (
 	_ "time/tzdata" // containers and Windows may not have time zones
 
 	"tuesdaisy/internal/alexandria"
+	"tuesdaisy/internal/applemaps"
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/config"
@@ -314,6 +315,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		Data:    data,
 		Trains:  rail,
 		Places:  places.New(""),
+		Apple:   applemaps.New(),
 		Flights: flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
 		Home:    hass}
 	if err := asst.LoadZone(); err != nil {

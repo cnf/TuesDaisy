@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"tuesdaisy/internal/alexandria"
+	"tuesdaisy/internal/applemaps"
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
@@ -61,10 +62,11 @@ type Replier interface {
 }
 
 // Assistant holds the conversation. Exported fields other than Web, Flights,
-// Trains, Places, Home and Notify are required.
+// Trains, Places, Apple, Home and Notify are required.
 type Assistant struct {
 	Store      *store.Store
 	Places     *places.Client
+	Apple      *applemaps.Client // reads guides to import
 	Archive    *archive.Archive
 	Chat, Tidy Replier
 	// TidyAt is how large a request may get before a cleanup: tokens, or up to 1 a

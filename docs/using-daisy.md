@@ -152,6 +152,19 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
 - She always sees how many places you have in each country, and looks up the rest when she needs it.
 - After reading the web or mail, or on her own, a change to your places needs [your tap](#approvals).
 
+### Import from Apple Maps
+
+In Apple Maps open one of your guides, tap **Share** and copy the link. Under **☰ Places** tap **Import from Apple Maps**
+and paste it. You see how many places are in it before anything is kept.
+
+- The name of the guide becomes a tag, so that you can filter by it.
+- Keep the page open until it is done. It takes a second or two per place. If it is broken off, import the guide again:
+  what is there already is skipped and stays as you made it. A place you removed comes back.
+- Notes from Apple Maps are not known to be in the link. A place that Apple does not know any more cannot be imported.
+- **Map** opens the page of that place in Apple Maps. That is its link, which you can change under **Edit**.
+- The link holds the places, so Daisy needs no access to your Apple account. She looks up most of them on Apple's public
+  pages. If a place comes without a town, Photon gets its position, to about a kilometre, to find that.
+
 ## Time zones
 
 Daisy goes by the clock of the device you use. When you open the page or send a message, it tells her the time zone, not
