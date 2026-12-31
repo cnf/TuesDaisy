@@ -27,6 +27,13 @@ The other addresses are in [Getting started](getting-started.md).
 | `POST /api/choice/earlier/ID` | look up earlier options, by the choice's ID |
 | `POST /api/choice/later/ID` | look up later ones |
 | `DELETE /api/choice/ID` | dismiss it |
+| `GET /api/connections` | the connected accounts, without passwords, and whether the file with them is locked |
+| `POST /api/connections/folders` | sign in with a `server`, `user` and `password`, and list the folders there |
+| `POST /api/connections/mail` | connect a mail account, if signing in works |
+| `PUT /api/connections/mail/ID` | change one, by its name; without a `password` it keeps the old one, for the same server and user only |
+| `DELETE /api/connections/mail/ID` | disconnect it and forget its password |
+| `POST /api/connections/mail/ID/move` | take it over from the configuration file |
+| `POST /api/connections/reset` | set a file that cannot be opened aside, and start with none |
 | `GET /api/signals` | 50 newest signals, such as asleep and awake |
 | `GET /api/proposals` | 100 newest proposals and what became of them |
 | `POST /api/proposals/ID/approve` | carry it out |

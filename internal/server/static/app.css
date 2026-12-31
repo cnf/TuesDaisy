@@ -138,6 +138,17 @@ li.fetched a { color: inherit; }
 .address { color: var(--muted); font-size: .8rem; }
 li.fetched button.time { border: 0; padding: 0; background: none; text-align: left; }
 li.fetched button:not(.time) { align-self: flex-start; }
+/* Forms to connect things. */
+fieldset.connect { border: 0; margin: .5rem 0 0; padding: 0; min-width: 0; }
+.connect, .rest { display: flex; flex-direction: column; gap: .7rem; }
+.field { display: flex; flex-direction: column; gap: .2rem; max-width: 28rem; }
+.field > span { color: var(--muted); font-size: .85rem; }
+.connect select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: .7rem; padding: .45rem .7rem; }
+.connect .choice { flex-wrap: wrap; align-items: center; }
+.connect .state { align-self: flex-start; }
+.tick { display: flex; gap: .5rem; align-items: baseline; }
+.folders { max-height: 14rem; overflow-y: auto; border: 1px solid var(--line); border-radius: .7rem; padding: .4rem .7rem; }
+.approve { background: var(--orange); border-color: var(--orange); color: var(--ink); font-weight: 700; }
 li.day { align-self: center; color: var(--muted); font-size: .8rem; padding-top: .5rem; }
 #status { margin: 0; padding: 0 1rem; color: var(--muted); font-size: .9rem; }
 #compose { display: flex; gap: .5rem; align-items: flex-end; padding: .6rem 1rem calc(.6rem + env(safe-area-inset-bottom)); }

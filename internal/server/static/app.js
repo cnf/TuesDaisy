@@ -1367,7 +1367,7 @@ function serviceItem(s) {
   }
   li.append(make("span", "address", [s.for, s.on && s.detail].filter(Boolean).join(" · ")));
   if (!s.on) {
-    li.append(make("span", "address", s.setting ? `set ${s.setting}` : "turn on under ☰ Timers, on each device"));
+    li.append(make("span", "address", s.where || s.setting ? s.where || `set ${s.setting}` : "turn on under ☰ Timers, on each device"));
     return li;
   }
   const last = s.last_ok ? `last worked ${stampOf(s.last_ok)}` : "";
@@ -1396,6 +1396,205 @@ $("services").addEventListener("click", async () => {
     statusLine.textContent = err.message;
   }
 });
+
+// What the user connects: mail accounts for now. A password goes to the server and
+// never comes back.
+const PROVIDERS = {
+  gmail: { name: "Gmail", server: "imap.gmail.com", hint: "Needs an app password, for which 2-Step Verification must be on.", link: "https://myaccount.google.com/apppasswords" },
+  icloud: { name: "iCloud", server: "imap.mail.me.com", hint: "Needs an app-specific password, under Sign-In and Security.", link: "https://account.apple.com/" },
+  zoho: { name: "Zoho", server: "imap.zoho.com", ask: true, hint: "Turn on IMAP Access in the mail settings, which also show the right server. With two-factor authentication on, make an application-specific password." },
+  other: { name: "Other", server: "", ask: true, hint: "Any provider with IMAP. Many want an app password." },
+};
+const CHECKS = { asked: "only when I ask", brief: "when I ask, and for the morning brief", new: "all day, and tell me what is pressing" };
+
+const providerOf = (server) => Object.keys(PROVIDERS).find((key) => PROVIDERS[key].server === server) || "other";
+
+function button(text, act, name = "") {
+  const b = make("button", name, text);
+  b.type = "button";
+  b.addEventListener("click", act);
+  return b;
+}
+
+function field(text, control, ...more) {
+  return make("label", "field", make("span", "", text), control, ...more);
+}
+
+function textField(value, type = "text") {
+  const box = make("input", "");
+  box.type = type;
+  box.value = value;
+  box.autocomplete = type === "password" ? "new-password" : "off";
+  box.setAttribute("autocapitalize", "none");
+  box.spellcheck = false;
+  return box;
+}
+
+function pickOne(options, value) {
+  const select = make("select", "", ...Object.entries(options).map(([key, text]) => {
+    const option = make("option", "", text);
+    option.value = key;
+    return option;
+  }));
+  select.value = value;
+  return select;
+}
+
+function tick(text, on) {
+  const box = make("input", "");
+  box.type = "checkbox";
+  box.checked = on;
+  return { box, row: make("label", "tick", box, make("span", "", text)) };
+}
+
+const sendJSON = (path, method, body) => api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+// busy keeps a form from being used while something runs, and says how it went.
+async function busy(form, note, text, run) {
+  form.disabled = true;
+  note.className = "address";
+  note.textContent = text;
+  try {
+    await run();
+  } catch (err) {
+    note.className = "state bad";
+    note.textContent = err.message;
+  }
+  form.disabled = false;
+}
+
+// signIn is the part of the form that says where the mailbox is.
+function signIn(old) {
+  const kind = pickOne(Object.fromEntries(Object.entries(PROVIDERS).map(([key, p]) => [key, p.name])), old ? providerOf(old.server) : "gmail");
+  const server = textField(old?.server || PROVIDERS.gmail.server), user = textField(old?.user || "", "email"), password = textField("", "password");
+  const where = field("Server", server), hint = make("div", "address");
+  const show = () => {
+    const p = PROVIDERS[kind.value];
+    where.hidden = !p.ask;
+    hint.replaceChildren(p.hint, ...(p.link ? [" ", linkTo("Make one", p.link)] : []));
+  };
+  kind.addEventListener("change", () => {
+    server.value = PROVIDERS[kind.value].server;
+    show();
+  });
+  show();
+  if (old) password.placeholder = "unchanged";
+  return {
+    rows: [field("Provider", kind), where, field("Address", user), field("Password", password), hint],
+    values: () => ({ server: server.value.trim(), user: user.value.trim(), password: password.value }),
+  };
+}
+
+// allowed is the part that says what Daisy may do there.
+function allowed(old, folders) {
+  const chosen = old?.folders || ["INBOX"];
+  const boxes = [...new Set([...chosen, ...folders])].map((name) => ({ name, ...tick(name, chosen.includes(name)) }));
+  const use = textField(old?.for || ""), check = pickOne(CHECKS, old?.check || "asked");
+  const write = tick("She may sort mail and write drafts. She can never send or delete.", old?.access === "write");
+  const free = tick("Adding a label that exists needs no tap. All the rest always does.", Boolean(old?.ask) && old.ask !== "always");
+  const show = () => (free.row.hidden = !write.box.checked);
+  write.box.addEventListener("change", show);
+  show();
+  use.placeholder = "such as: my personal mail";
+  return {
+    rows: [make("div", "field", make("span", "", "Folders she may open, at most 10"), make("div", "folders", ...boxes.map((b) => b.row))),
+      field("What it is for", use), field("When she looks", check), write.row, free.row],
+    values: () => ({
+      folders: boxes.filter((b) => b.box.checked).map((b) => b.name), for: use.value, check: check.value, access: write.box.checked ? "write" : "read",
+      ask: !write.box.checked ? "" : free.box.checked ? (old?.ask === "never" ? "never" : "smart") : "always",
+    }),
+  };
+}
+
+// mailForm adds an account, or changes one.
+function mailForm(old) {
+  const form = make("fieldset", "connect"), note = make("div", "address"), rest = make("div", "rest");
+  note.setAttribute("role", "status");
+  const name = textField(old?.name || ""), login = signIn(old);
+  let rules = null;
+  name.placeholder = "such as: personal";
+  const save = () => busy(form, note, "Saving\u2026", async () => {
+    const body = { name: name.value.trim(), ...login.values(), ...rules.values() };
+    if (!body.folders.length) throw new Error("Choose at least one folder.");
+    await sendJSON(`api/connections/mail${old ? `/${encodeURIComponent(old.name)}` : ""}`, old ? "PUT" : "POST", body);
+    await showConnections(old ? `${old.name} is changed.` : `${body.name} is connected.`);
+  });
+  const show = (folders) => {
+    const before = rules?.values();
+    rules = allowed(before ? { ...old, ...before } : old, folders);
+    rest.replaceChildren(...rules.rows, button("Save", save, "approve"));
+  };
+  const connect = () => busy(form, note, "Connecting\u2026", async () => {
+    const { folders } = await sendJSON("api/connections/folders", "POST", { name: old?.name || "", ...login.values() });
+    show(folders);
+    note.textContent = "It works. Now say what she may do.";
+  });
+  if (old) show([]);
+  form.append(...(old ? [] : [field("Name, in small letters", name)]), ...login.rows, make("div", "choice", button(old ? "Connect again, to see all folders" : "Connect", connect), button("Cancel", () => showConnections())), note, rest);
+  return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add mail"), form);
+}
+
+function showForm(old) {
+  $("found").textContent = "Connections";
+  $("hits").replaceChildren(mailForm(old));
+}
+
+function connectionItem(m) {
+  const note = make("div", "address"), form = make("fieldset", "connect");
+  const act = (text, run) => () => busy(form, note, text, run);
+  const path = `api/connections/mail/${encodeURIComponent(m.name)}`;
+  const row = make("div", "choice");
+  if (m.old) {
+    row.append(button("Move here", act("Connecting\u2026", async () => {
+      const { left } = await api(`${path}/move`, { method: "POST" });
+      await showConnections(`${m.name} is moved. ${left}`);
+    })));
+  } else {
+    const remove = button("Remove", () => {
+      row.replaceChildren(make("span", "", "Forget the password and disconnect?"), button("Remove", act("Removing\u2026", async () => {
+        await api(path, { method: "DELETE" });
+        await showConnections(`${m.name} is removed.`);
+      })), button("Cancel", () => row.replaceChildren(change, remove)));
+    });
+    const change = button("Change", () => showForm(m));
+    row.append(change, remove);
+  }
+  form.append(row, note);
+  const may = m.access === "write" ? "she can sort and write drafts" : "she can only read";
+  const li = make("li", "fetched", make("b", "", `Mail ${m.name}`), make("span", "address", [m.user, m.server, m.for].filter(Boolean).join(" \u00b7 ")),
+    make("span", "address", `${m.folders.join(", ")} \u00b7 ${may} \u00b7 looks ${CHECKS[m.check].replaceAll(" I ", " you ").replace("tell me", "tells you")}`));
+  if (m.problem) li.append(make("div", "", make("span", "state bad", m.problem)));
+  if (m.old) li.append(make("span", "address", "From the configuration file. Move it here to change it on this page."));
+  if (m.left) li.append(make("span", "address", `Still in the old place too. ${m.left}`));
+  li.append(form);
+  return li;
+}
+
+function lockedItem(problem) {
+  const form = make("fieldset", "connect"), note = make("div", "address");
+  form.append(make("div", "choice", button("Start over", () => busy(form, note, "\u2026", async () => {
+    await api("api/connections/reset", { method: "POST" });
+    await showConnections("The old file is set aside. Add your accounts again.");
+  }))), note);
+  return make("li", "fetched", make("b", "", "Your connections cannot be opened"), make("div", "", make("span", "state bad", problem)),
+    make("span", "address", "If the key file still exists, put it back and restart. Otherwise start over and enter your accounts again. The old file is kept."), form);
+}
+
+async function showConnections(news = "") {
+  try {
+    const { mail, locked, problem } = await api("api/connections");
+    $("notify").hidden = true;
+    $("found").textContent = news || "Connections. Passwords are kept encrypted and never shown.";
+    const top = locked ? [lockedItem(problem)] : problem ? [make("li", "fetched", make("span", "state bad", problem))] : [make("li", "add", button("Add mail", () => showForm(null), "approve"))];
+    $("hits").replaceChildren(...top, ...mail.map(connectionItem));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("connections").addEventListener("click", () => showConnections());
 
 $("close").addEventListener("click", closeSearch);
 

@@ -18,6 +18,7 @@ those by telling her.
 | `TUESDAISY_LISTEN` | `127.0.0.1:8484`, or none once [Tailscale](getting-started.md#use-it-from-your-phone) has worked | addresses without sign-in, comma separated |
 | `TUESDAISY_TAILSCALE` | none | machine name on your tailnet; off if not set |
 | `TUESDAISY_DATA` | `~/.local/share/tuesdaisy` | database and forget journal |
+| `TUESDAISY_KEY_FILE` | `~/.config/tuesdaisy/connections.key` | [the key](#the-key-file) to the accounts connected on the page; never in the data folder |
 | `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
 | `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links as `LINK` or `NAME=LINK`, comma separated |
 | `TUESDAISY_CONFIG` | none | path of the [configuration file](#configuration-file) |
@@ -56,6 +57,26 @@ These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_CALENDAR_URL`, `TUESDAISY_GO
 
 `set` replaces the old value. A variable of your own, for a second key, has to be added to
 `secretspec.toml` first.
+
+## The key file
+
+What you connect under **☰ Connections** is kept encrypted, in `connections.json.age` in the data folder. The key
+to it is a file of its own, made when you connect the first account:
+
+| Daisy runs as | Key file |
+|---|---|
+| your own user | `~/.config/tuesdaisy/connections.key` |
+| a service with the [NixOS module](../nix/README.md#nixos) | `/var/lib/tuesdaisy-key/connections.key` |
+| a container | `/key/connections.key` |
+
+- **Leave the key out of your computer's own backups.** If one holds both the data folder and the key,
+  whoever has it can read your passwords. With the NixOS module, leave out `/var/lib/private/tuesdaisy-key` too.
+- **Daisy's own backups** have neither the accounts nor the key. After a restore you connect them again.
+- **To move to another machine,** copy the key as well as the data folder, or connect the accounts again.
+- **If the key is lost,** the page says that the connections are locked. Put the key back and restart, or start
+  over there.
+- **It does not protect** against someone who controls the running machine, as Daisy has to open the file by
+  herself.
 
 ## Backups
 

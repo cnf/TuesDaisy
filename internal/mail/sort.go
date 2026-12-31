@@ -57,6 +57,20 @@ func (a *Account) Labels(ctx context.Context) (out []string, err error) {
 	return out, err
 }
 
+// AllFolders lists every folder that can be opened.
+func (a *Account) AllFolders(ctx context.Context) (out []string, err error) {
+	err = a.visit(ctx, func(c *imapclient.Client) error {
+		all, err := folders(c)
+		for _, one := range all {
+			if !has(one, imap.MailboxAttrNoSelect, imap.MailboxAttrNonExistent) {
+				out = append(out, one.Mailbox)
+			}
+		}
+		return err
+	})
+	return out, err
+}
+
 // Plan works out a change to messages in one folder, without making it. It also
 // returns the messages, newest first.
 func (a *Account) Plan(ctx context.Context, op string, ids []string, to string) (out store.MailChange, found []Message, err error) {

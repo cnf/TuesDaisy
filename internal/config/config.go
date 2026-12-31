@@ -85,6 +85,20 @@ type File struct {
 	Alexandria *Alexandria // nil if it is not set up
 }
 
+// Variables returns every variable that is named in it, as often as it is.
+func (f File) Variables() (out []string) {
+	for _, c := range f.Calendars {
+		out = append(out, c.KeyEnv+c.PasswordEnv+c.URLEnv) // one of them is set
+	}
+	for _, m := range f.Mail {
+		out = append(out, m.PasswordEnv)
+	}
+	if f.Alexandria != nil {
+		out = append(out, f.Alexandria.KeyEnv)
+	}
+	return out
+}
+
 // Read reads the file. Anything it does not know is an error, so that a typing
 // mistake cannot loosen a rule. Without a path there is nothing.
 func Read(path string, getenv func(string) string) (out File, err error) {

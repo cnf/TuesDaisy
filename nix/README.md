@@ -79,7 +79,8 @@ the Nix options: those end up in the world-readable store.
 ```
 
 `inputs` has to reach the module, through `specialArgs`. The service runs as a user of its
-own, with its data and backups in `/var/lib/tuesdaisy`.
+own, with its data and backups in `/var/lib/tuesdaisy`, and the
+[key](../docs/configuration.md#the-key-file) to the accounts you connect on the page in `/var/lib/tuesdaisy-key`.
 
 ## Options
 

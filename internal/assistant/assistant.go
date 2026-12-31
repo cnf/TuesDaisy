@@ -77,6 +77,7 @@ type Assistant struct {
 	Notify       func(ctx context.Context, text string) // tells devices a timer sent something
 
 	links atomic.Pointer[Connections] // see Connected
+	boxes sync.Mutex                  // guards what is kept of mail accounts
 
 	mu        sync.Mutex  // one exchange or cleanup at a time
 	answering atomic.Bool // a message of the user's

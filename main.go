@@ -27,6 +27,7 @@ import (
 	"tuesdaisy/internal/caldav"
 	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/config"
+	"tuesdaisy/internal/connect"
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/home"
@@ -39,6 +40,7 @@ import (
 	"tuesdaisy/internal/tailnet"
 	"tuesdaisy/internal/trains"
 	"tuesdaisy/internal/usage"
+	"tuesdaisy/internal/vault"
 	"tuesdaisy/internal/web"
 )
 
@@ -202,7 +204,7 @@ func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
 			return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q is there twice, also as %q", c.Name, cmp.Or(other, google.Name))
 		}
 		names[c.Place()] = c.Name
-		client, err := connect(c)
+		client, err := reach(c)
 		if err != nil {
 			return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
 		}
@@ -218,8 +220,7 @@ func mailboxes() (out []*mail.Account, err error) {
 		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
 	}
 	for _, m := range file.Mail {
-		out = append(out, &mail.Account{Name: m.Name, Server: m.Server, User: m.User, Password: m.Password, Folders: m.Folders, For: m.For, Brief: m.Brief(), New: m.New(),
-			Sorts: m.Sorts(), FreeLabels: m.FreeLabels()})
+		out = append(out, connect.Account(m))
 	}
 	return out, nil
 }
@@ -231,6 +232,41 @@ func connections() (out assistant.Connections, err error) {
 	}
 	out.Mail, err = mailboxes()
 	return out, err
+}
+
+// keyFile is where the key to the user's connections is kept, or "" if there is no
+// place for it.
+func keyFile() (string, error) {
+	path := os.Getenv("TUESDAISY_KEY_FILE")
+	if path == "" {
+		dir, err := os.UserConfigDir()
+		if err != nil {
+			return "", nil // the page says so
+		}
+		return filepath.Join(dir, "tuesdaisy", "connections.key"), nil
+	}
+	// No shell has seen a path that comes from a service file or from devenv.
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		home, err := os.UserHomeDir()
+		return filepath.Join(home, rest), err
+	}
+	return filepath.Abs(path)
+}
+
+// manage adds the connections that the user makes on the page, kept in dir.
+func manage(asst *assistant.Assistant, meter *usage.Meter, dir string) (*connect.Manager, error) {
+	key, err := keyFile()
+	if err != nil {
+		return nil, fmt.Errorf("TUESDAISY_KEY_FILE: %w", err)
+	}
+	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
+	}
+	m := &connect.Manager{File: &vault.File{Path: filepath.Join(dir, "connections.json.age"), Key: key}, Assistant: asst, Secrets: asst.Secrets,
+		Count: countMail(meter), Base: *asst.Connected(), Old: file.Mail, Variables: file.Variables()}
+	m.Open()
+	return m, nil
 }
 
 // library is where data for the user's questions comes from, or nil.
@@ -248,7 +284,7 @@ func library() (*alexandria.Client, error) {
 	return client, nil
 }
 
-func connect(c config.Calendar) (assistant.Writable, error) {
+func reach(c config.Calendar) (assistant.Writable, error) {
 	if c.Type == config.CalDAV {
 		client, err := caldav.New(c.Name, c.URL, c.User, c.Secret, c.Calendar)
 		if err != nil {
@@ -473,6 +509,10 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	if err != nil {
 		return err
 	}
+	links, err := manage(asst, meter, filepath.Dir(arch.Journal))
+	if err != nil {
+		return err
+	}
 	sender, err := push.New(filepath.Join(filepath.Dir(arch.Journal), "push-keys.json"),
 		env("TUESDAISY_PUSH_CONTACT", "assistant@example.com"), db)
 	if err != nil {
@@ -484,7 +524,8 @@ func serve(db *store.Store, arch *archive.Archive) error {
 			log.Printf("notify: %v", err)
 		}
 	}
-	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Push: sender, Services: func() []server.Service { return services(asst) }}).Handler()
+	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Push: sender, Connections: links,
+		Services: func() []server.Service { return services(asst) }}).Handler()
 	if err != nil {
 		return err
 	}

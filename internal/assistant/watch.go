@@ -132,12 +132,18 @@ func (a *Assistant) loadWatch(name string) (w mailWatch, err error) {
 	return w, json.Unmarshal([]byte(text), &w)
 }
 
-func (a *Assistant) saveWatch(name string, w mailWatch) error {
+// saveWatch keeps it, unless the account was changed or removed meanwhile.
+func (a *Assistant) saveWatch(box *mail.Account, w mailWatch) (there bool, err error) {
 	data, err := json.Marshal(w)
 	if err != nil {
-		return err
+		return true, err
 	}
-	return a.Store.SetState(mailState+name, string(data))
+	a.boxes.Lock()
+	defer a.boxes.Unlock()
+	if a.account(box.Name) != box {
+		return false, nil
+	}
+	return true, a.Store.SetState(mailState+box.Name, string(data))
 }
 
 // covered is until when the morning brief has dealt with an account.
@@ -152,7 +158,12 @@ func (a *Assistant) covered(name string) (time.Time, error) {
 // mailTold keeps which accounts the brief has looked at.
 func (a *Assistant) mailTold(t *turn) error {
 	var failed []error
+	a.boxes.Lock()
+	defer a.boxes.Unlock()
 	for name, at := range t.listed {
+		if a.account(name) == nil {
+			continue
+		}
 		failed = append(failed, a.Store.SetState(mailBriefed+name, at.UTC().Format(time.RFC3339)))
 	}
 	return errors.Join(failed...)
@@ -182,7 +193,8 @@ func (a *Assistant) watchBox(ctx context.Context, box *mail.Account, now time.Ti
 			return nil // shutting down; the marks stay where they were
 		}
 		if w.Tries++; err != nil && w.Tries < maxAttempts {
-			return errors.Join(err, a.saveWatch(box.Name, w))
+			_, unsaved := a.saveWatch(box, w)
+			return errors.Join(err, unsaved)
 		}
 	}
 	w.Tries, w.Marks = 0, marks
@@ -199,8 +211,9 @@ func (a *Assistant) watchBox(ctx context.Context, box *mail.Account, now time.Ti
 		}
 	}
 	// Kept first: better one message lost than the same one every ten minutes.
-	err = errors.Join(err, a.saveWatch(box.Name, w))
-	if len(pressing) == 0 {
+	there, unsaved := a.saveWatch(box, w)
+	err = errors.Join(err, unsaved)
+	if !there || len(pressing) == 0 {
 		return err
 	}
 	return errors.Join(err, a.sayMail(ctx, mailMark+"This looks pressing:\n"+strings.Join(pressing, "\n")))
@@ -354,7 +367,14 @@ func (a *Assistant) takeHeld() (lines []string, others int, err error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		for _, h := range w.Held {
+		held := w.Held
+		w.Held = nil
+		if there, err := a.saveWatch(box, w); err != nil {
+			return nil, 0, err
+		} else if !there {
+			continue
+		}
+		for _, h := range held {
 			switch {
 			case !h.At.After(covered):
 			case h.Line == "":
@@ -362,10 +382,6 @@ func (a *Assistant) takeHeld() (lines []string, others int, err error) {
 			default:
 				lines = append(lines, h.Line)
 			}
-		}
-		w.Held = nil
-		if err := a.saveWatch(box.Name, w); err != nil {
-			return nil, 0, err
 		}
 	}
 	return lines, others, nil

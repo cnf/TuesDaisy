@@ -38,6 +38,7 @@ Each release has an image for amd64 and arm64:
 
     docker run -d --name daisy --restart unless-stopped \
       -v daisy:/data \
+      -v daisy-key:/key \
       -e TZ=Europe/Brussels \
       -e TUESDAISY_MODEL_URL=http://MODEL-HOST:8080/v1 \
       -e TUESDAISY_MODEL=NAME \
@@ -50,6 +51,8 @@ Each release has an image for amd64 and arm64:
 - `127.0.0.1` in `TUESDAISY_MODEL_URL` would be the container itself, not your machine.
 - `/data` holds everything, backups and the Tailscale login too. If you mount a folder of
   your own there, user 1234 must be able to write to it.
+- `/key` holds the [key](configuration.md#the-key-file) to the accounts you connect on the page. Keep it apart from
+  `/data`, also in backups. Without this mount the key is lost with the container.
 
 ## Use it from your phone
 
