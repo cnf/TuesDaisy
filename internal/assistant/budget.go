@@ -78,12 +78,16 @@ func (a *Assistant) readWindow(ctx context.Context) {
 // once more, unless something has been done already that would then be done twice.
 func (a *Assistant) reply(ctx context.Context, now time.Time, dawn dawn, id string, forgot *Forgotten) (text, by string, t *turn, err error) {
 	ask := func() error {
-		messages, asked, err := a.prompt(now, nil, dawn.text)
+		lines, near := "", map[string]string(nil)
+		if dawn.brief {
+			lines, near = a.tripLines(ctx, now)
+		}
+		messages, asked, err := a.prompt(now, nil, dawn.text+lines)
 		if err != nil {
 			return err
 		}
 		t = asked
-		t.current, t.brief = id, dawn.brief
+		t.current, t.brief, t.near = id, dawn.brief, near
 		text, by, err = a.converse(ctx, messages, t, forgot)
 		return err
 	}
