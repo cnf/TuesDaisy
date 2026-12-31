@@ -2,21 +2,26 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"tuesdaisy/internal/archive"
+	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/google/googletest"
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
+	"tuesdaisy/internal/web"
 )
 
 func TestServicesShowNoSecrets(t *testing.T) {
@@ -214,5 +219,42 @@ func TestMailAccounts(t *testing.T) {
 	}
 	if s := mailServices(asst.Connected().Mail); len(s) != 1 || !s[0].On || s[0].ID != "mail me" || !strings.Contains(s[0].Detail, "brief") {
 		t.Fatal(s)
+	}
+}
+
+// Whatever is not set up says where to go, and the docs have that place.
+func TestServicesSayHowToSetThemUp(t *testing.T) {
+	for _, name := range []string{"TUESDAISY_MODEL_URL", "TUESDAISY_MODEL", "TUESDAISY_FIRECRAWL_URL", "TUESDAISY_HOME_ASSISTANT_URL", "TUESDAISY_TAILSCALE"} {
+		t.Setenv(name, "")
+	}
+	notInAnchor := regexp.MustCompile(`[^a-z0-9 -]`)
+	for _, s := range services(&assistant.Assistant{Web: &web.Client{}}) {
+		if s.On {
+			continue
+		}
+		file, anchor, ok := strings.Cut(strings.TrimPrefix(s.Guide, guides), "#")
+		if !ok || !strings.HasPrefix(s.Guide, guides) {
+			t.Errorf("%s has no guide: %q", s.Name, s.Guide)
+			continue
+		}
+		text, err := os.ReadFile(filepath.Join("docs", file))
+		if errors.Is(err, fs.ErrNotExist) {
+			if _, err := os.Stat("docs"); err != nil {
+				t.Skip("the docs are not here, as in the Nix build")
+			}
+		}
+		if err != nil {
+			t.Error(s.Name, err)
+			continue
+		}
+		found := false
+		for line := range strings.Lines(string(text)) {
+			title, heading := strings.CutPrefix(strings.TrimLeft(strings.TrimSpace(line), "#"), " ")
+			title = strings.ReplaceAll(notInAnchor.ReplaceAllString(strings.ToLower(title), ""), " ", "-")
+			found = found || (heading && strings.HasPrefix(line, "#") && title == anchor)
+		}
+		if !found {
+			t.Errorf("%s: docs/%s has no heading for #%s", s.Name, file, anchor)
+		}
 	}
 }
