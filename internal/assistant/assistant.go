@@ -109,6 +109,8 @@ type Assistant struct {
 
 	dataMu sync.Mutex // guards the count of credits
 
+	importing sync.Mutex // one place of a guide at a time
+
 	flightMu sync.Mutex // guards what follows
 	flying   map[string]*tracked
 }

@@ -1632,6 +1632,26 @@ function placeFinder() {
   return li;
 }
 
+// importOne asks once more after a pause if it fails. The place can be there after
+// all, if only the answer got lost.
+async function importOne(guide, item) {
+  const ask = () => sendJSON("api/places/import", "POST", { guide: guide.name, item });
+  try {
+    return await ask();
+  } catch {
+    await new Promise((done) => setTimeout(done, 3000));
+    return ask();
+  }
+}
+
+// failedItem says which place it was, by a link if the guide has no name for it.
+function failedItem({ item, why, at }) {
+  const name = item.name || `Place ${at} in the guide`;
+  const li = make("li", "", item.id ? outside(name, `https://maps.apple.com/place?auid=${item.id}`) : make("span", "", name), " ");
+  li.append(make("span", "state bad", why));
+  return li;
+}
+
 // runImport keeps the places of a guide one by one. Those there already are quick,
 // so that it can be done again after it was broken off.
 async function runImport(li, guide, items) {
@@ -1642,22 +1662,21 @@ async function runImport(li, guide, items) {
     if (stop || !li.isConnected) break;
     note.textContent = `${i + 1} of ${items.length}\u2026 Keep this page open.`;
     try {
-      const done = await sendJSON("api/places/import", "POST", { guide: guide.name, item });
+      const done = await importOne(guide, item);
       if (done.added) added += 1; else there += 1;
       inRow = 0;
     } catch (err) {
-      failed.push({ item, why: err.message });
+      failed.push({ item, why: err.message, at: guide.items.indexOf(item) + 1 });
       inRow += 1;
       if (inRow === 5) break; // it is not about these places
     }
   }
   const left = items.length - added - there - failed.length;
   note.textContent = `${added} added, ${there} there already${failed.length ? `, ${failed.length} failed` : ""}${left ? `, ${left} not done` : ""}.`;
-  const reasons = [...new Set(failed.map((f) => f.why))].map((why) => make("span", "state bad", why));
   const rest = failed.map((f) => f.item).concat(items.slice(items.length - left));
   const row = make("div", "choice", button("Show places", () => showPlaces(), "approve"));
   if (rest.length) row.append(button("Try the rest again", () => runImport(li, guide, rest)));
-  li.replaceChildren(make("b", "", guide.name), note, ...reasons, row);
+  li.replaceChildren(make("b", "", guide.name), note, ...(failed.length ? [make("ol", "closed", ...failed.map(failedItem))] : []), row);
 }
 
 // guideItem imports a guide of Apple Maps from its link.
