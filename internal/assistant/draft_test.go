@@ -10,7 +10,7 @@ import (
 
 func TestDraftingMail(t *testing.T) {
 	f, id := withMail(t)
-	box := f.Mail[0]
+	box := f.Connected().Mail[0]
 	reply := `{"reply_to":"` + id + `","text":"At eight.\n\nMe"}`
 	if got := f.do(t, "mail_draft", reply); !strings.Contains(got, "can only be read") || strings.Contains(f.mailRights(), "mail_draft") {
 		t.Fatal(got)
@@ -55,7 +55,7 @@ func TestDraftWithFiles(t *testing.T) {
 	f := setup(t)
 	fake, box := mailtest.New(t, "personal")
 	box.Sorts = true
-	f.Mail = []*mail.Account{box}
+	f.change(func(c *Connections) { c.Mail = []*mail.Account{box} })
 	fake.Put("INBOX", f.now, "From: Lena <lena@x.test>\nSubject: Bill\nContent-Type: application/pdf; name=bill.pdf\nContent-Transfer-Encoding: base64\n\nUERG\n")
 	list, _, err := box.List(t.Context(), mail.Query{})
 	if err != nil || len(list) != 1 {

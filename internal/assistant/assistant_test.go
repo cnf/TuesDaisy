@@ -86,6 +86,13 @@ func setup(t *testing.T) *fixture {
 	return f
 }
 
+// change connects other things.
+func (f *fixture) change(with func(*Connections)) {
+	links := *f.Connected()
+	with(&links)
+	f.Connect(links)
+}
+
 func (f *fixture) send(t *testing.T, text string) Exchange {
 	t.Helper()
 	f.now = f.now.Add(time.Minute)

@@ -11,7 +11,7 @@ import (
 
 func held(t *testing.T, f *fixture, folder string) int {
 	t.Helper()
-	box := *f.Mail[0]
+	box := *f.Connected().Mail[0]
 	box.Folders = []string{folder}
 	got, _, err := box.List(t.Context(), mail.Query{})
 	if err != nil {
@@ -22,7 +22,7 @@ func held(t *testing.T, f *fixture, folder string) int {
 
 func TestSortingMail(t *testing.T) {
 	f, id := withMail(t)
-	box := f.Mail[0]
+	box := f.Connected().Mail[0]
 	box.Gmail = true
 	label := `{"mails":["` + id + `"],"action":"label","to":"Receipts"}`
 	offered := func() bool {
@@ -65,7 +65,7 @@ func TestSortingMail(t *testing.T) {
 
 func TestLabelsWithoutATap(t *testing.T) {
 	f, id := withMail(t)
-	box := f.Mail[0]
+	box := f.Connected().Mail[0]
 	box.Gmail, box.Sorts, box.FreeLabels = true, true, true
 	// After reading mail, only a label that exists goes at once.
 	f.chat.then(call("mail_list", args(`{"account":"personal"}`)),

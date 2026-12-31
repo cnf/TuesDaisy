@@ -59,7 +59,11 @@ func TestOwnSecrets(t *testing.T) {
 			t.Errorf("%q", got)
 		}
 	}
-	if New("short") != nil {
-		t.Error("nothing to look for")
+	if got := New("short").Censor("short"); got != "short" {
+		t.Errorf("%q", got)
+	}
+	s.Add("added while in use", "short")
+	if got := s.Censor("short: added while in use, abcdefghijklmnop"); got != "short: <secret of this app censored>, <secret of this app censored>" {
+		t.Errorf("%q", got)
 	}
 }

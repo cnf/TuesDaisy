@@ -85,7 +85,8 @@ func eventKey(e calendar.Event) string {
 
 // eventFor finds the event a card stands for. It is nil if that is gone.
 func (a *Assistant) eventFor(c store.Card, loc *time.Location) (*calendar.Event, error) {
-	for _, o := range a.Outside {
+	links := a.Connected()
+	for _, o := range links.Outside {
 		if e, ok := o.Event(c.Event, loc); ok {
 			return &e, nil
 		}
@@ -111,7 +112,7 @@ func (a *Assistant) eventFor(c store.Card, loc *time.Location) (*calendar.Event,
 		}
 	}
 	at := c.At.In(loc)
-	for _, e := range a.Calendars.Events(at, at.Add(time.Minute)) {
+	for _, e := range links.Calendars.Events(at, at.Add(time.Minute)) {
 		if eventKey(e) == c.Event {
 			return &e, nil
 		}

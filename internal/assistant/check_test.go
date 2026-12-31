@@ -14,7 +14,7 @@ import (
 func TestSmartAsks(t *testing.T) {
 	f, fake := withGoogle(t)
 	withWeb(t, f)
-	f.Outside[0].Smart = true
+	f.Connected().Outside[0].Smart = true
 	const move = `{"id":"g:dentist","start":"2027-06-10 10:00"}`
 	for name, answer := range map[string]func(model.Request) (model.Message, error){
 		"no":        say(`{"why":"x","asked":false}`),
@@ -50,10 +50,10 @@ func TestSmartAsks(t *testing.T) {
 
 func TestWhatTheCheckSees(t *testing.T) {
 	f, fake := withGoogle(t)
-	f.Outside[0].Smart = true
+	f.Connected().Outside[0].Smart = true
 	fake.Put("other", googletest.Event{"summary": "dentist, check", "start": googletest.Event{"date": "2027-07-20"}, "end": googletest.Event{"date": "2027-07-21"}})
 	fake.Put("far", googletest.Event{"summary": "Holiday", "start": googletest.Event{"date": "2027-07-20"}, "end": googletest.Event{"date": "2027-07-21"}})
-	if err := f.Outside[0].Refresh(t.Context(), f.now); err != nil {
+	if err := f.Connected().Outside[0].Refresh(t.Context(), f.now); err != nil {
 		t.Fatal(err)
 	}
 	f.chat.then(say("Daisy's own words"))

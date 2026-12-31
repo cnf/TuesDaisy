@@ -49,8 +49,9 @@ func withFlight(t *testing.T, f *fixture, in time.Duration) *sky {
 	s := &sky{leaves: f.now.Add(in), lands: f.now.Add(in + 95*time.Minute), phase: "scheduled"}
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
-	f.Calendars, f.Flights = calendar.NewFeeds("TripIt="+srv.URL+"/feed"), flights.New("k", srv.URL)
-	if err := f.Calendars.Refresh(t.Context(), f.now); err != nil {
+	f.Flights = flights.New("k", srv.URL)
+	f.change(func(c *Connections) { c.Calendars = calendar.NewFeeds("TripIt=" + srv.URL + "/feed") })
+	if err := f.Connected().Calendars.Refresh(t.Context(), f.now); err != nil {
 		t.Fatal(err)
 	}
 	return s

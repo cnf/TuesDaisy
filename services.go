@@ -12,6 +12,7 @@ import (
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/caldav"
 	"tuesdaisy/internal/google"
+	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/usage"
@@ -32,13 +33,13 @@ func outsideService(name string) string {
 }
 
 // outsideServices lists those calendars.
-func outsideServices(asst *assistant.Assistant) (out []server.Service) {
+func outsideServices(all []assistant.Outside) (out []server.Service) {
 	one := server.Service{ID: google.Name, Name: "Google Calendar", For: "writing to your calendar",
 		Dashboard: "https://console.cloud.google.com/apis/dashboard", Setting: "TUESDAISY_GOOGLE_CALENDAR"}
-	if len(asst.Outside) == 0 {
+	if len(all) == 0 {
 		return []server.Service{one}
 	}
-	for _, o := range asst.Outside {
+	for _, o := range all {
 		each := one
 		each.ID, each.On, each.Detail = outsideService(o.Name), true, "changes wait for your tap"
 		if o.Name != google.Name {
@@ -62,11 +63,11 @@ func outsideServices(asst *assistant.Assistant) (out []server.Service) {
 }
 
 // mailServices lists the mail accounts.
-func mailServices(asst *assistant.Assistant) (out []server.Service) {
-	if len(asst.Mail) == 0 {
+func mailServices(all []*mail.Account) (out []server.Service) {
+	if len(all) == 0 {
 		return []server.Service{{ID: "mail", Name: "Mail", For: "reading your mail", Setting: "TUESDAISY_CONFIG"}}
 	}
-	for _, m := range asst.Mail {
+	for _, m := range all {
 		when := "only when you ask"
 		if m.Brief {
 			when = "when you ask, and in the morning brief"
@@ -91,23 +92,28 @@ func dataService(c *alexandria.Client) server.Service {
 	return out
 }
 
-// count has the requests of every service counted.
+// count has the requests of every service counted, but for the user's connections.
 func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 	meter := &usage.Meter{Store: db, Now: time.Now}
-	asst.Calendars.Use(func(name string) http.RoundTripper { return meter.Transport(feedService + name) })
-	// An event that is gone or has changed, and a flight that is not known yet.
-	for _, o := range asst.Outside {
-		o.Use(meter.Transport(outsideService(o.Name), http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
-	}
-	for _, m := range asst.Mail {
-		m.Count = func(problem string) { meter.Note(mailService+m.Name, problem) }
-	}
+	// A flight that is not known yet is no problem.
 	asst.Flights.Use(meter.Transport(server.FlightService, http.StatusNotFound))
 	asst.Trains.Use(meter.Transport("transitous"))
 	asst.Home.Use(meter.Transport("home"))
 	asst.Data.Use(meter.Transport("alexandria", http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity))
 	asst.Web.BraveTransport, asst.Web.FirecrawlTransport = meter.Transport("brave"), meter.Transport("firecrawl")
 	return meter
+}
+
+// countConnections does so for the user's connections. They must not be in use yet.
+func countConnections(meter *usage.Meter, c assistant.Connections) {
+	c.Calendars.Use(func(name string) http.RoundTripper { return meter.Transport(feedService + name) })
+	for _, o := range c.Outside {
+		// An event can be gone or have changed.
+		o.Use(meter.Transport(outsideService(o.Name), http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
+	}
+	for _, m := range c.Mail {
+		m.Count = func(problem string) { meter.Note(mailService+m.Name, problem) }
+	}
 }
 
 // place is the scheme and host of an address. The rest can hold a secret.
@@ -119,7 +125,8 @@ func place(address string) (root, host string) {
 	return u.Scheme + "://" + u.Host, u.Host
 }
 
-// services lists what can be set up, for the page. It holds no secrets.
+// services lists what can be set up, for the page, and how it is now. It holds no
+// secrets.
 func services(asst *assistant.Assistant) []server.Service {
 	modelRoot, modelHost := place(os.Getenv("TUESDAISY_MODEL_URL"))
 	_, crawlHost := place(os.Getenv("TUESDAISY_FIRECRAWL_URL"))
@@ -131,7 +138,8 @@ func services(asst *assistant.Assistant) []server.Service {
 	tailscale := os.Getenv("TUESDAISY_TAILSCALE")
 	out := []server.Service{{ID: "model", Name: "Model", For: "Daisy's answers and the cleanup", On: true, Detail: strings.TrimPrefix(modelHost+" · "+models, " · "),
 		Dashboard: modelRoot}} // a router has its own page there
-	feeds := asst.Calendars.Names()
+	links := asst.Connected()
+	feeds := links.Calendars.Names()
 	for _, name := range feeds {
 		out = append(out, server.Service{ID: feedService + name, Name: "Calendar " + name, For: "reading your calendar", On: true})
 	}
@@ -142,7 +150,7 @@ func services(asst *assistant.Assistant) []server.Service {
 	if !crawl {
 		out = append(out, server.Service{ID: "pages", Name: "Built-in page reader", For: "reading web pages", On: true, Uncounted: true})
 	}
-	out = append(append(out, outsideServices(asst)...), mailServices(asst)...)
+	out = append(append(out, outsideServices(links.Outside)...), mailServices(links.Mail)...)
 	return append(out,
 		server.Service{ID: "brave", Name: "Brave", For: "searching the web", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY"},

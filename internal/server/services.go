@@ -42,7 +42,7 @@ func (s *Server) services(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	out := []serviceState{}
-	for _, one := range s.Services {
+	for _, one := range s.Services() {
 		u := used[one.ID]
 		state := serviceState{Service: one, Today: u.Today, Month: u.Month, Failed: u.Failed, LastOK: u.OK, LastBad: u.Bad, Problem: u.Problem}
 		if err := s.more(&state); err != nil {

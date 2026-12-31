@@ -49,8 +49,9 @@ var ErrNotReached = errors.New("not done, try again")
 // calendarRights tells the model about the user's own calendars.
 func (a *Assistant) calendarRights() string {
 	var written strings.Builder
-	read := a.Calendars.Uses()
-	for _, o := range a.Outside {
+	links := a.Connected()
+	read := links.Calendars.Uses()
+	for _, o := range links.Outside {
 		rule := "Each change waits for their approval."
 		switch {
 		case o.ReadOnly && o.For != "":
@@ -77,18 +78,19 @@ func (a *Assistant) calendarRights() string {
 			out += fmt.Sprintf("\n- '%s': %q", name, read[name])
 		}
 	}
-	if a.Calendars == nil && len(a.Outside) == 0 {
+	if links.Calendars == nil && len(links.Outside) == 0 {
 		out += "\nYou cannot see the user's own calendars."
 	}
 	return out
 }
 
 func (a *Assistant) outside(name string) (Outside, bool) {
-	i := slices.IndexFunc(a.Outside, func(o Outside) bool { return o.Name == name })
+	all := a.Connected().Outside
+	i := slices.IndexFunc(all, func(o Outside) bool { return o.Name == name })
 	if i < 0 {
 		return Outside{}, false
 	}
-	return a.Outside[i], true
+	return all[i], true
 }
 
 // target finds the outside calendar that a tool call is about, if it is.
@@ -103,9 +105,10 @@ func (a *Assistant) target(name string, in input) (o Outside, there bool, err er
 	if name == "calendar_add" {
 		return wanted, known, nil
 	}
-	i := slices.IndexFunc(a.Outside, func(o Outside) bool { return strings.HasPrefix(in.ID, calendar.Prefix(o.Name)) })
+	all := a.Connected().Outside
+	i := slices.IndexFunc(all, func(o Outside) bool { return strings.HasPrefix(in.ID, calendar.Prefix(o.Name)) })
 	if i >= 0 {
-		o, there = a.Outside[i], true
+		o, there = all[i], true
 	}
 	if in.Calendar != "" && (there != known || (there && o.Name != wanted.Name)) {
 		return o, false, errors.New("an event cannot move to or from that calendar; add it there and cancel the other")
@@ -292,7 +295,7 @@ func (a *Assistant) approveOutside(id string, r store.Remote) error {
 // refreshOutside reads all of them. One that fails does not keep the others.
 func (a *Assistant) refreshOutside(ctx context.Context) error {
 	var failed []error
-	for _, o := range a.Outside {
+	for _, o := range a.Connected().Outside {
 		failed = append(failed, o.Refresh(ctx, a.Now()))
 	}
 	return errors.Join(failed...)

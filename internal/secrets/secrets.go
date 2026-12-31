@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 const minOwn = 8 // characters; a shorter value would hit ordinary words
@@ -46,12 +48,24 @@ var kinds = []kind{
 }
 
 // Scanner takes secrets out. A nil Scanner knows only the usual forms.
-type Scanner struct{ own *regexp.Regexp }
+type Scanner struct {
+	mu    sync.Mutex // guards forms
+	forms []string
+	own   atomic.Pointer[regexp.Regexp]
+}
 
-// New also knows some secrets by their value. They are found with spaces in them
-// as well, as app passwords are often written.
+// New also knows some secrets by their value, see Add.
 func New(values ...string) *Scanner {
-	var forms []string
+	s := &Scanner{}
+	s.Add(values...)
+	return s
+}
+
+// Add has it know more secrets by their value, also while it is in use. They are
+// found with spaces in them as well, as app passwords are often written.
+func (s *Scanner) Add(values ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, value := range values {
 		value = strings.TrimSpace(value)
 		if len([]rune(value)) < minOwn {
@@ -64,21 +78,25 @@ func New(values ...string) *Scanner {
 			}
 			form.WriteString(regexp.QuoteMeta(string(r)))
 		}
-		forms = append(forms, form.String())
+		if !slices.Contains(s.forms, form.String()) {
+			s.forms = append(s.forms, form.String())
+		}
 	}
-	if len(forms) == 0 {
-		return nil
+	if len(s.forms) == 0 {
+		return
 	}
 	// The longest first, as one can be the start of another.
-	slices.SortFunc(forms, func(a, b string) int { return len(b) - len(a) })
-	return &Scanner{regexp.MustCompile(strings.Join(forms, "|"))}
+	slices.SortFunc(s.forms, func(a, b string) int { return len(b) - len(a) })
+	s.own.Store(regexp.MustCompile(strings.Join(s.forms, "|")))
 }
 
 // Censor puts a mark that says what it was in place of each secret. Text that has
 // been censored stays as it is.
 func (s *Scanner) Censor(text string) string {
 	if s != nil {
-		text = s.own.ReplaceAllString(text, "<secret of this app censored>")
+		if own := s.own.Load(); own != nil {
+			text = own.ReplaceAllString(text, "<secret of this app censored>")
+		}
 	}
 	for _, k := range kinds {
 		text = k.censor(text)

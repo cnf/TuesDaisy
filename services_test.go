@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"tuesdaisy/internal/archive"
-	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/google/googletest"
 	"tuesdaisy/internal/mail"
@@ -46,14 +45,14 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := asst.Calendars.Refresh(t.Context(), asst.Now()); err == nil {
+	if err := asst.Connected().Calendars.Refresh(t.Context(), asst.Now()); err == nil {
 		t.Fatal("the calendars were read")
 	}
 	if _, err := asst.Home.Read(t.Context()); err == nil {
 		t.Fatal("home was read")
 	}
 	_, _ = asst.Web.Fetch(t.Context(), "https://x.test")
-	h, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Services: services(asst)}).Handler()
+	h, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Services: func() []server.Service { return services(asst) }}).Handler()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +140,7 @@ func TestWritableCalendars(t *testing.T) {
 	set("a", dav+"url = \"https://x.test\"\n")
 	if _, got, err := calendars(); err != nil || len(got) != 2 || got[1].Name != "us" {
 		t.Fatal(got, err)
-	} else if s := outsideServices(&assistant.Assistant{Outside: got}); s[1].Name != "CalDAV calendar us" || s[1].Dashboard != "" || s[0].Name != "Google Calendar" {
+	} else if s := outsideServices(got); s[1].Name != "CalDAV calendar us" || s[1].Dashboard != "" || s[0].Name != "Google Calendar" {
 		t.Fatal(s)
 	}
 	set("a", dav+"url = \"http://x.test\"\n")
@@ -156,11 +155,11 @@ func TestWritableCalendars(t *testing.T) {
 	if err != nil || strings.Join(feeds.Names(), " ") != "Work trips" || len(got) != 1 || !got[0].ReadOnly {
 		t.Fatal(feeds.Names(), got, err)
 	}
-	if s := outsideServices(&assistant.Assistant{Outside: got}); s[0].Detail != "she cannot change it" {
+	if s := outsideServices(got); s[0].Detail != "she cannot change it" {
 		t.Fatal(s)
 	}
 	set("", one("family", "b", "ask = \"smart\"\n"))
-	if _, got, err = calendars(); err != nil || !got[0].Smart || got[0].Direct || !strings.Contains(outsideServices(&assistant.Assistant{Outside: got})[0].Detail, "after a check") {
+	if _, got, err = calendars(); err != nil || !got[0].Smart || got[0].Direct || !strings.Contains(outsideServices(got)[0].Detail, "after a check") {
 		t.Fatal(got, err)
 	}
 	fake.ReadOnly = true
@@ -204,14 +203,14 @@ func TestMailAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := asst.Mail[0].List(t.Context(), mail.Query{}); err == nil || strings.Contains(err.Error(), "hush") {
+	if _, _, err := asst.Connected().Mail[0].List(t.Context(), mail.Query{}); err == nil || strings.Contains(err.Error(), "hush") {
 		t.Fatal(err)
 	}
 	all, _, err := db.Usage(time.Now())
 	if err != nil || all["mail me"].Problem != "could not be reached" {
 		t.Fatal(all, err)
 	}
-	if s := mailServices(asst); len(s) != 1 || !s[0].On || s[0].ID != "mail me" || !strings.Contains(s[0].Detail, "brief") {
+	if s := mailServices(asst.Connected().Mail); len(s) != 1 || !s[0].On || s[0].ID != "mail me" || !strings.Contains(s[0].Detail, "brief") {
 		t.Fatal(s)
 	}
 }

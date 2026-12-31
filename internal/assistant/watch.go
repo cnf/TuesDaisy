@@ -67,9 +67,6 @@ type mailVerdict struct {
 
 // Watch looks for new mail until ctx ends. Wait returns once it has stopped.
 func (a *Assistant) Watch(ctx context.Context) {
-	if !slices.ContainsFunc(a.Mail, func(m *mail.Account) bool { return m.New }) {
-		return
-	}
 	a.bg.Go(func() {
 		tick := time.NewTicker(mailPeriod)
 		defer tick.Stop()
@@ -87,12 +84,16 @@ func (a *Assistant) Watch(ctx context.Context) {
 }
 
 func (a *Assistant) watchMail(ctx context.Context) error {
+	boxes := a.Connected().Mail
+	if !slices.ContainsFunc(boxes, func(m *mail.Account) bool { return m.New }) {
+		return nil
+	}
 	now := a.Now()
 	if quiet, err := a.asleep(now); err != nil || quiet {
 		return err
 	}
 	var failed []error
-	for _, box := range a.Mail {
+	for _, box := range boxes {
 		if box.New {
 			failed = append(failed, a.watchBox(ctx, box, now))
 		}
@@ -341,7 +342,7 @@ func (a *Assistant) sumUp(ctx context.Context, now time.Time) error {
 
 // takeHeld empties what was held back, and leaves out what the brief has covered.
 func (a *Assistant) takeHeld() (lines []string, others int, err error) {
-	for _, box := range a.Mail {
+	for _, box := range a.Connected().Mail {
 		if !box.New {
 			continue
 		}
@@ -371,9 +372,9 @@ func (a *Assistant) takeHeld() (lines []string, others int, err error) {
 }
 
 // watchRights tells the model about the mail that is watched.
-func (a *Assistant) watchRights() string {
+func watchRights(boxes []*mail.Account) string {
 	var names []string
-	for _, m := range a.Mail {
+	for _, m := range boxes {
 		if m.New {
 			names = append(names, "'"+m.Name+"'")
 		}

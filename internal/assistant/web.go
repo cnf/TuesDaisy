@@ -28,10 +28,11 @@ var fetchPage = tool("fetch_page", "Read a web page. Only addresses the user wro
 
 // toolset is what the model may call, given what is configured.
 func (a *Assistant) toolset() []json.RawMessage {
+	links := a.Connected()
 	out := tools[:len(tools):len(tools)]
-	if len(a.Outside) > 0 {
+	if len(links.Outside) > 0 {
 		names := `"enum":["own","shared"`
-		for _, o := range a.Outside {
+		for _, o := range links.Outside {
 			if !o.ReadOnly {
 				names += `,"` + o.Name + `"`
 			}
@@ -47,8 +48,8 @@ func (a *Assistant) toolset() []json.RawMessage {
 	if a.Web.CanFetch() {
 		out = append(out, fetchPage)
 	}
-	if len(a.Mail) > 0 {
-		out = append(out, a.mailTools()...)
+	if len(links.Mail) > 0 {
+		out = append(out, mailTools(links.Mail)...)
 	}
 	if a.Flights != nil {
 		out = append(out, flightTool)

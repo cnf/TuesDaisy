@@ -14,7 +14,9 @@ func withGoogle(t *testing.T) (*fixture, *googletest.Fake) {
 	t.Helper()
 	f := setup(t) // Monday 2027-06-07 12:00
 	fake, client := googletest.New(t)
-	f.Outside = []Outside{{Name: client.Name, Writable: client, For: "appointments"}}
+	f.change(func(c *Connections) {
+		c.Outside = []Outside{{Name: client.Name, Writable: client, For: "appointments"}}
+	})
 	timed := func(day, from, to string) googletest.Event {
 		at := func(clock string) googletest.Event {
 			_, start, _, err := when(day+" "+clock, f.now.Location())
@@ -176,7 +178,7 @@ func TestWhatGoogleDoesNotTake(t *testing.T) {
 	if !strings.Contains(system, "'google'") || !offered() {
 		t.Fatal(system)
 	}
-	f.Outside = nil
+	f.change(func(c *Connections) { c.Outside = nil })
 	if got := f.do(t, "calendar_add", `{"title":"x","start":"2027-06-13","calendar":"google"}`); !strings.Contains(got, `no calendar`) || offered() {
 		t.Fatal(got)
 	}
@@ -191,7 +193,7 @@ func TestCardForAGoogleEvent(t *testing.T) {
 	e := fake.Get("dentist")
 	e["summary"] = "Dental surgeon"
 	fake.Put("dentist", e)
-	if err := f.Outside[0].Refresh(t.Context(), f.now); err != nil {
+	if err := f.Connected().Outside[0].Refresh(t.Context(), f.now); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.titles(t); got != "Dental surgeon" {
@@ -203,7 +205,9 @@ func TestCalendarWithoutATap(t *testing.T) {
 	f, fake := withGoogle(t)
 	withWeb(t, f)
 	family, client := googletest.Named(t, "family")
-	f.Outside = append(f.Outside, Outside{Name: client.Name, Writable: client, For: "for my partner too", Direct: true})
+	f.change(func(c *Connections) {
+		c.Outside = append(c.Outside, Outside{Name: client.Name, Writable: client, For: "for my partner too", Direct: true})
+	})
 	if err := client.Refresh(t.Context(), f.now); err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +254,7 @@ func TestCalendarWithoutATap(t *testing.T) {
 	if err := f.refreshOutside(t.Context()); err == nil || !strings.Contains(err.Error(), "calendar family") {
 		t.Fatal(err)
 	}
-	if e, ok := f.Outside[0].Event("g:dentist", f.now.Location()); !ok || e.Calendar != "google" {
+	if e, ok := f.Connected().Outside[0].Event("g:dentist", f.now.Location()); !ok || e.Calendar != "google" {
 		t.Fatal(e)
 	}
 }
@@ -278,7 +282,9 @@ func TestOlderProposalIsForGoogle(t *testing.T) {
 func TestCalDAVCalendar(t *testing.T) {
 	f := setup(t) // Monday 2027-06-07 12:00
 	fake, client := caldavtest.New(t, "family")
-	f.Outside = []Outside{{Name: "family", Writable: client, For: "for my partner too"}}
+	f.change(func(c *Connections) {
+		c.Outside = []Outside{{Name: "family", Writable: client, For: "for my partner too"}}
+	})
 	if got := f.do(t, "calendar_add", `{"title":"Dinner","start":"2027-06-13 19:00","calendar":"family"}`); !strings.Contains(got, "not done yet") || fake.Writes() != 0 {
 		t.Fatal(got)
 	}
@@ -305,7 +311,7 @@ func TestCalDAVCalendar(t *testing.T) {
 func TestReadOnlyCalendar(t *testing.T) {
 	f, fake := withGoogle(t)
 	f.do(t, "calendar_cancel", `{"id":"g:dentist","reason":"r"}`)
-	f.Outside[0].ReadOnly = true
+	f.Connected().Outside[0].ReadOnly = true
 	for tool, arguments := range map[string]string{
 		"calendar_add":    `{"title":"x","start":"2027-06-13","calendar":"google"}`,
 		"calendar_change": `{"id":"g:dentist","title":"x"}`,

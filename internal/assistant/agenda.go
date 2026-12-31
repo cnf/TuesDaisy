@@ -31,11 +31,12 @@ func (a *Assistant) calendarEvents(from, to time.Time) ([]calendar.Event, error)
 	if err != nil {
 		return nil, err
 	}
-	out := a.Calendars.Events(from, to)
-	for _, o := range a.Outside {
+	links := a.Connected()
+	out := links.Calendars.Events(from, to)
+	for _, o := range links.Outside {
 		out = o.Without(out)
 	}
-	for _, o := range a.Outside {
+	for _, o := range links.Outside {
 		for _, e := range o.Events(from, to) {
 			e.ReadOnly = o.ReadOnly
 			out = append(out, e)
@@ -54,8 +55,9 @@ func (a *Assistant) calendarEvents(from, to time.Time) ([]calendar.Event, error)
 
 // calendarProblems tells the model what may be missing.
 func (a *Assistant) calendarProblems(now, from, to time.Time) (out string) {
-	problems := []string{a.Calendars.Problem(now)}
-	for _, o := range a.Outside {
+	links := a.Connected()
+	problems := []string{links.Calendars.Problem(now)}
+	for _, o := range links.Outside {
 		problems = append(problems, o.Problem(now, from, to))
 	}
 	for _, problem := range problems {
@@ -138,7 +140,7 @@ func (a *Assistant) agenda(now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(events) == 0 && a.Calendars == nil && len(a.Outside) == 0 {
+	if links := a.Connected(); len(events) == 0 && links.Calendars == nil && len(links.Outside) == 0 {
 		return "", nil
 	}
 	lines := eventLines(events, agendaLines)
