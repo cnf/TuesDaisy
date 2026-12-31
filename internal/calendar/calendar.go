@@ -135,15 +135,27 @@ func Encode(events []Event, now time.Time) ([]byte, error) {
 
 type feed struct {
 	name string // may be empty
+	nth  int    // in the list it came from, to call it by without a name
 	use  string // what is in it, in the user's words; may be empty
 	url  string
 	http http.Client
+
+	mu   sync.Mutex
 	cal  *ical.Calendar // last good copy
 	read time.Time
 }
 
+// copy is the last good one, and when it was read.
+func (f *feed) copy() (*ical.Calendar, time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cal, f.read
+}
+
+func (f *feed) called() string { return cmp.Or(f.name, strconv.Itoa(f.nth)) }
+
 // label is the name to put after "calendar", or nothing.
-func (f feed) label() string {
+func (f *feed) label() string {
 	if f.name == "" {
 		return ""
 	}
@@ -151,11 +163,8 @@ func (f feed) label() string {
 }
 
 // Feeds are the user's calendars, read through private links. The links are
-// secrets and never appear in errors. A nil Feeds has none.
-type Feeds struct {
-	mu    sync.Mutex
-	feeds []feed
-}
+// secrets and never appear in errors. A nil Feeds has none. The list never changes.
+type Feeds struct{ feeds []*feed }
 
 var named = regexp.MustCompile(`^([\p{L}\p{N}_-]+)=(.+)$`)
 
@@ -168,7 +177,7 @@ func NewFeeds(links string) *Feeds {
 		if m := named.FindStringSubmatch(link); m != nil {
 			name, link = m[1], m[2]
 		}
-		f.feeds = append(f.feeds, feed{name: name, url: overHTTPS(link)})
+		f.feeds = append(f.feeds, &feed{name: name, nth: len(f.feeds) + 1, url: overHTTPS(link)})
 	}
 	if len(f.feeds) == 0 {
 		return nil
@@ -191,16 +200,56 @@ func (f *Feeds) Add(name, link, use string) (*Feeds, error) {
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return f, errors.New("that is not a link to a calendar")
 	}
-	if f == nil {
-		f = &Feeds{}
+	var before []*feed
+	if f != nil {
+		before = f.feeds
 	}
-	for _, one := range f.feeds {
+	for _, one := range before {
 		if one.name == name || one.url == link {
 			return f, errors.New("that name or link is there already")
 		}
 	}
-	f.feeds = append(f.feeds, feed{name: name, use: use, url: link})
-	return f, nil
+	return &Feeds{append(slices.Clone(before), &feed{name: name, nth: len(before) + 1, use: use, url: link})}, nil
+}
+
+// Join puts lists together. They keep sharing the copies of their calendars.
+func Join(lists ...*Feeds) *Feeds {
+	var out Feeds
+	for _, f := range lists {
+		if f != nil {
+			out.feeds = append(out.feeds, f.feeds...)
+		}
+	}
+	if len(out.feeds) == 0 {
+		return nil
+	}
+	return &out
+}
+
+// Drop returns the feeds without those of the given names, as Names has them.
+func (f *Feeds) Drop(names ...string) *Feeds {
+	if f == nil {
+		return nil
+	}
+	return Join(&Feeds{slices.DeleteFunc(slices.Clone(f.feeds), func(one *feed) bool { return slices.Contains(names, one.called()) })})
+}
+
+// Link is where a feed is read. The address is a secret.
+type Link struct{ Name, URL string }
+
+// Links returns them, by the names that Names has.
+func (f *Feeds) Links() (out []Link) {
+	if f != nil {
+		for _, one := range f.feeds {
+			out = append(out, Link{one.called(), one.url})
+		}
+	}
+	return out
+}
+
+// SameLink reports whether two links lead to the same calendar.
+func SameLink(a, b string) bool {
+	return overHTTPS(strings.TrimSpace(a)) == overHTTPS(strings.TrimSpace(b))
 }
 
 // Uses returns what is in each feed that says so, by its name.
@@ -221,8 +270,8 @@ func (f *Feeds) Names() (out []string) {
 	if f == nil {
 		return nil
 	}
-	for i, one := range f.feeds {
-		out = append(out, cmp.Or(one.name, strconv.Itoa(i+1)))
+	for _, one := range f.feeds {
+		out = append(out, one.called())
 	}
 	return out
 }
@@ -240,15 +289,15 @@ func (f *Feeds) Refresh(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	var failed []error
-	for i := range f.feeds { // the list and its links never change
-		cal, err := fetch(ctx, &f.feeds[i].http, f.feeds[i].url)
+	for _, one := range f.feeds {
+		cal, err := fetch(ctx, &one.http, one.url)
 		if err != nil {
-			failed = append(failed, fmt.Errorf("calendar %s: %w", cmp.Or(f.feeds[i].name, strconv.Itoa(i+1)), err))
+			failed = append(failed, fmt.Errorf("calendar %s: %w", one.called(), err))
 			continue
 		}
-		f.mu.Lock()
-		f.feeds[i].cal, f.feeds[i].read = cal, now
-		f.mu.Unlock()
+		one.mu.Lock()
+		one.cal, one.read = cal, now
+		one.mu.Unlock()
 	}
 	return errors.Join(failed...)
 }
@@ -281,14 +330,13 @@ func (f *Feeds) Problem(now time.Time) string {
 	if f == nil {
 		return ""
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	for _, one := range f.feeds {
-		if one.cal == nil {
+		cal, read := one.copy()
+		if cal == nil {
 			return "The user's calendar" + one.label() + " could not be read, so do not assume they are free."
 		}
-		if now.Sub(one.read) > staleAfter {
-			return "The user's calendar" + one.label() + " was last read " + one.read.Local().Format("2006-01-02 15:04") + " and may be out of date."
+		if now.Sub(read) > staleAfter {
+			return "The user's calendar" + one.label() + " was last read " + read.Local().Format("2006-01-02 15:04") + " and may be out of date."
 		}
 	}
 	return ""
@@ -299,12 +347,10 @@ func (f *Feeds) Events(from, to time.Time) []Event {
 	if f == nil {
 		return nil
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	var out []Event
 	for _, one := range f.feeds {
-		if one.cal != nil {
-			for _, e := range Expand(one.cal, from, to) {
+		if cal, _ := one.copy(); cal != nil {
+			for _, e := range Expand(cal, from, to) {
 				e.Feed = one.name
 				out = append(out, e)
 			}

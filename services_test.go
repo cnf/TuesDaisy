@@ -177,8 +177,10 @@ func TestWritableCalendars(t *testing.T) {
 		t.Fatal(err)
 	}
 	set("", "")
-	if _, _, err := calendars(); err == nil {
-		t.Fatal("a key without a calendar is accepted")
+	// As it is after the last calendar was moved to the page.
+	t.Setenv("TUESDAISY_CALENDAR_URL", "")
+	if feeds, got, err := calendars(); err != nil || feeds != nil || len(got) != 0 {
+		t.Fatal(feeds, got, err)
 	}
 }
 
