@@ -39,6 +39,16 @@ The panel can show:
 × closes the panel. A list, comparison or menu then goes back to its place in the chat. If you forget what is
 what, ask Daisy.
 
+## If a message fails
+
+- **Not sent:** there was no connection. The message stays on that device, also if you close the page.
+  Tap **Retry** when you are back, or **Edit** to put it in the message box again.
+- **No reply:** it arrived, but the model did not answer. Tap **Retry** on it, on any device. It is gone once
+  you send something else.
+
+Nothing is sent by itself, and a message that had arrived after all is not logged twice. If she had already
+started on it, she is told what she used, so that she can check before doing it again.
+
 ## Memory
 
 She sees her **notes**, which are dated sentences about lasting facts and open matters, and

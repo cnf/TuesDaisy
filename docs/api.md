@@ -7,7 +7,8 @@ The other addresses are in [Getting started](getting-started.md).
 | | |
 |---|---|
 | `GET /api/messages?before=ID` | 50 newest, or 50 before ID; `list` has the results shown with a reply, which `content` has as text |
-| `POST /api/messages` `{"content": "..."}` | send, returns the reply |
+| `POST /api/messages` `{"content": "..."}` | send, returns the reply. With a `key` of your own it is safe to send again: it is not logged twice |
+| `POST /api/messages/ID/retry` | answer the last message if it got no reply; `waiting` in the list of messages has its ID |
 | `DELETE /api/messages/ID` | forget for good (also on restores) |
 | `GET /api/search?q=words` | messages with all words (prefixes match) |
 | `POST /api/backup` | back up now |

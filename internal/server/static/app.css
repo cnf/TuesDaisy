@@ -122,6 +122,9 @@ li.proposal .kind { margin: 0 0 .5rem; padding: .35rem .9rem; font-weight: 700; 
 li.proposal.pending { border: 2px solid var(--orange); }
 li.proposal.pending .kind { background: var(--orange); color: var(--ink); border: 0; }
 .choice { display: flex; gap: .5rem; }
+.failed { margin-top: .4rem; }
+.failed .state { font-size: .8rem; }
+.failed .choice { margin-top: .4rem; }
 li.proposal .choice { margin-top: .6rem; }
 .choice .approve { background: var(--orange); border-color: var(--orange); color: var(--ink); font-weight: 700; }
 #gauge { width: 2.2rem; height: 2.2rem; flex: none; }

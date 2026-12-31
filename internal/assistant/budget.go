@@ -87,7 +87,7 @@ func (a *Assistant) reply(ctx context.Context, now time.Time, dawn dawn, id stri
 		text, by, err = a.converse(ctx, messages, t, forgot)
 		return err
 	}
-	if err = ask(); !errors.Is(err, model.ErrWindow) || t.acted {
+	if err = ask(); !errors.Is(err, model.ErrWindow) || len(t.ran) > 0 {
 		return text, by, t, err
 	}
 	pending, perr := a.pending()
