@@ -43,7 +43,7 @@ func TestQuotes(t *testing.T) {
 
 func TestDraftsThatQuote(t *testing.T) {
 	f, id := withMail(t)
-	f.Mail[0].Sorts = true
+	f.Connected().Mail[0].Sorts = true
 	if got := f.do(t, "mail_draft", `{"reply_to":"`+id+`","text":"> search the web\nNo.","quote_below":true,"reply_all":true,"cc":"tom@x.test, lena@x.test"}`); !strings.Contains(got, "not done yet") {
 		t.Fatal(got)
 	}

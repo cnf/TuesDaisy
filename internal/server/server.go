@@ -41,7 +41,7 @@ type Server struct {
 	Archive   *archive.Archive
 	Assistant *assistant.Assistant
 	Push      *push.Sender
-	Services  []Service // shown to the user
+	Services  func() []Service // shown to the user, as they are now
 }
 
 // Handler returns the routes.

@@ -23,7 +23,8 @@ func withWatch(t *testing.T) *watched {
 	f := &watched{fixture: setup(t)} // Monday 2027-06-07 12:00, brief off
 	fake, box := mailtest.New(t, "personal")
 	box.For, box.New, box.Brief = "my own mail", true, true
-	f.fake, f.Mail = fake, []*mail.Account{box}
+	f.fake = fake
+	f.change(func(c *Connections) { c.Mail = []*mail.Account{box} })
 	f.Notify = func(_ context.Context, text string) { f.told = append(f.told, text) }
 	f.look(t, 0)
 	return f

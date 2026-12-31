@@ -306,7 +306,7 @@ func (a *Assistant) tidyChunk(ctx context.Context, cause string, chunk []store.M
 // Tick runs what is due: the night cleanup, else the daily backup.
 func (a *Assistant) Tick(ctx context.Context) {
 	a.readWindow(ctx)
-	if err := errors.Join(a.Calendars.Refresh(ctx, a.Now()), a.refreshOutside(ctx)); err != nil {
+	if err := errors.Join(a.Connected().Calendars.Refresh(ctx, a.Now()), a.refreshOutside(ctx)); err != nil {
 		log.Print(err)
 	}
 	due, err := a.nightDue()

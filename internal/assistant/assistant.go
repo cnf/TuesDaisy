@@ -14,10 +14,8 @@ import (
 
 	"tuesdaisy/internal/alexandria"
 	"tuesdaisy/internal/archive"
-	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
-	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/results"
 	"tuesdaisy/internal/secrets"
@@ -57,8 +55,8 @@ type Replier interface {
 	Reply(context.Context, model.Request) (model.Message, error)
 }
 
-// Assistant holds the conversation. Exported fields other than Calendars, Outside, Mail,
-// Web, Flights, Trains, Home and Notify are required.
+// Assistant holds the conversation. Exported fields other than Web, Flights,
+// Trains, Home and Notify are required.
 type Assistant struct {
 	Store      *store.Store
 	Archive    *archive.Archive
@@ -70,9 +68,6 @@ type Assistant struct {
 	Window       func(context.Context) (int, error)
 	ContextChars int // if set, the characters of log to clean up at instead; for tests
 	Now          func() time.Time
-	Calendars    *calendar.Feeds // the user's own, read-only
-	Outside      []Outside       // those of the user's on a service, most to write to
-	Mail         []*mail.Account
 	Web          *web.Client
 	Secrets      *secrets.Scanner                       // kept out of the log; nil still knows the usual forms
 	Data         *alexandria.Client                     // a library of data, for the user's questions
@@ -80,6 +75,8 @@ type Assistant struct {
 	Trains       *trains.Client                         // finds journeys
 	Home         *home.Client                           // tells when the user sleeps and is at home
 	Notify       func(ctx context.Context, text string) // tells devices a timer sent something
+
+	links atomic.Pointer[Connections] // see Connected
 
 	mu        sync.Mutex  // one exchange or cleanup at a time
 	answering atomic.Bool // a message of the user's

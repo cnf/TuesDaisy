@@ -224,6 +224,15 @@ func mailboxes() (out []*mail.Account, err error) {
 	return out, nil
 }
 
+// connections are the user's calendars and mail.
+func connections() (out assistant.Connections, err error) {
+	if out.Calendars, out.Outside, err = calendars(); err != nil {
+		return out, err
+	}
+	out.Mail, err = mailboxes()
+	return out, err
+}
+
 // library is where data for the user's questions comes from, or nil.
 func library() (*alexandria.Client, error) {
 	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
@@ -340,11 +349,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_HOME_ASSISTANT_*: %w", err)
 	}
-	feeds, mine, err := calendars()
-	if err != nil {
-		return nil, nil, err
-	}
-	post, err := mailboxes()
+	links, err := connections()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -357,16 +362,15 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		return nil, nil, fmt.Errorf("TUESDAISY_TRAINS: %w", err)
 	}
 	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: tidy, TidyAt: at, Window: client.Window, Now: time.Now,
-		Calendars: feeds,
-		Secrets:   own,
-		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
-		Outside:   mine,
-		Mail:      post,
-		Data:      data,
-		Trains:    rail,
-		Flights:   flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
-		Home:      hass}
+		Secrets: own,
+		Web:     &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
+		Data:    data,
+		Trains:  rail,
+		Flights: flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
+		Home:    hass}
 	meter := count(asst, db)
+	countConnections(meter, links)
+	asst.Connect(links)
 	client.Transport = meter.Transport("model")
 	tidy.Transport = client.Transport
 	return asst, meter, nil
@@ -480,7 +484,7 @@ func serve(db *store.Store, arch *archive.Archive) error {
 			log.Printf("notify: %v", err)
 		}
 	}
-	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Push: sender, Services: services(asst)}).Handler()
+	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Push: sender, Services: func() []server.Service { return services(asst) }}).Handler()
 	if err != nil {
 		return err
 	}

@@ -157,8 +157,8 @@ func TestCardsFromFeeds(t *testing.T) {
 	ics := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTAMP:" + at + "\r\nDTSTART:" + at + "\r\nSUMMARY:Lunch\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(ics)) }))
 	defer srv.Close()
-	f.Calendars = calendar.NewFeeds(srv.URL + "/a," + srv.URL + "/b")
-	if err := f.Calendars.Refresh(context.Background(), f.now); err != nil {
+	f.change(func(c *Connections) { c.Calendars = calendar.NewFeeds(srv.URL + "/a," + srv.URL + "/b") })
+	if err := f.Connected().Calendars.Refresh(context.Background(), f.now); err != nil {
 		t.Fatal(err)
 	}
 	cards, err := f.Cards()
@@ -292,8 +292,8 @@ func TestCardForAFeedEvent(t *testing.T) {
 		_, _ = w.Write([]byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTAMP:" + start + "\r\nDTSTART:" + start + "\r\nSUMMARY:" + title + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"))
 	}))
 	defer srv.Close()
-	f.Calendars = calendar.NewFeeds(srv.URL)
-	if err := f.Calendars.Refresh(context.Background(), f.now); err != nil {
+	f.change(func(c *Connections) { c.Calendars = calendar.NewFeeds(srv.URL) })
+	if err := f.Connected().Calendars.Refresh(context.Background(), f.now); err != nil {
 		t.Fatal(err)
 	}
 	f.show(t, `{"title":"Lunch","event_start":"2027-06-20 15:00","until":"2027-06-07 18:00"}`)
@@ -305,7 +305,7 @@ func TestCardForAFeedEvent(t *testing.T) {
 	}
 	title = "Something else"
 	f.now = f.now.Add(time.Hour)
-	if err := f.Calendars.Refresh(context.Background(), f.now); err != nil {
+	if err := f.Connected().Calendars.Refresh(context.Background(), f.now); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.titles(t); got != "" {
