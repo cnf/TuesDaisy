@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"tuesdaisy/internal/config"
 	"tuesdaisy/internal/store"
 )
 
@@ -108,5 +109,23 @@ func TestTidyAt(t *testing.T) {
 		if _, err := tidyAt(bad); err == nil {
 			t.Error(bad)
 		}
+	}
+}
+
+func TestOldCalendars(t *testing.T) {
+	t.Setenv("TUESDAISY_GOOGLE_CALENDAR", "me@mail.test")
+	t.Setenv("TUESDAISY_GOOGLE_KEY", "k")
+	t.Setenv("TUESDAISY_CALENDAR_URL", "TripIt=https://x.test/a,https://x.test/b,Work=https://x.test/c,google=https://x.test/d,A_very_long_name_of_a_calendar=https://x.test/e")
+	var got []string
+	for _, one := range oldCalendars(config.File{Calendars: []config.Calendar{{Name: "work", Type: config.CalDAV, PasswordEnv: "P"}}}) {
+		got = append(got, one.Was+">"+one.Settings.Name)
+		if one.Settings.Type == config.ICS {
+			if err := one.Settings.Valid(); err != nil {
+				t.Error(one.Settings.Name, err)
+			}
+		}
+	}
+	if all := strings.Join(got, " "); all != "work>work google>google TripIt>tripit 2>link-2 Work>work-2 google>link-google A_very_long_name_of_a_calendar>a-very-long-name" {
+		t.Fatal(all)
 	}
 }

@@ -238,15 +238,7 @@ func (c *Client) find(ctx context.Context) (*url.URL, error) {
 	if home != nil {
 		return home, nil
 	}
-	account, err := c.follow(ctx, c.root, askPrincipal, "the account", func(p properties) string { return p.Principal.Href })
-	if err != nil {
-		return nil, err
-	}
-	shelf, err := c.follow(ctx, account, askHome, "the list of calendars", func(p properties) string { return p.Home.Href })
-	if err != nil {
-		return nil, err
-	}
-	found, at, err := c.ask(ctx, "PROPFIND", shelf, "1", askCalendars)
+	found, at, err := c.shelf(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -257,6 +249,40 @@ func (c *Client) find(ctx context.Context) (*url.URL, error) {
 	defer c.mu.Unlock()
 	c.home = home
 	return home, nil
+}
+
+// shelf lists what the account has.
+func (c *Client) shelf(ctx context.Context) ([]response, *url.URL, error) {
+	account, err := c.follow(ctx, c.root, askPrincipal, "the account", func(p properties) string { return p.Principal.Href })
+	if err != nil {
+		return nil, nil, err
+	}
+	shelf, err := c.follow(ctx, account, askHome, "the list of calendars", func(p properties) string { return p.Home.Href })
+	if err != nil {
+		return nil, nil, err
+	}
+	return c.ask(ctx, "PROPFIND", shelf, "1", askCalendars)
+}
+
+// Found is a calendar that an account has.
+type Found struct {
+	Name     string `json:"name"`
+	ReadOnly bool   `json:"read_only"` // for this account
+}
+
+// Calendars lists those with events. It does not matter which one the client is for.
+func (c *Client) Calendars(ctx context.Context) ([]Found, error) {
+	found, _, err := c.shelf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []Found{}
+	for _, r := range found {
+		if p := r.found(); p.events() {
+			out = append(out, Found{strings.TrimSpace(p.Name), p.readOnly()})
+		}
+	}
+	return out, nil
 }
 
 func (c *Client) pick(found []response, at *url.URL) (*url.URL, error) {

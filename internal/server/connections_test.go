@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"tuesdaisy/internal/caldav/caldavtest"
 	"tuesdaisy/internal/connect"
 	"tuesdaisy/internal/mail/mailtest"
 	"tuesdaisy/internal/secrets"
@@ -36,6 +37,10 @@ func TestConnections(t *testing.T) {
 		return string(data)
 	}
 	const hush = "hush-hush-hush"
+	cal, _ := caldavtest.New(t, "x")
+	dav := func(secret, title string) string {
+		return `{"name":"family","type":"caldav","url":"` + cal.URL + `","user":"me@mail.test","for":"us","secret":"` + secret + `","calendar":"` + title + `"}`
+	}
 	for _, one := range []struct {
 		method, path, body string
 		code               int
@@ -44,7 +49,7 @@ func TestConnections(t *testing.T) {
 		{"POST", "/api/connections/folders", account(nil), 200, `"Receipts"`},
 		{"POST", "/api/connections/folders", account(map[string]any{"password": hush}), 502, "refused"},
 		{"POST", "/api/connections/mail", account(map[string]any{"name": "A b"}), 400, "small letters"},
-		{"POST", "/api/connections/mail", `{"password": "` + hush + `", "folders": 3}`, 400, "not a mail account"},
+		{"POST", "/api/connections/mail", `{"password": "` + hush + `", "folders": 3}`, 400, "not an account"},
 		{"POST", "/api/connections/mail", account(nil), 200, ""},
 		{"POST", "/api/connections/mail", account(nil), 409, "already"},
 		{"GET", "/api/connections", "", 200, `"name":"personal"`},
@@ -52,6 +57,17 @@ func TestConnections(t *testing.T) {
 		{"PUT", "/api/connections/mail/personal", account(map[string]any{"password": "", "server": "127.0.0.1:1"}), 400, "enter the password"},
 		{"PUT", "/api/connections/mail/other", account(nil), 404, ""},
 		{"POST", "/api/connections/mail/other/move", "", 404, ""},
+		{"POST", "/api/connections/calendars/find", dav("pw", ""), 200, `{"name":"Holidays","read_only":true}`},
+		{"POST", "/api/connections/calendars/find", dav(hush, ""), 502, "refused"},
+		{"POST", "/api/connections/calendars", dav("pw", "Nope"), 502, "no calendar"},
+		{"POST", "/api/connections/calendars", dav("pw", "Family"), 200, ""},
+		{"POST", "/api/connections/calendars", dav("pw", "Family"), 409, "already"},
+		{"POST", "/api/connections/calendars", `{"secret": "` + hush + `", "name": 3}`, 400, "not an account"},
+		{"GET", "/api/connections", "", 200, `"calendar":"Family"`},
+		{"PUT", "/api/connections/calendars/family", dav("", "Family"), 200, ""},
+		{"POST", "/api/connections/calendars/other/move", "", 404, ""},
+		{"DELETE", "/api/connections/calendars/family", "", 200, ""},
+		{"DELETE", "/api/connections/calendars/family", "", 404, ""},
 		{"POST", "/api/connections/reset", "", 400, ""},
 		{"DELETE", "/api/connections/mail/personal", "", 200, ""},
 		{"DELETE", "/api/connections/mail/personal", "", 404, ""},
@@ -60,7 +76,7 @@ func TestConnections(t *testing.T) {
 		if w.Code != one.code || !strings.Contains(w.Body.String(), one.want) {
 			t.Errorf("%s %s: %d %s", one.method, one.path, w.Code, w.Body)
 		}
-		if strings.Contains(w.Body.String(), `"password"`) || strings.Contains(w.Body.String(), hush) {
+		if strings.Contains(w.Body.String(), `"password"`) || strings.Contains(w.Body.String(), `"secret"`) || strings.Contains(w.Body.String(), hush) {
 			t.Errorf("%s %s shows a password: %s", one.method, one.path, w.Body)
 		}
 	}

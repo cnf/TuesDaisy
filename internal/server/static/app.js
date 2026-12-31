@@ -1397,7 +1397,7 @@ $("services").addEventListener("click", async () => {
   }
 });
 
-// What the user connects: mail accounts for now. A password goes to the server and
+// What the user connects: mail accounts and calendars. A password goes to the server and
 // never comes back.
 const PROVIDERS = {
   gmail: { name: "Gmail", server: "imap.gmail.com", hint: "Needs an app password, for which 2-Step Verification must be on.", link: "https://myaccount.google.com/apppasswords" },
@@ -1534,15 +1534,130 @@ function mailForm(old) {
   return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add mail"), form);
 }
 
-function showForm(old) {
-  $("found").textContent = "Connections";
-  $("hits").replaceChildren(mailForm(old));
+// Kinds of calendar. Those with a url are CalDAV.
+const CALENDARS = {
+  apple: { name: "Apple (iCloud)", type: "caldav", url: "https://caldav.icloud.com", hint: "Needs an app-specific password, under Sign-In and Security.", link: "https://account.apple.com/" },
+  caldav: { name: "Other CalDAV server", type: "caldav", url: "", hint: "The address starts with https://. Many servers want an app password." },
+  ics: { name: "Link (.ics), read only", type: "ics", hint: "In Google Calendar it is called the secret address in iCal format. TripIt has one too. Whoever has the link can read the calendar." },
+  google: { name: "Google, also to write", type: "google", hint: "Needs a service account that the calendar is shared with. The steps are in the docs, under Calendars." },
+};
+const ASKS = { always: "every change waits for my tap", smart: "not if a check finds that I asked for exactly that", never: "not for what I ask in the chat" };
+
+function calendarKind(c) {
+  if (c.type !== "caldav") return c.type;
+  return c.url === CALENDARS.apple.url ? "apple" : "caldav";
 }
 
-function connectionItem(m) {
-  const note = make("div", "address"), form = make("fieldset", "connect");
-  const act = (text, run) => () => busy(form, note, text, run);
-  const path = `api/connections/mail/${encodeURIComponent(m.name)}`;
+// calendarPlace is the part of the form that says where the calendar is.
+function calendarPlace(old, changed) {
+  const kind = pickOne(Object.fromEntries(Object.entries(CALENDARS).map(([key, c]) => [key, c.name])), old ? calendarKind(old) : "apple");
+  const url = textField(old?.url || "", "url"), user = textField(old?.user || "", "email"), password = textField("", "password");
+  const link = textField("", "password"), id = textField(old?.id || ""), key = make("textarea", "");
+  key.rows = 3;
+  key.spellcheck = false;
+  key.placeholder = old ? "unchanged" : "the whole text of the JSON file";
+  if (old) password.placeholder = link.placeholder = "unchanged";
+  const hint = make("div", "address"), rows = make("div", "rest");
+  const parts = {
+    caldav: () => [...(kind.value === "apple" ? [] : [field("Server", url)]), field("Address you sign in with", user), field("Password", password)],
+    ics: () => [field("Link", link)],
+    google: () => [field("Calendar ID", id), field("Key of the service account", key)],
+  };
+  const show = () => {
+    const c = CALENDARS[kind.value];
+    hint.replaceChildren(c.hint, ...(c.link ? [" ", linkTo("Make one", c.link)] : []));
+    rows.replaceChildren(...parts[c.type](), hint);
+  };
+  kind.addEventListener("change", () => {
+    show();
+    changed();
+  });
+  show();
+  const values = {
+    caldav: () => ({ url: CALENDARS[kind.value].url || url.value.trim(), user: user.value.trim(), secret: password.value }),
+    ics: () => ({ secret: link.value.trim() }),
+    google: () => ({ id: id.value.trim(), secret: key.value.trim() }),
+  };
+  const type = () => CALENDARS[kind.value].type;
+  // Another kind of calendar is another calendar, so that cannot change.
+  return { rows: [...(old ? [] : [field("Kind", kind)]), rows], type, values: () => ({ type: type(), ...values[type()]() }) };
+}
+
+// calendarRules is the part that says what Daisy may do there. The calendars to
+// choose from are only known for CalDAV.
+function calendarRules(type, old, found) {
+  const names = [...new Set([...(old?.calendar ? [old.calendar] : []), ...found.map((c) => c.name)])];
+  const which = pickOne(Object.fromEntries(names.map((name) => [name, name])), old?.calendar || names[0]);
+  const use = textField(old?.for || ""), write = tick("She may add, change and remove events", old ? old.access === "write" : false);
+  const ask = pickOne(ASKS, old?.ask || "always"), asks = field("When that needs my tap", ask);
+  const show = () => {
+    const fixed = type === "ics" || Boolean(found.find((c) => c.name === which.value)?.read_only);
+    if (fixed) write.box.checked = false;
+    write.box.disabled = fixed;
+    write.row.hidden = type === "ics";
+    asks.hidden = !write.box.checked;
+  };
+  which.addEventListener("change", show);
+  write.box.addEventListener("change", show);
+  show();
+  use.placeholder = type === "ics" ? "such as: my flights and hotels" : "such as: things my partner needs to know";
+  return {
+    rows: [...(type === "caldav" ? [field("Calendar", which)] : []), field("What belongs in it, in your words", use), write.row, asks],
+    values: () => ({
+      ...(type === "caldav" ? { calendar: which.value } : {}), for: use.value,
+      access: write.box.checked ? "write" : "read", ask: write.box.checked ? ask.value : "",
+    }),
+  };
+}
+
+// calendarForm adds a calendar, or changes one.
+function calendarForm(old) {
+  const form = make("fieldset", "connect"), note = make("div", "address"), rest = make("div", "rest"), first = make("div", "choice");
+  note.setAttribute("role", "status");
+  const name = textField(old?.name || "");
+  name.placeholder = "such as: family";
+  let rules = null;
+  const save = () => busy(form, note, "Connecting\u2026", async () => {
+    const body = { name: name.value.trim(), ...place.values(), ...rules.values() };
+    await sendJSON(`api/connections/calendars${old ? `/${encodeURIComponent(old.name)}` : ""}`, old ? "PUT" : "POST", body);
+    await showConnections(old ? `${old.name} is changed.` : `${body.name} is connected.`);
+  });
+  const show = (found) => {
+    const before = rules?.values();
+    rules = calendarRules(place.type(), before ? { ...old, ...before } : old, found);
+    rest.replaceChildren(...rules.rows, button("Save", save, "approve"));
+  };
+  const connect = () => busy(form, note, "Connecting\u2026", async () => {
+    const { calendars } = await sendJSON("api/connections/calendars/find", "POST", { name: old?.name || "", ...place.values() });
+    if (!calendars.length) throw new Error("There are no calendars in this account.");
+    show(calendars);
+    note.textContent = "It works. Now choose the calendar.";
+  });
+  // Only CalDAV has to be asked first which calendars there are.
+  const start = () => {
+    const asks = place.type() === "caldav";
+    first.replaceChildren(...(asks ? [button(old ? "Connect again, to see all calendars" : "Connect", connect)] : []), button("Cancel", () => showConnections()));
+    rules = null;
+    note.textContent = "";
+    rest.replaceChildren();
+    if (old || !asks) show([]);
+  };
+  const place = calendarPlace(old, start);
+  start();
+  form.append(...(old ? [] : [field("Name, in small letters", name)]), ...place.rows, first, note, rest);
+  return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a calendar"), form);
+}
+
+function showForm(form) {
+  $("found").textContent = "Connections";
+  $("hits").replaceChildren(form);
+}
+
+// connectionItem lists an account. The about lines say what it is.
+function connectionItem(m, kind, title, about, form) {
+  const note = make("div", "address"), box = make("fieldset", "connect");
+  const act = (text, run) => () => busy(box, note, text, run);
+  const path = `api/connections/${kind}/${encodeURIComponent(m.name)}`;
   const row = make("div", "choice");
   if (m.old) {
     row.append(button("Move here", act("Connecting\u2026", async () => {
@@ -1551,23 +1666,35 @@ function connectionItem(m) {
     })));
   } else {
     const remove = button("Remove", () => {
-      row.replaceChildren(make("span", "", "Forget the password and disconnect?"), button("Remove", act("Removing\u2026", async () => {
+      row.replaceChildren(make("span", "", "Forget how to get in, and disconnect?"), button("Remove", act("Removing\u2026", async () => {
         await api(path, { method: "DELETE" });
         await showConnections(`${m.name} is removed.`);
       })), button("Cancel", () => row.replaceChildren(change, remove)));
     });
-    const change = button("Change", () => showForm(m));
+    const change = button("Change", () => showForm(form(m)));
     row.append(change, remove);
   }
-  form.append(row, note);
-  const may = m.access === "write" ? "she can sort and write drafts" : "she can only read";
-  const li = make("li", "fetched", make("b", "", `Mail ${m.name}`), make("span", "address", [m.user, m.server, m.for].filter(Boolean).join(" \u00b7 ")),
-    make("span", "address", `${m.folders.join(", ")} \u00b7 ${may} \u00b7 looks ${CHECKS[m.check].replaceAll(" I ", " you ").replace("tell me", "tells you")}`));
+  box.append(row, note);
+  const li = make("li", "fetched", make("b", "", title), ...about.map((line) => make("span", "address", line)));
   if (m.problem) li.append(make("div", "", make("span", "state bad", m.problem)));
-  if (m.old) li.append(make("span", "address", "From the configuration file. Move it here to change it on this page."));
+  if (m.old) li.append(make("span", "address", "Set up outside this page. Move it here to change it."));
   if (m.left) li.append(make("span", "address", `Still in the old place too. ${m.left}`));
-  li.append(form);
+  li.append(box);
   return li;
+}
+
+const toYou = (text) => text.replaceAll(" I ", " you ").replace("tell me", "tells you").replace("my tap", "your tap");
+
+function mailItem(m) {
+  const may = m.access === "write" ? "she can sort and write drafts" : "she can only read";
+  return connectionItem(m, "mail", `Mail ${m.name}`, [[m.user, m.server, m.for].filter(Boolean).join(" \u00b7 "),
+    `${m.folders.join(", ")} \u00b7 ${may} \u00b7 looks ${toYou(CHECKS[m.check])}`], mailForm);
+}
+
+function calendarItem(c) {
+  const where = { caldav: [c.calendar, c.user, c.url], ics: ["link"], google: ["Google", c.id] }[c.type] || [];
+  const may = c.access === "write" ? `she can change it; ${toYou(ASKS[c.ask])}` : "she can only read";
+  return connectionItem(c, "calendars", `Calendar ${c.name}`, [[...where, c.for].filter(Boolean).join(" \u00b7 "), may], calendarForm);
 }
 
 function lockedItem(problem) {
@@ -1582,11 +1709,11 @@ function lockedItem(problem) {
 
 async function showConnections(news = "") {
   try {
-    const { mail, locked, problem } = await api("api/connections");
+    const { mail, calendars, locked, problem } = await api("api/connections");
     $("notify").hidden = true;
     $("found").textContent = news || "Connections. Passwords are kept encrypted and never shown.";
-    const top = locked ? [lockedItem(problem)] : problem ? [make("li", "fetched", make("span", "state bad", problem))] : [make("li", "add", button("Add mail", () => showForm(null), "approve"))];
-    $("hits").replaceChildren(...top, ...mail.map(connectionItem));
+    const top = locked ? [lockedItem(problem)] : problem ? [make("li", "fetched", make("span", "state bad", problem))] : [make("li", "add choice", button("Add mail", () => showForm(mailForm(null)), "approve"), button("Add a calendar", () => showForm(calendarForm(null)), "approve"))];
+    $("hits").replaceChildren(...top, ...mail.map(mailItem), ...calendars.map(calendarItem));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {

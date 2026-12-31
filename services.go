@@ -19,29 +19,19 @@ import (
 	"tuesdaisy/internal/usage"
 )
 
-const (
-	feedService     = "calendar " // and the name of the feed
-	writableService = "writable " // and the name of the calendar
-)
-
-// outsideService is what a calendar on a service is counted as.
-func outsideService(name string) string {
-	if name == google.Name {
-		return name
-	}
-	return writableService + name
-}
+const addCalendar = "add a calendar under ☰ Connections"
 
 // outsideServices lists those calendars.
 func outsideServices(all []assistant.Outside) (out []server.Service) {
 	one := server.Service{ID: google.Name, Name: "Google Calendar", For: "writing to your calendar",
 		Dashboard: "https://console.cloud.google.com/apis/dashboard", Setting: "TUESDAISY_GOOGLE_CALENDAR"}
 	if len(all) == 0 {
+		one.Setting, one.Where = "", addCalendar
 		return []server.Service{one}
 	}
 	for _, o := range all {
 		each := one
-		each.ID, each.On, each.Detail = outsideService(o.Name), true, "changes wait for your tap"
+		each.ID, each.On, each.Detail = connect.OutsideService(o.Name), true, "changes wait for your tap"
 		if o.Name != google.Name {
 			each.Name = "Google Calendar " + o.Name
 		}
@@ -106,18 +96,12 @@ func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 
 // countConnections does so for the user's connections. They must not be in use yet.
 func countConnections(meter *usage.Meter, c assistant.Connections) {
-	c.Calendars.Use(func(name string) http.RoundTripper { return meter.Transport(feedService + name) })
+	c.Calendars.Use(func(name string) http.RoundTripper { return meter.Transport(connect.FeedService + name) })
 	for _, o := range c.Outside {
 		// An event can be gone or have changed.
-		o.Use(meter.Transport(outsideService(o.Name), http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
+		o.Use(meter.Transport(connect.OutsideService(o.Name), http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
 	}
 	for _, m := range c.Mail {
-		countMail(meter)(m)
-	}
-}
-
-func countMail(meter *usage.Meter) func(*mail.Account) {
-	return func(m *mail.Account) {
 		m.Count = func(problem string) { meter.Note(connect.MailService+m.Name, problem) }
 	}
 }
@@ -147,10 +131,10 @@ func services(asst *assistant.Assistant) []server.Service {
 	links := asst.Connected()
 	feeds := links.Calendars.Names()
 	for _, name := range feeds {
-		out = append(out, server.Service{ID: feedService + name, Name: "Calendar " + name, For: "reading your calendar", On: true})
+		out = append(out, server.Service{ID: connect.FeedService + name, Name: "Calendar " + name, For: "reading your calendar", On: true})
 	}
 	if len(feeds) == 0 {
-		out = append(out, server.Service{ID: "calendar", Name: "Calendar links", For: "reading your calendars", Setting: "TUESDAISY_CALENDAR_URL"})
+		out = append(out, server.Service{ID: "calendar", Name: "Calendar links", For: "reading your calendars", Where: addCalendar})
 	}
 	crawl := asst.Web.FirecrawlURL != ""
 	if !crawl {

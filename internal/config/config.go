@@ -151,6 +151,38 @@ func Read(path string, getenv func(string) string) (out File, err error) {
 }
 
 func (c *Calendar) check(getenv func(string) string) error {
+	if err := c.Valid(); err != nil {
+		return err
+	}
+	if c.URLEnv != "" && c.Type != ICS {
+		return errors.New("url_env is for the type ics")
+	}
+	switch c.Type {
+	case Google:
+		if c.PasswordEnv != "" {
+			return errNotGoogle
+		}
+		return c.secret("key_env", c.KeyEnv, getenv)
+	case CalDAV:
+		if c.KeyEnv != "" {
+			return errNotCalDAV
+		}
+		return c.secret("password_env", c.PasswordEnv, getenv)
+	}
+	if c.KeyEnv+c.PasswordEnv != "" {
+		return errNotICS
+	}
+	return c.secret("url_env", c.URLEnv, getenv)
+}
+
+var (
+	errNotGoogle = errors.New("url, user, password_env and calendar are for the type caldav")
+	errNotCalDAV = errors.New("id and key_env are for the type google")
+	errNotICS    = errors.New("the type ics takes only url_env and for")
+)
+
+// Valid checks all but the secret, and fills in what was left out.
+func (c *Calendar) Valid() error {
 	c.For = strings.Join(strings.Fields(c.For), " ")
 	if !calendarName.MatchString(c.Name) || slices.Contains(taken, c.Name) {
 		return errors.New("a name has up to 20 small letters, digits and dashes, starts with a letter, and is not own, shared or g")
@@ -164,18 +196,37 @@ func (c *Calendar) check(getenv func(string) string) error {
 	if c.Name == Google && c.Type != Google {
 		return errors.New("only a Google calendar can be called google")
 	}
-	if c.URLEnv != "" && c.Type != ICS {
-		return errors.New("url_env is for the type ics")
-	}
+	return c.place()
+}
+
+// place checks that it says where the calendar is, in the way of its type.
+func (c *Calendar) place() error {
 	switch c.Type {
 	case Google:
-		return c.google(getenv)
+		if c.URL+c.User+c.Calendar != "" {
+			return errNotGoogle
+		}
+		if c.ID == "" {
+			return errors.New("id is missing")
+		}
 	case CalDAV:
-		return c.caldav(getenv)
+		if c.ID != "" {
+			return errNotCalDAV
+		}
+		if c.URL == "" || c.User == "" || c.Calendar == "" {
+			return errors.New("url, user and calendar are all needed")
+		}
 	case ICS:
-		return c.ics(getenv)
+		if c.URL != "" {
+			return errors.New("a link is a secret: put it in a variable, and the name of that in url_env")
+		}
+		if c.ID+c.User+c.Calendar != "" {
+			return errNotICS
+		}
+	default:
+		return errors.New(`type must be "google", "caldav" or "ics"`)
 	}
-	return errors.New(`type must be "google", "caldav" or "ics"`)
+	return nil
 }
 
 // rules fills in and checks what Daisy may do.
@@ -202,36 +253,6 @@ func (c *Calendar) rules() error {
 		return errors.New(`ask must be "always", "smart" or "never"`)
 	}
 	return nil
-}
-
-func (c *Calendar) google(getenv func(string) string) error {
-	switch {
-	case c.URL+c.User+c.PasswordEnv+c.Calendar != "":
-		return errors.New("url, user, password_env and calendar are for the type caldav")
-	case c.ID == "":
-		return errors.New("id is missing")
-	}
-	return c.secret("key_env", c.KeyEnv, getenv)
-}
-
-func (c *Calendar) caldav(getenv func(string) string) error {
-	switch {
-	case c.ID+c.KeyEnv != "":
-		return errors.New("id and key_env are for the type google")
-	case c.URL == "" || c.User == "" || c.Calendar == "":
-		return errors.New("url, user and calendar are all needed")
-	}
-	return c.secret("password_env", c.PasswordEnv, getenv)
-}
-
-func (c *Calendar) ics(getenv func(string) string) error {
-	if c.URL != "" {
-		return errors.New("a link is a secret: put it in a variable, and the name of that in url_env")
-	}
-	if c.ID+c.KeyEnv+c.User+c.PasswordEnv+c.Calendar != "" {
-		return errors.New("the type ics takes only url_env and for")
-	}
-	return c.secret("url_env", c.URLEnv, getenv)
 }
 
 func (c *Calendar) secret(setting, name string, getenv func(string) string) (err error) {

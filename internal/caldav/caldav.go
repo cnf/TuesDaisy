@@ -63,6 +63,11 @@ func New(name, address, user, password, title string) (*Client, error) {
 // Use has another transport carry the requests.
 func (c *Client) Use(t http.RoundTripper) { c.http.Transport = t }
 
+// Unread is how many entries made no sense, when all the others were read.
+type Unread int
+
+func (u Unread) Error() string { return fmt.Sprintf("%d entries could not be read", int(u)) }
+
 // Refresh reads the calendar. If that fails the last good copy stays.
 func (c *Client) Refresh(ctx context.Context, now time.Time) error {
 	span := calendar.NewCopy(now)
@@ -75,7 +80,7 @@ func (c *Client) Refresh(ctx context.Context, now time.Time) error {
 	}
 	c.items, c.unread, c.seen = items, unread, span
 	if unread > 0 {
-		return fmt.Errorf("calendar %s: %d entries could not be read", c.name, unread)
+		return fmt.Errorf("calendar %s: %w", c.name, Unread(unread))
 	}
 	return nil
 }

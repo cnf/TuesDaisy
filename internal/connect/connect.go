@@ -26,8 +26,10 @@ const (
 	// MailService and the name of an account is what its visits are counted as.
 	MailService = "mail "
 
-	version = 1 // of the file
-	gmail   = "imap.gmail.com"
+	// Of the file. Versions that knew only mail can still read one with only that.
+	version, versionMail = 2, 1
+
+	gmail = "imap.gmail.com"
 )
 
 // Kinds of error that are for the user to solve. All others are the program's.
@@ -82,21 +84,36 @@ type Manager struct {
 	File      *vault.File
 	Assistant *assistant.Assistant
 	Secrets   *secrets.Scanner
-	Count     func(*mail.Account) // has the visits of an account counted
-	// Base is what comes from the configuration file and variables, Old the mail
-	// accounts among it, and Variables all that the file names for its secrets.
-	Base      assistant.Connections
-	Old       []config.Mail
-	Variables []string
-	TLS       *tls.Config // only set by tests
+	Count     func(assistant.Connections) // has the requests of new ones counted
+	Worked    func(service string)        // told when one was tried and works
+	// Base is what comes from the configuration file and variables, Old and
+	// OldCalendars what can be moved here, and Variables all that hold their
+	// secrets, as often as they are used.
+	Base         assistant.Connections
+	Old          []config.Mail
+	OldCalendars []OldCalendar
+	Variables    []string
+
+	TLS *tls.Config // only set by tests
+	API string      // of Google, only set by tests
 
 	changing sync.Mutex // one change at a time; it can take as long as a server does
 
 	mu      sync.Mutex // guards what follows
-	all     []Mail
+	all     kept
 	boxes   map[string]*mail.Account // those in use
 	bad     map[string]string        // what is wrong with the others
 	problem error                    // with the file
+
+	parts        map[string]part // the calendars in use
+	badCalendars map[string]string
+}
+
+// kept is what the file holds.
+type kept struct {
+	Version   int        `json:"version"`
+	Mail      []Mail     `json:"mail"`
+	Calendars []Calendar `json:"calendars,omitempty"`
 }
 
 // Account is a mail account to use, from its settings.
@@ -137,40 +154,36 @@ func (m *Manager) Open() {
 	m.mu.Lock()
 	m.problem = err
 	m.mu.Unlock()
-	if err := m.use(all); err != nil {
+	if err := m.use(all, assistant.Gone{}); err != nil {
 		log.Printf("connections: %v", err)
 	}
 }
 
-func (m *Manager) read() ([]Mail, error) {
+func (m *Manager) read() (in kept, err error) {
 	data, err := m.File.Load()
 	if err != nil || data == nil {
-		return nil, err
-	}
-	var in struct {
-		Version int    `json:"version"`
-		Mail    []Mail `json:"mail"`
+		return in, err
 	}
 	if json.Unmarshal(data, &in) != nil || in.Version < 1 {
-		return nil, fmt.Errorf("%w: what is in the file makes no sense", ErrLocked)
+		return kept{}, fmt.Errorf("%w: what is in the file makes no sense", ErrLocked)
 	}
 	if in.Version > version {
-		return nil, fmt.Errorf("%w: the file is from a newer Tuesdaisy", ErrLocked)
+		return kept{}, fmt.Errorf("%w: the file is from a newer Tuesdaisy", ErrLocked)
 	}
-	return in.Mail, nil
+	return in, nil
 }
 
 // use puts these accounts to use, beside those from elsewhere. Of accounts that
-// are gone nothing is kept.
-func (m *Manager) use(all []Mail, gone ...string) error {
+// are gone nothing is kept. The fresh ones were just made and tried.
+func (m *Manager) use(all kept, gone assistant.Gone, fresh ...part) error {
 	m.mu.Lock()
 	boxes, bad := map[string]*mail.Account{}, map[string]string{}
 	links := m.Base
 	links.Mail = nil
-	for _, one := range all {
+	for _, one := range all.Mail {
 		m.Secrets.Add(one.Password)
 		box := m.boxes[one.Name]
-		if i := slices.IndexFunc(m.all, func(was Mail) bool { return was.Name == one.Name }); box == nil || !reflect.DeepEqual(m.all[i], one) {
+		if i := slices.IndexFunc(m.all.Mail, func(was Mail) bool { return was.Name == one.Name }); box == nil || !reflect.DeepEqual(m.all.Mail[i], one) {
 			c, err := one.valid()
 			if err != nil {
 				bad[one.Name] = err.Error()
@@ -178,20 +191,21 @@ func (m *Manager) use(all []Mail, gone ...string) error {
 			}
 			box = m.account(c)
 			if m.Count != nil {
-				m.Count(box)
+				m.Count(assistant.Connections{Mail: []*mail.Account{box}})
 			}
 		}
 		boxes[one.Name] = box
 		links.Mail = append(links.Mail, box)
 	}
 	for _, box := range m.Base.Mail {
-		if !has(all, box.Name) {
+		if !has(all.Mail, box.Name) {
 			links.Mail = append(links.Mail, box)
 		}
 	}
+	m.useCalendars(all.Calendars, fresh, &links)
 	m.all, m.boxes, m.bad = all, boxes, bad
 	m.mu.Unlock()
-	return m.Assistant.Replace(links, gone...)
+	return m.Assistant.Replace(links, gone)
 }
 
 func (m *Manager) account(c config.Mail) *mail.Account {
@@ -204,17 +218,17 @@ func has(all []Mail, name string) bool {
 	return slices.ContainsFunc(all, func(one Mail) bool { return one.Name == name })
 }
 
-// List returns the accounts, and what is wrong with the file, if anything is.
+// List returns the mail accounts, and what is wrong with the file, if anything is.
 // Nothing in it is a secret.
 func (m *Manager) List() (out []Shown, problem error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out = []Shown{}
-	for _, one := range m.all {
+	for _, one := range m.all.Mail {
 		out = append(out, Shown{Settings: one.Settings, Left: m.left(one.Name), Problem: m.bad[one.Name]})
 	}
 	for _, one := range m.Old {
-		if !has(m.all, one.Name) {
+		if !has(m.all.Mail, one.Name) {
 			out = append(out, Shown{Settings: fromConfig(one).Settings, Old: true})
 		}
 	}
@@ -234,36 +248,53 @@ func (m *Manager) left(name string) string {
 	if old == nil {
 		return ""
 	}
-	out := "Delete [mail." + name + "] from the configuration file"
+	return m.leave("Delete [mail."+name+"] from the configuration file", old.PasswordEnv)
+}
+
+// leave says what to delete, with the variable if nothing else uses it.
+func (m *Manager) leave(where, variable string) string {
 	uses := 0
-	for _, variable := range m.Variables {
-		if variable == old.PasswordEnv {
+	for _, one := range m.Variables {
+		if one == variable {
 			uses++
 		}
 	}
 	if uses == 1 {
-		out += ", and then " + old.PasswordEnv + " from where you keep your secrets"
+		where += ", and then " + variable + " from where you keep your secrets"
 	}
-	return out + "."
+	return where + "."
 }
 
 // state returns what there is, if it can be changed.
-func (m *Manager) state() ([]Mail, error) {
+func (m *Manager) state() (kept, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return slices.Clone(m.all), m.problem
+	return kept{Mail: slices.Clone(m.all.Mail), Calendars: slices.Clone(m.all.Calendars)}, m.problem
 }
 
 // save keeps these accounts and then puts them to use.
-func (m *Manager) save(all []Mail, gone ...string) error {
-	data, err := json.Marshal(map[string]any{"version": version, "mail": all})
+func (m *Manager) save(all kept, gone assistant.Gone, fresh ...part) error {
+	all.Version = version
+	if len(all.Calendars) == 0 {
+		all.Version = versionMail
+	}
+	data, err := json.Marshal(all)
 	if err != nil {
 		return err
 	}
 	if err := m.File.Save(data); err != nil {
 		return err
 	}
-	return m.use(all, gone...)
+	return m.use(all, gone, fresh...)
+}
+
+// worked passes on that an account was tried, so that an old problem is not shown
+// any more. It returns the error it is given.
+func (m *Manager) worked(service string, err error) error {
+	if err == nil && m.Worked != nil {
+		m.Worked(service)
+	}
+	return err
 }
 
 // withPassword fills in the password that is kept, if the account is still the
@@ -294,7 +325,7 @@ func (m *Manager) Folders(ctx context.Context, in Mail) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	in = withPassword(all, in)
+	in = withPassword(all.Mail, in)
 	c, err := Mail{Settings{Name: "new", Server: in.Server, User: in.User}, in.Password}.valid()
 	if err != nil {
 		return nil, err
@@ -328,7 +359,7 @@ func (m *Manager) Add(ctx context.Context, in Mail) error {
 	if err != nil {
 		return err
 	}
-	if has(all, in.Name) {
+	if has(all.Mail, in.Name) {
 		return refuse(ErrThere, "there is an account %q already", in.Name)
 	}
 	if m.old(in.Name) != nil {
@@ -337,7 +368,8 @@ func (m *Manager) Add(ctx context.Context, in Mail) error {
 	if in, err = m.tried(ctx, in); err != nil {
 		return err
 	}
-	return m.save(append(all, in))
+	all.Mail = append(all.Mail, in)
+	return m.worked(MailService+in.Name, m.save(all, assistant.Gone{}))
 }
 
 // Change replaces the settings of an account. Without a password it keeps the one
@@ -349,19 +381,19 @@ func (m *Manager) Change(ctx context.Context, in Mail) error {
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(all, func(one Mail) bool { return one.Name == in.Name })
+	i := slices.IndexFunc(all.Mail, func(one Mail) bool { return one.Name == in.Name })
 	if i < 0 {
 		return ErrNone
 	}
-	if in, err = m.tried(ctx, withPassword(all, in)); err != nil {
+	if in, err = m.tried(ctx, withPassword(all.Mail, in)); err != nil {
 		return err
 	}
-	was := all[i]
-	all[i] = in
-	if was.Server != in.Server || was.User != in.User {
-		return m.save(all, in.Name) // another mailbox
+	var gone assistant.Gone
+	if was := all.Mail[i]; was.Server != in.Server || was.User != in.User {
+		gone.Mail = []string{in.Name} // another mailbox
 	}
-	return m.save(all)
+	all.Mail[i] = in
+	return m.worked(MailService+in.Name, m.save(all, gone))
 }
 
 // Move takes an account over from the configuration file, and returns what can be
@@ -377,14 +409,15 @@ func (m *Manager) Move(ctx context.Context, name string) (left string, err error
 	if old == nil {
 		return "", ErrNone
 	}
-	if has(all, name) {
+	if has(all.Mail, name) {
 		return "", refuse(ErrThere, "%q is here already", name)
 	}
 	in, err := m.tried(ctx, fromConfig(*old))
 	if err != nil {
 		return "", err
 	}
-	return m.left(name), m.save(append(all, in))
+	all.Mail = append(all.Mail, in)
+	return m.left(name), m.worked(MailService+name, m.save(all, assistant.Gone{}))
 }
 
 // Remove disconnects an account and forgets its password.
@@ -395,13 +428,14 @@ func (m *Manager) Remove(name string) error {
 	if err != nil {
 		return err
 	}
-	if !has(all, name) {
+	if !has(all.Mail, name) {
 		return ErrNone
 	}
 	if m.old(name) != nil {
 		return refuse(ErrThere, "%q is still in the configuration file, and would be used from there. Delete it there and restart first.", name)
 	}
-	return m.save(slices.DeleteFunc(all, func(one Mail) bool { return one.Name == name }), name)
+	all.Mail = slices.DeleteFunc(all.Mail, func(one Mail) bool { return one.Name == name })
+	return m.save(all, assistant.Gone{Mail: []string{name}})
 }
 
 // StartOver sets a file that cannot be opened aside, and begins with none.

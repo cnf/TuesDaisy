@@ -1,12 +1,14 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
 
 	"tuesdaisy/internal/connect"
+	"tuesdaisy/internal/store"
 )
 
 func (s *Server) connectionRoutes(mux *http.ServeMux) {
@@ -17,6 +19,11 @@ func (s *Server) connectionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/connections/mail/{name}", s.changeMail)
 	mux.HandleFunc("DELETE /api/connections/mail/{name}", s.removeMail)
 	mux.HandleFunc("POST /api/connections/mail/{name}/move", s.moveMail)
+	mux.HandleFunc("POST /api/connections/calendars", s.addCalendar)
+	mux.HandleFunc("POST /api/connections/calendars/find", s.findCalendars)
+	mux.HandleFunc("PUT /api/connections/calendars/{name}", s.changeCalendar)
+	mux.HandleFunc("DELETE /api/connections/calendars/{name}", s.removeCalendar)
+	mux.HandleFunc("POST /api/connections/calendars/{name}/move", s.moveCalendar)
 }
 
 // connected answers a change, or says why there is none.
@@ -38,13 +45,21 @@ func connected(w http.ResponseWriter, err error, body any) {
 	}
 }
 
-// mailIn reads an account from a request. No error repeats any of it.
-func mailIn(w http.ResponseWriter, r *http.Request) (in connect.Mail, ok bool) {
+// accountIn reads an account from a request. No error repeats any of it.
+func accountIn[T connect.Mail | connect.Calendar](w http.ResponseWriter, r *http.Request) (in T, ok bool) {
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody)).Decode(&in) != nil {
-		fail(w, http.StatusBadRequest, errors.New("that is not a mail account"))
+		fail(w, http.StatusBadRequest, errors.New("that is not an account"))
 		return in, false
 	}
 	return in, true
+}
+
+// trouble is what went wrong last, if nothing went well since.
+func trouble(u store.Usage) string {
+	if u.Bad.After(u.OK) {
+		return u.Problem
+	}
+	return ""
 }
 
 func (s *Server) connections(w http.ResponseWriter, _ *http.Request) {
@@ -55,11 +70,15 @@ func (s *Server) connections(w http.ResponseWriter, _ *http.Request) {
 	}
 	all, problem := s.Connections.List()
 	for i, one := range all {
-		if u := used[connect.MailService+one.Name]; one.Problem == "" && u.Bad.After(u.OK) {
-			all[i].Problem = u.Problem
+		all[i].Problem = cmp.Or(one.Problem, trouble(used[connect.MailService+one.Name]))
+	}
+	calendars := s.Connections.Calendars()
+	for i, one := range calendars {
+		if !one.Old {
+			calendars[i].Problem = cmp.Or(one.Problem, trouble(used[one.Service()]))
 		}
 	}
-	out := map[string]any{"mail": all, "locked": errors.Is(problem, connect.ErrLocked)}
+	out := map[string]any{"mail": all, "calendars": calendars, "locked": errors.Is(problem, connect.ErrLocked)}
 	if problem != nil {
 		out["problem"] = problem.Error()
 	}
@@ -71,20 +90,20 @@ func (s *Server) resetConnections(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) mailFolders(w http.ResponseWriter, r *http.Request) {
-	if in, ok := mailIn(w, r); ok {
+	if in, ok := accountIn[connect.Mail](w, r); ok {
 		found, err := s.Connections.Folders(r.Context(), in)
 		connected(w, err, map[string]any{"folders": found})
 	}
 }
 
 func (s *Server) addMail(w http.ResponseWriter, r *http.Request) {
-	if in, ok := mailIn(w, r); ok {
+	if in, ok := accountIn[connect.Mail](w, r); ok {
 		connected(w, s.Connections.Add(r.Context(), in), map[string]string{})
 	}
 }
 
 func (s *Server) changeMail(w http.ResponseWriter, r *http.Request) {
-	if in, ok := mailIn(w, r); ok {
+	if in, ok := accountIn[connect.Mail](w, r); ok {
 		in.Name = r.PathValue("name")
 		connected(w, s.Connections.Change(r.Context(), in), map[string]string{})
 	}
@@ -96,5 +115,34 @@ func (s *Server) removeMail(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) moveMail(w http.ResponseWriter, r *http.Request) {
 	left, err := s.Connections.Move(r.Context(), r.PathValue("name"))
+	connected(w, err, map[string]string{"left": left})
+}
+
+func (s *Server) findCalendars(w http.ResponseWriter, r *http.Request) {
+	if in, ok := accountIn[connect.Calendar](w, r); ok {
+		found, err := s.Connections.Find(r.Context(), in)
+		connected(w, err, map[string]any{"calendars": found})
+	}
+}
+
+func (s *Server) addCalendar(w http.ResponseWriter, r *http.Request) {
+	if in, ok := accountIn[connect.Calendar](w, r); ok {
+		connected(w, s.Connections.AddCalendar(r.Context(), in), map[string]string{})
+	}
+}
+
+func (s *Server) changeCalendar(w http.ResponseWriter, r *http.Request) {
+	if in, ok := accountIn[connect.Calendar](w, r); ok {
+		in.Name = r.PathValue("name")
+		connected(w, s.Connections.ChangeCalendar(r.Context(), in), map[string]string{})
+	}
+}
+
+func (s *Server) removeCalendar(w http.ResponseWriter, r *http.Request) {
+	connected(w, s.Connections.RemoveCalendar(r.PathValue("name")), map[string]string{})
+}
+
+func (s *Server) moveCalendar(w http.ResponseWriter, r *http.Request) {
+	left, err := s.Connections.MoveCalendar(r.Context(), r.PathValue("name"))
 	connected(w, err, map[string]string{"left": left})
 }

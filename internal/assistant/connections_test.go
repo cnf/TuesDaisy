@@ -72,11 +72,20 @@ func TestReplaceForgetsMail(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := f.Replace(Connections{Mail: []*mail.Account{other}}, "personal"); err != nil {
+	for _, name := range []string{"family", "own-one"} {
+		data, err := json.Marshal(store.Change{Remote: &store.Remote{Calendar: name, Op: "add"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Store.PutProposal(store.Proposal{ID: name, Created: f.now, Expires: f.now.Add(time.Hour), Change: string(data), Status: store.Pending}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.Replace(Connections{Mail: []*mail.Account{other}}, Gone{Mail: []string{"personal"}, Calendars: []string{"family"}}); err != nil {
 		t.Fatal(err)
 	}
 	all, err := f.Store.Proposals()
-	if err != nil || len(all) != 2 || all[0].Status != store.Outdated || all[1].Status != store.Pending {
+	if err != nil || len(all) != 4 || all[0].Status != store.Outdated || all[1].Status != store.Pending || all[2].Status != store.Outdated || all[3].Status != store.Pending {
 		t.Fatal(all, err)
 	}
 	// A look that was under way must not bring it back.

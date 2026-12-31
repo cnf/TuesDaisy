@@ -14,6 +14,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,7 +26,6 @@ import (
 	"tuesdaisy/internal/alexandria"
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
-	"tuesdaisy/internal/caldav"
 	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/config"
 	"tuesdaisy/internal/connect"
@@ -171,6 +172,8 @@ func run(args []string) (err error) {
 	return serve(db, arch)
 }
 
+const googleUse = "my actual appointments" // of the one in TUESDAISY_GOOGLE_CALENDAR
+
 // calendars are the user's: links, and those on a service. They come from the
 // variables and from the configuration file.
 func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
@@ -180,8 +183,8 @@ func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
 	}
 	listed := file.Calendars
 	key, id := os.Getenv("TUESDAISY_GOOGLE_KEY"), os.Getenv("TUESDAISY_GOOGLE_CALENDAR")
-	if id == "" && len(listed) > 0 {
-		key = "" // it is there for the file
+	if id == "" {
+		key = "" // it is there for the file, or left from a calendar that was moved
 	}
 	first, err := google.New(google.Name, key, id)
 	if err != nil {
@@ -189,7 +192,7 @@ func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
 	}
 	names := map[string]string{} // by place
 	if first != nil {
-		out = append(out, assistant.Outside{Name: google.Name, Writable: first, For: "my actual appointments"})
+		out = append(out, assistant.Outside{Name: google.Name, Writable: first, For: googleUse})
 		names[id] = google.Name
 	}
 	feeds = calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL"))
@@ -204,11 +207,11 @@ func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
 			return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q is there twice, also as %q", c.Name, cmp.Or(other, google.Name))
 		}
 		names[c.Place()] = c.Name
-		client, err := reach(c)
+		one, err := connect.Outside(c)
 		if err != nil {
 			return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
 		}
-		out = append(out, assistant.Outside{Name: c.Name, Writable: client, For: c.For, ReadOnly: c.ReadOnly(), Direct: c.Ask == config.AskNever, Smart: c.Ask == config.AskSmart})
+		out = append(out, one)
 	}
 	return feeds, out, nil
 }
@@ -253,6 +256,47 @@ func keyFile() (string, error) {
 	return filepath.Abs(path)
 }
 
+// oldCalendars are those that can be moved to the page.
+func oldCalendars(file config.File) (out []connect.OldCalendar) {
+	var names []string
+	for _, c := range file.Calendars {
+		names = append(names, c.Name)
+		out = append(out, connect.OldCalendar{Settings: c, Was: c.Name, Where: "Delete [calendars." + c.Name + "] from the configuration file", Variable: c.KeyEnv + c.PasswordEnv + c.URLEnv})
+	}
+	if id := os.Getenv("TUESDAISY_GOOGLE_CALENDAR"); id != "" {
+		names = append(names, google.Name)
+		out = append(out, connect.OldCalendar{Settings: config.Calendar{Name: google.Name, Type: config.Google, ID: id, For: googleUse, Secret: os.Getenv("TUESDAISY_GOOGLE_KEY")},
+			Was: google.Name, Where: "Delete TUESDAISY_GOOGLE_CALENDAR", Variable: "TUESDAISY_GOOGLE_KEY"})
+	}
+	links := calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")).Links()
+	for _, link := range links {
+		where := "Take the link of " + link.Name + " out of TUESDAISY_CALENDAR_URL"
+		if len(links) == 1 {
+			where = "Delete TUESDAISY_CALENDAR_URL from where you keep your secrets"
+		}
+		name := nameFor(link.Name, names)
+		names = append(names, name)
+		out = append(out, connect.OldCalendar{Settings: config.Calendar{Name: name, Type: config.ICS, Secret: link.URL}, Was: link.Name, Where: where})
+	}
+	return out
+}
+
+var notInName = regexp.MustCompile(`[^a-z0-9]+`)
+
+// nameFor makes a name of a link into one that calendars can have on the page.
+func nameFor(name string, taken []string) string {
+	name = strings.Trim(notInName.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if name == "" || name[0] < 'a' || slices.Contains([]string{"own", "shared", "g", google.Name}, name) {
+		name = strings.TrimSuffix("link-"+name, "-")
+	}
+	name = strings.TrimSuffix(name[:min(len(name), 17)], "-")
+	free := name
+	for n := 2; slices.Contains(taken, free); n++ {
+		free = fmt.Sprintf("%s-%d", name, n)
+	}
+	return free
+}
+
 // manage adds the connections that the user makes on the page, kept in dir.
 func manage(asst *assistant.Assistant, meter *usage.Meter, dir string) (*connect.Manager, error) {
 	key, err := keyFile()
@@ -264,7 +308,11 @@ func manage(asst *assistant.Assistant, meter *usage.Meter, dir string) (*connect
 		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
 	}
 	m := &connect.Manager{File: &vault.File{Path: filepath.Join(dir, "connections.json.age"), Key: key}, Assistant: asst, Secrets: asst.Secrets,
-		Count: countMail(meter), Base: *asst.Connected(), Old: file.Mail, Variables: file.Variables()}
+		Count: func(c assistant.Connections) { countConnections(meter, c) }, Worked: func(service string) { meter.Note(service, "") },
+		Base: *asst.Connected(), Old: file.Mail, OldCalendars: oldCalendars(file), Variables: file.Variables()}
+	if os.Getenv("TUESDAISY_GOOGLE_CALENDAR") != "" {
+		m.Variables = append(m.Variables, "TUESDAISY_GOOGLE_KEY")
+	}
 	m.Open()
 	return m, nil
 }
@@ -281,25 +329,6 @@ func library() (*alexandria.Client, error) {
 	}
 	client := alexandria.New(set.Key, "")
 	client.Block, client.AskAbove, client.Daily, client.Monthly = set.Block, *set.Ask, *set.Daily, *set.Monthly
-	return client, nil
-}
-
-func reach(c config.Calendar) (assistant.Writable, error) {
-	if c.Type == config.CalDAV {
-		client, err := caldav.New(c.Name, c.URL, c.User, c.Secret, c.Calendar)
-		if err != nil {
-			return nil, err
-		}
-		client.ReadOnly = c.ReadOnly()
-		return client, nil
-	}
-	client, err := google.New(c.Name, c.Secret, c.ID)
-	if err != nil {
-		return nil, err
-	}
-	if c.ReadOnly() {
-		client.OnlyRead()
-	}
 	return client, nil
 }
 

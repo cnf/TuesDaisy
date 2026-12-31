@@ -22,6 +22,28 @@ The device has to fetch it itself, with Tailscale on. Google Calendar, and iClou
 subscriptions, fetch from the company's servers, which cannot reach your tailnet. It is
 read-only there; ask Daisy to change something.
 
+## Connect your calendars
+
+Open **☰ Connections** and tap **Add a calendar**. Pick the kind:
+
+- **Apple (iCloud):** see [An Apple calendar](#an-apple-calendar) for the password. Tap **Connect** and choose the
+  calendar.
+- **Other CalDAV server:** the same, with the address of the server.
+- **Link:** the private `.ics` link of a calendar, such as Google's "Secret address in iCal format" or TripIt's. She
+  can only read it.
+- **Google:** to let her write. See [Write to a Google calendar](#write-to-a-google-calendar) for the key and the ID.
+
+Then say what belongs in it, whether she may change it, and when that needs your tap. To start with she can only
+read. What the choices mean is under [Several calendars](#several-calendars).
+
+- **It works at once,** and is only kept if the calendar could be read.
+- **Passwords, links and keys** are kept [encrypted](configuration.md#the-key-file) and never shown again.
+- **Move here** takes over a calendar that was set up in the old way, described below, and says what you can delete
+  after that. A link gets a name in small letters, so `TripIt` becomes `tripit`.
+- **Removing one** calls off what waits for your tap there. The events themselves stay where they are.
+
+The settings in the configuration file and variables below still work, and will go away.
+
 ## Let her read yours
 
 Set `TUESDAISY_CALENDAR_URL` to the private `.ics` links of your calendars, as many as you
@@ -64,8 +86,8 @@ share with it. **Every change waits for your tap**, see
    under **Keys** a new JSON key for it.
 3. In the settings of the calendar, share it with the account's address, with **Make
    changes to events**. Note the **Calendar ID** there.
-4. For a single calendar, pass the ID as `TUESDAISY_GOOGLE_CALENDAR` and the contents of the key file as
-   `TUESDAISY_GOOGLE_KEY`. The key is a password: keep it out of the repo and the chat.
+4. Enter the ID and the whole text of the key file under **☰ Connections**. In the old way, pass them as
+   `TUESDAISY_GOOGLE_CALENDAR` and `TUESDAISY_GOOGLE_KEY`. The key is a password: keep it out of the repo and the chat.
 
 - It is read every 10 minutes, from a month back to 400 days ahead, held in memory
   only. If its `.ics` link is also in `TUESDAISY_CALENDAR_URL`, its events show once;
@@ -142,7 +164,7 @@ A Google or CalDAV calendar becomes read-only with `access`:
 
 ## An Apple calendar
 
-Daisy can write to a calendar in iCloud. It goes in the same file as
+Daisy can write to a calendar in iCloud. Connect it on the page. In the old way it goes in the same file as
 [the others](#several-calendars), with the type `caldav`:
 
     [calendars.family]
@@ -155,7 +177,7 @@ Daisy can write to a calendar in iCloud. It goes in the same file as
 
 1. Your Apple Account needs two-factor authentication. On
    [account.apple.com](https://account.apple.com/), under **Sign-In and Security**, make an
-   **app-specific password**, and pass it as `TUESDAISY_ICLOUD_PASSWORD`.
+   **app-specific password**, and enter it on the page. In the old way, pass it as `TUESDAISY_ICLOUD_PASSWORD`.
 2. **`user`** is the address you sign in to Apple with.
 3. **`calendar`** is its name in the Calendar app, exactly. If it is not found, the log lists
    the names there are.
