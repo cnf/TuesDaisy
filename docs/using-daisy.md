@@ -13,6 +13,7 @@ In the menu:
 
 - **Approvals**: what she asked to change
 - **Lists**: [things to do](#lists), to add and tick off yourself
+- **Places**: [where you want to go](#places), or have been
 - **Timers**: the next brief, reminders and checks
 - **Memory**: what she knows, her settings, and what each cleanup did
 - **Links**: every web page she opened, and the subject of every mail
@@ -115,6 +116,19 @@ Tell her what to put on a list, or do it yourself under **☰ Lists**:
   [your tap](#approvals).
 - At night she sees what is open, so that she does not note it twice. She does not change your lists then.
 - To erase something for good, ask her to [forget it](#forgetting).
+
+## Places
+
+Somewhere you want to go one day. Under **☰ Places**, type a name and the town and tap **Find**. Tap **Add** at the right
+one, and say why you want to go. If it is not on the map, enter it yourself.
+
+- **Map** opens it in Apple Maps on an iPhone, and on the web elsewhere.
+- **Filter** by a town, a tag or any word in it.
+- **Been there** moves it to the end, with the date.
+- **Remove** is under **Edit**, and is for good.
+- **Find** sends what you typed to [Photon](https://photon.komoot.io/), a free service with data from OpenStreetMap.
+  Nothing else about your places goes there.
+- Daisy herself cannot see your places yet.
 
 ## Morning brief
 

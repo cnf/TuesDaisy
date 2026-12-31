@@ -30,7 +30,7 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 16
+	version     = 17
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"
@@ -62,6 +62,7 @@ type line struct {
 	Waking    *store.Waking   `json:"waking,omitempty"`
 	Signal    *store.Signal   `json:"signal,omitempty"`
 	Todo      *store.Todo     `json:"todo,omitempty"`
+	Place     *store.Place    `json:"place,omitempty"`
 	Proposal  *store.Proposal `json:"proposal,omitempty"`
 	Cleanup   *store.Cleanup  `json:"cleanup,omitempty"`
 }
@@ -178,7 +179,7 @@ func (a *Archive) Backup(now time.Time) (path string, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	snap, err := a.Store.Snapshot()
-	if err != nil || len(snap.Messages)+len(snap.Notes)+len(snap.Events)+len(snap.Triggers)+len(snap.Todos) == 0 {
+	if err != nil || len(snap.Messages)+len(snap.Notes)+len(snap.Events)+len(snap.Triggers)+len(snap.Todos)+len(snap.Places) == 0 {
 		return "", err
 	}
 	data, err := encode(snap, now)
@@ -229,6 +230,7 @@ func (a *Archive) Restore(path string) (store.Snapshot, error) {
 	snap.Wakings = slices.DeleteFunc(snap.Wakings, func(w store.Waking) bool { return gone(w.ID) || gone(w.Source) })
 	snap.Signals = slices.DeleteFunc(snap.Signals, func(s store.Signal) bool { return gone(s.ID) })
 	snap.Todos = slices.DeleteFunc(snap.Todos, func(t store.Todo) bool { return gone(t.ID) || gone(t.Source) })
+	snap.Places = slices.DeleteFunc(snap.Places, func(p store.Place) bool { return gone(p.ID) || gone(p.Source) })
 	snap.Proposals = slices.DeleteFunc(snap.Proposals, func(p store.Proposal) bool { return gone(p.ID) || gone(p.Source) })
 	if err := a.Store.Load(snap); err != nil {
 		return store.Snapshot{}, err
@@ -278,13 +280,19 @@ func (a *Archive) RestoreOne(path, id string) (bool, error) {
 			return a.Store.PutEvent(e)
 		}
 	}
-	return a.restoreTodo(snap, id)
+	return a.restoreKept(snap, id)
 }
 
-func (a *Archive) restoreTodo(snap store.Snapshot, id string) (bool, error) {
+// restoreKept is for list items and places.
+func (a *Archive) restoreKept(snap store.Snapshot, id string) (bool, error) {
 	for _, t := range snap.Todos {
 		if t.ID == id {
 			return a.Store.PutTodo(t)
+		}
+	}
+	for _, p := range snap.Places {
+		if p.ID == id {
+			return a.Store.PutPlace(p)
 		}
 	}
 	return false, ErrNotFound
@@ -301,6 +309,17 @@ func (a *Archive) load(path string) (store.Snapshot, map[string]time.Time, error
 	}
 	entries, _, err := a.syncJournal(nil, filepath.Join(filepath.Dir(path), journalCopy))
 	return snap, entries, err
+}
+
+// kept has the lines for list items and places.
+func kept(snap store.Snapshot) (lines []line) {
+	for i := range snap.Todos {
+		lines = append(lines, line{Type: "todo", Todo: &snap.Todos[i]})
+	}
+	for i := range snap.Places {
+		lines = append(lines, line{Type: "place", Place: &snap.Places[i]})
+	}
+	return lines
 }
 
 func encode(snap store.Snapshot, now time.Time) ([]byte, error) {
@@ -333,9 +352,7 @@ func encode(snap store.Snapshot, now time.Time) ([]byte, error) {
 	for i := range snap.Signals {
 		lines = append(lines, line{Type: "signal", Signal: &snap.Signals[i]})
 	}
-	for i := range snap.Todos {
-		lines = append(lines, line{Type: "todo", Todo: &snap.Todos[i]})
-	}
+	lines = append(lines, kept(snap)...)
 	for i := range snap.Proposals {
 		lines = append(lines, line{Type: "proposal", Proposal: &snap.Proposals[i]})
 	}
@@ -442,10 +459,14 @@ func habit(l line, snap *store.Snapshot) bool {
 }
 
 func listed(l line, snap *store.Snapshot) bool {
-	if l.Type != "todo" || l.Todo == nil || l.Todo.ID == "" {
+	switch {
+	case l.Type == "todo" && l.Todo != nil && l.Todo.ID != "":
+		snap.Todos = append(snap.Todos, *l.Todo)
+	case l.Type == "place" && l.Place != nil && l.Place.ID != "":
+		snap.Places = append(snap.Places, *l.Place)
+	default:
 		return false
 	}
-	snap.Todos = append(snap.Todos, *l.Todo)
 	return true
 }
 
@@ -453,7 +474,7 @@ func same(a, b store.Snapshot) bool {
 	return slices.Equal(a.Messages, b.Messages) && slices.Equal(a.Notes, b.Notes) && slices.Equal(a.Events, b.Events) &&
 		slices.Equal(a.Fetches, b.Fetches) && slices.Equal(a.Triggers, b.Triggers) && slices.Equal(a.Cards, b.Cards) &&
 		slices.Equal(a.Settings, b.Settings) && slices.Equal(a.Wakings, b.Wakings) && slices.Equal(a.Signals, b.Signals) &&
-		slices.Equal(a.Proposals, b.Proposals) && slices.Equal(a.Todos, b.Todos) &&
+		slices.Equal(a.Proposals, b.Proposals) && slices.Equal(a.Todos, b.Todos) && slices.Equal(a.Places, b.Places) &&
 		slices.Equal(a.Cleanups, b.Cleanups)
 }
 

@@ -17,6 +17,7 @@ import (
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/places"
 	"tuesdaisy/internal/results"
 	"tuesdaisy/internal/secrets"
 	"tuesdaisy/internal/store"
@@ -57,9 +58,10 @@ type Replier interface {
 }
 
 // Assistant holds the conversation. Exported fields other than Web, Flights,
-// Trains, Home and Notify are required.
+// Trains, Places, Home and Notify are required.
 type Assistant struct {
 	Store      *store.Store
+	Places     *places.Client
 	Archive    *archive.Archive
 	Chat, Tidy Replier
 	// TidyAt is how large a request may get before a cleanup: tokens, or up to 1 a

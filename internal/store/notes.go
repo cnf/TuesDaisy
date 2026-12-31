@@ -126,6 +126,7 @@ type Snapshot struct {
 	Wakings  []Waking
 	Signals  []Signal
 	Todos    []Todo
+	Places   []Place
 	// Proposals and what became of them.
 	Proposals []Proposal
 	Cleanups  []Cleanup
@@ -304,6 +305,9 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Todos, err = s.Todos(); err != nil {
 		return out, err
 	}
+	if out.Places, err = s.Places(); err != nil {
+		return out, err
+	}
 	if out.Proposals, err = s.Proposals(); err != nil {
 		return out, err
 	}
@@ -329,7 +333,7 @@ func (s *Store) Load(snap Snapshot) error {
 // fill writes a snapshot into an empty database.
 func fill(tx *sql.Tx, snap Snapshot) error {
 	var n int
-	if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers) + (SELECT COUNT(*) FROM todos)").Scan(&n); err != nil {
+	if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers) + (SELECT COUNT(*) FROM todos) + (SELECT COUNT(*) FROM places)").Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
@@ -403,7 +407,7 @@ func fillHabits(tx *sql.Tx, snap Snapshot) error {
 			return fmt.Errorf("proposal %s: %w", p.ID, err)
 		}
 	}
-	return fillTodos(tx, snap)
+	return errors.Join(fillTodos(tx, snap), fillPlaces(tx, snap))
 }
 
 // Related expands IDs to everything that forgetting them must remove. A message
@@ -438,7 +442,11 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := single(triggers, cards, wakings, todos)
+	places, err := s.Places()
+	if err != nil {
+		return nil, err
+	}
+	items := single(triggers, cards, wakings, todos, places)
 	next := map[string]string{}
 	for _, n := range notes {
 		next[n.ID] = n.ReplacedBy
@@ -575,7 +583,7 @@ func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM choices WHERE source = ?", "DELETE FROM wakings WHERE id = ?", "DELETE FROM signals WHERE id = ?", "DELETE FROM proposals WHERE id = ?", "DELETE FROM todos WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM choices WHERE source = ?", "DELETE FROM wakings WHERE id = ?", "DELETE FROM signals WHERE id = ?", "DELETE FROM proposals WHERE id = ?", "DELETE FROM todos WHERE id = ?", "DELETE FROM places WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

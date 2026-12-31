@@ -1,0 +1,129 @@
+// Package places finds places on the map through Photon, a free service with data
+// from OpenStreetMap. Its terms ask for fair use: https://photon.komoot.io/.
+package places
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	service = "https://photon.komoot.io"
+	agent   = "Tuesdaisy/0.1 (+https://github.com/cnf/TuesDaisy)"
+	timeout = 15 * time.Second
+	maxBody = 1 << 20
+	most    = "8"
+)
+
+// Client asks the service. A nil Client finds nothing.
+type Client struct {
+	base string
+	http http.Client
+}
+
+// New takes another address for tests only.
+func New(base string) *Client {
+	return &Client{base: cmp.Or(base, service), http: http.Client{Timeout: timeout}}
+}
+
+// Use has another transport carry the requests.
+func (c *Client) Use(t http.RoundTripper) {
+	if c != nil {
+		c.http.Transport = t
+	}
+}
+
+// Match is a place on the map.
+type Match struct {
+	Name    string  `json:"name"`
+	Kind    string  `json:"kind,omitempty"`
+	Address string  `json:"address,omitempty"`
+	Area    string  `json:"area,omitempty"` // the town
+	Country string  `json:"country,omitempty"`
+	Lat     float64 `json:"lat"`
+	Lon     float64 `json:"lon"`
+}
+
+type feature struct {
+	Properties struct {
+		Name     string `json:"name"`
+		Kind     string `json:"osm_value"`
+		Number   string `json:"housenumber"`
+		Street   string `json:"street"`
+		Postcode string `json:"postcode"`
+		City     string `json:"city"`
+		County   string `json:"county"`
+		State    string `json:"state"`
+		Country  string `json:"country"`
+	} `json:"properties"`
+	Geometry struct {
+		Coordinates []float64 `json:"coordinates"` // longitude first
+	} `json:"geometry"`
+}
+
+func join(sep string, parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, sep)
+}
+
+func (f feature) match() (Match, bool) {
+	p, at := f.Properties, f.Geometry.Coordinates
+	street := join(" ", p.Street, p.Number)
+	m := Match{Name: cmp.Or(p.Name, street), Area: cmp.Or(p.City, p.County, p.State), Country: p.Country}
+	if len(at) != 2 || m.Name == "" {
+		return m, false
+	}
+	m.Lon, m.Lat = at[0], at[1]
+	// Some values say nothing about what it is.
+	if p.Kind != "yes" && p.Kind != "house" {
+		m.Kind = strings.ReplaceAll(p.Kind, "_", " ")
+	}
+	m.Address = join(", ", street, join(" ", p.Postcode, m.Area), p.Country)
+	return m, true
+}
+
+// Find looks for places by name, best match first.
+func (c *Client) Find(ctx context.Context, text string) (out []Match, err error) {
+	if c == nil {
+		return nil, errors.New("finding places is not set up")
+	}
+	q := url.Values{"q": {text}, "limit": {most}, "lang": {"en"}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", agent)
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, errors.New("the map service could not be reached")
+	}
+	defer func() { err = errors.Join(err, res.Body.Close()) }()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("the map service answered %s", res.Status)
+	}
+	var found struct {
+		Features []feature `json:"features"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(&found); err != nil {
+		return nil, errors.New("the map service gave an answer that makes no sense")
+	}
+	for _, f := range found.Features {
+		if m, ok := f.match(); ok {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}

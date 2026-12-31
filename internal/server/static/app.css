@@ -160,6 +160,9 @@ li.listmaker { padding-top: 1.2rem; }
 .adder > input { flex: 1; min-width: 0; }
 .adder > .field { flex: 1 0 100%; }
 .adder > input:placeholder-shown ~ .field { display: none; }
+.notes { white-space: pre-wrap; }
+ol.closed:has(> li.fetched) { display: flex; flex-direction: column; gap: .5rem; }
+li.fetched > .choice { margin-top: .4rem; align-items: center; flex-wrap: wrap; }
 ol.closed { padding: .4rem 0; }
 .tick { display: flex; gap: .5rem; align-items: baseline; }
 .folders { max-height: 14rem; overflow-y: auto; border: 1px solid var(--line); border-radius: .7rem; padding: .4rem .7rem; }
