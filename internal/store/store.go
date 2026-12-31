@@ -115,6 +115,23 @@ CREATE TABLE IF NOT EXISTS todos (
 	done    INTEGER NOT NULL,
 	removed INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS places (
+	n       INTEGER PRIMARY KEY,
+	id      TEXT NOT NULL UNIQUE,
+	name    TEXT NOT NULL,
+	kind    TEXT NOT NULL,
+	address TEXT NOT NULL,
+	area    TEXT NOT NULL,
+	country TEXT NOT NULL,
+	lat     REAL NOT NULL,
+	lon     REAL NOT NULL,
+	tags    TEXT NOT NULL,
+	notes   TEXT NOT NULL,
+	link    TEXT NOT NULL,
+	visited TEXT NOT NULL,
+	created INTEGER NOT NULL,
+	source  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS subscriptions (
 	endpoint TEXT PRIMARY KEY,
 	p256dh   TEXT NOT NULL,

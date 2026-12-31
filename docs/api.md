@@ -23,6 +23,11 @@ The other addresses are in [Getting started](getting-started.md).
 | `GET /api/todos` | what is on the lists, and what was done or removed in the last 30 days |
 | `POST /api/todos` `{"text": "..."}` | put something on a list; `list` is `todo` if left out, `due` is a day |
 | `PATCH /api/todos/ID` | change its `text`, `list`, `due` or `status`: `open`, `done` or `removed` |
+| `GET /api/places` | the places to see, and those seen |
+| `GET /api/places/find?q=WORDS` | look a place up on the map; asks Photon |
+| `POST /api/places` `{"name": "..."}` | keep a place; can have `kind`, `address`, `area`, `country`, `lat`, `lon`, `tags`, `notes`, `link` and `visited`, a day |
+| `PUT /api/places/ID` | replace all of that |
+| `DELETE /api/places/ID` | erase it for good |
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |
 | `GET /api/choice` | what is in the panel: trains to pick from, a list, comparison or menu, or null |

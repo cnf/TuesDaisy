@@ -1035,7 +1035,7 @@ $("older").addEventListener("click", async () => {
   }
 });
 
-const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards + forgot.todos : 0);
+const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards + forgot.todos + forgot.places : 0);
 
 // exchange waits for a reply, and shows how it went.
 async function exchange(what, path, content) {
@@ -1050,7 +1050,7 @@ async function exchange(what, path, content) {
     const body = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(content) });
     if (erased(body.forgot)) {
       messages = []; // drop erased items from older pages too
-      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers, ${body.forgot.cards} cards and ${body.forgot.todos} list items.`;
+      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers, ${body.forgot.cards} cards, ${body.forgot.todos} list items and ${body.forgot.places} places.`;
     }
   } catch (err) {
     if (erased(err.body?.forgot)) messages = [];
@@ -1533,6 +1533,160 @@ async function showTodos(name) {
 }
 
 $("todos").addEventListener("click", () => { newList = ""; showTodos(); });
+
+// The places the user wants to go, or has been.
+let placeFilter = "";
+
+// mapLink opens in Apple Maps on an iPhone, and on the web elsewhere.
+function mapLink(p) {
+  const known = p.lat || p.lon, name = known ? p.name : [p.name, ...(p.address ? [p.address] : [p.area, p.country])].filter(Boolean).join(", ");
+  return `https://maps.apple.com/?q=${encodeURIComponent(name)}${known ? `&ll=${p.lat},${p.lon}` : ""}`;
+}
+
+function outside(text, address) {
+  const a = make("a", "", text);
+  a.href = address;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  return a;
+}
+
+const placeLine = (p) => [p.kind, p.address || [p.area, p.country].filter(Boolean).join(", ")].filter(Boolean).join(" \u00b7 ");
+
+// placeForm is for a place to add, or one that is there. What was found on the
+// map comes filled in.
+function placeForm(p, error) {
+  const name = lineField(p.name || "", "Name"), notes = make("textarea", ""), tags = lineField(p.tags || "", "food, books");
+  const address = lineField(p.address || "", ""), area = lineField(p.area || "", ""), country = lineField(p.country || "", "");
+  const kind = lineField(p.kind || "", ""), link = textField(p.link || "", "url"), visited = textField(p.visited || "", "date");
+  notes.value = p.notes || "";
+  notes.rows = 4;
+  const more = make("details", "", make("summary", "", "Address, link and more"), make("div", "connect", field("Address", address),
+    make("div", "pair", field("Town", area), field("Country", country)), field("Kind", kind), field("Link", link), field("Been there on", visited)));
+  more.open = !p.id && !p.address;
+  const send = make("button", "approve", "Save"), note = make("span", "state bad", error || "");
+  const form = make("form", "connect", field("Name", name), field("Why, tips, anything", notes), field("Tags, with commas", tags), more,
+    make("div", "choice", send, button("Cancel", () => showPlaces())), note);
+  note.hidden = !error;
+  form.noValidate = true; // the browser says nothing about a field that is folded away
+  if (p.id) form.querySelector?.(".choice")?.append(button("Remove", () => removePlace(p, form)));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const now = { ...p, name: name.value, notes: notes.value, tags: tags.value, address: address.value, area: area.value,
+      country: country.value, kind: kind.value, link: link.value, visited: visited.value };
+    send.disabled = true;
+    try {
+      await sendJSON(`api/places${p.id ? `/${encodeURIComponent(p.id)}` : ""}`, p.id ? "PUT" : "POST", now);
+      await showPlaces();
+    } catch (err) {
+      note.textContent = err.message;
+      note.hidden = false;
+      send.disabled = false;
+    }
+  });
+  return form;
+}
+
+function removePlace(p, form) {
+  form.replaceChildren(make("span", "", `Remove ${p.name} for good?`), make("div", "choice", button("Remove", async () => {
+    try {
+      await api(`api/places/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+      await showPlaces();
+    } catch (err) {
+      statusLine.textContent = err.message;
+    }
+  }), button("Cancel", () => showPlaces())));
+}
+
+function matchItem(m, li) {
+  return make("li", "fetched", make("b", "", m.name), make("span", "address", placeLine(m)),
+    make("div", "choice", button("Add", () => li.replaceChildren(placeForm(m)), "approve"), outside("Map", mapLink(m))));
+}
+
+// placeFinder looks a place up on the map, to have it filled in.
+function placeFinder() {
+  const li = make("li", "fetched"), text = lineField("", "Add a place: its name and town"), send = make("button", "approve", "Find");
+  const form = make("form", "connect adder", text, send), found = make("ol", "closed");
+  text.setAttribute("aria-label", "Name and town of a place to add");
+  const self = (label) => button(label, () => li.replaceChildren(placeForm({ name: text.value.trim() })));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!text.value.trim()) return;
+    send.disabled = true;
+    found.replaceChildren(make("li", "address", "Looking\u2026"));
+    try {
+      const { matches } = await api(`api/places/find?q=${encodeURIComponent(text.value.trim())}`);
+      const credit = outside("Map data from OpenStreetMap", "https://www.openstreetmap.org/copyright");
+      found.replaceChildren(...matches.map((m) => matchItem(m, li)), make("li", "address", matches.length ? "Not there? " : "Nothing found. "),
+        make("li", "", self("Enter it yourself")), make("li", "address", credit));
+    } catch (err) {
+      found.replaceChildren(make("li", "state bad", err.message), make("li", "", self("Enter it yourself")));
+    }
+    send.disabled = false;
+  });
+  li.append(form, found);
+  return li;
+}
+
+function placeItem(p) {
+  const li = make("li", p.visited ? "fetched past" : "fetched", make("b", "", p.name), make("span", "address", placeLine(p)));
+  if (p.notes) li.append(make("span", "notes", p.notes));
+  if (p.tags) li.append(make("span", "address", `# ${p.tags}`));
+  if (p.visited) li.append(make("span", "address", `been there on ${p.visited}`));
+  const row = make("div", "choice", outside("Map", mapLink(p)));
+  if (p.link) row.append(outside("Link", p.link));
+  if (!p.visited) row.append(button("Been there", async () => {
+    try {
+      await sendJSON(`api/places/${encodeURIComponent(p.id)}`, "PUT", { ...p, visited: day(new Date(dayStart(new Date()))) });
+      await showPlaces();
+    } catch (err) {
+      statusLine.textContent = err.message;
+    }
+  }));
+  row.append(button("Edit", () => li.replaceChildren(placeForm(p))));
+  li.append(row);
+  return li;
+}
+
+// placeItems lists what fits the filter by country and town, been there last.
+function placeItems(all) {
+  const words = placeFilter.toLowerCase().split(/\s+/).filter(Boolean);
+  const fits = all.filter((p) => {
+    const text = [p.name, p.kind, p.address, p.area, p.country, p.tags, p.notes].join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  const key = (p) => [p.visited ? 1 : 0, p.country || "\uffff", p.area || "", p.name].join("\n");
+  fits.sort((a, b) => key(a).localeCompare(key(b)));
+  let group = "";
+  return fits.flatMap((p) => {
+    const name = p.visited ? "Been there" : p.country || "Elsewhere", items = name === group ? [] : [make("li", "listname", name)];
+    group = name;
+    return [...items, placeItem(p)];
+  });
+}
+
+async function showPlaces() {
+  try {
+    const { places } = await api("api/places");
+    const list = make("ol", "closed"), filter = lineField(placeFilter, "Filter: a town, a tag, a word"), top = [placeFinder()];
+    const draw = () => list.replaceChildren(...placeItems(places));
+    filter.setAttribute("aria-label", "Filter");
+    filter.addEventListener("input", () => { placeFilter = filter.value; draw(); });
+    draw();
+    if (places.length) top.push(make("li", "", filter));
+    $("notify").hidden = true;
+    const open = places.filter((p) => !p.visited).length;
+    $("found").textContent = places.length ? `${open} to see, ${places.length - open} seen` : "No places yet";
+    $("hits").replaceChildren(...top, make("li", "", list));
+    statusLine.textContent = "";
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("places").addEventListener("click", () => { placeFilter = ""; showPlaces(); });
 
 // What the user connects: mail accounts and calendars. A password goes to the server and
 // never comes back.

@@ -85,6 +85,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/fetches", s.fetches)
 	mux.HandleFunc("GET /api/services", s.services)
 	s.connectionRoutes(mux)
+	s.placeRoutes(mux)
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /calendar.ics", s.calendar)
 	mux.HandleFunc("GET /api/cleanups", s.cleanups)

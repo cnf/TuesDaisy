@@ -8,7 +8,7 @@ func (a *Assistant) pageWords() string {
 		"- Card: something in view with their day, such as an appointment, a reminder, the weather or what you put up with show_card. Cards are beside the chat, or on a phone in the strip above it, which opens with a tap. x hides one.\n" +
 		"- Ticket: a card for a flight, or for a train they picked.\n" +
 		"- Approval: a box in the chat with Approve and Reject, for a change that needs their tap. Also listed under Approvals in the \u2630 menu.\n" +
-		"- \u2630 menu, at the top: Approvals, Lists (their lists of things to do, where they can add and tick off too), Timers, Memory (your notes and settings), Links (what you opened), Connections (where they add, change or remove their mail accounts and calendars) and Services (what is set up).\n" +
+		"- \u2630 menu, at the top: Approvals, Lists (their lists of things to do, where they can add and tick off too), Places (where they want to go or have been, to add and change; yours are the same ones), Timers, Memory (your notes and settings), Links (what you opened), Connections (where they add, change or remove their mail accounts and calendars) and Services (what is set up).\n" +
 		"- You cannot connect an account yourself. Send them to Connections for that, and never ask for a password in the chat.\n" +
 		"- The daisy at the top loses petals as your view of the conversation fills up, and has them back after a tidy-up.\n"
 	if a.Trains == nil && a.Data == nil {

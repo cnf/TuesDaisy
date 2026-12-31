@@ -145,7 +145,7 @@ func TestDamagedBackupRestoresNothing(t *testing.T) {
 	for name, bad := range map[string]string{
 		"no end line":    strings.Join(lines[:3], ""),
 		"record missing": lines[0] + lines[1] + lines[3],
-		"newer version":  strings.Replace(string(data), `"version":16`, `"version":17`, 1),
+		"newer version":  strings.Replace(string(data), `"version":17`, `"version":18`, 1),
 		"cut mid-line":   string(data[:len(data)-20]),
 	} {
 		b := open(t, t.TempDir())
@@ -243,6 +243,11 @@ func TestNotesAndCleanupsRoundTrip(t *testing.T) {
 	if err := a.Store.Apply(change, start); err != nil {
 		t.Fatal(err)
 	}
+	for _, p := range []store.Place{{ID: "l1", Name: "Leakey's", Lat: 57.4802821, Lon: -4.2286717, Notes: "a\nb", Created: at}, {ID: "l2", Name: "x", Visited: "2027-06-01", Created: at}} {
+		if _, err := a.Store.PutPlace(p); err != nil {
+			t.Fatal(err)
+		}
+	}
 	timer := store.Trigger{ID: "t1", Kind: "check", Text: "x", At: at, Created: at, Source: m.ID, Status: store.Pending, Depth: 1}
 	if _, err := a.Store.PutTrigger(timer); err != nil {
 		t.Fatal(err)
@@ -265,15 +270,21 @@ func TestNotesAndCleanupsRoundTrip(t *testing.T) {
 	}
 	want, _ := a.Store.Snapshot()
 	got, _ := b.Store.Snapshot()
-	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || len(got.Events) != 1 || !slices.Equal(got.Cleanups, want.Cleanups) || !slices.Equal(got.Settings, want.Settings) || len(got.Settings) != 1 || !slices.Equal(got.Wakings, want.Wakings) || len(got.Wakings) != 1 || !slices.Equal(got.Signals, want.Signals) || len(got.Signals) != 1 || len(got.Notes) != 2 || !slices.Equal(got.Todos, want.Todos) || len(got.Todos) != 2 {
+	if !slices.Equal(got.Messages, want.Messages) || !slices.Equal(got.Notes, want.Notes) || !slices.Equal(got.Events, want.Events) || len(got.Events) != 1 || !slices.Equal(got.Cleanups, want.Cleanups) || !slices.Equal(got.Settings, want.Settings) || len(got.Settings) != 1 || !slices.Equal(got.Wakings, want.Wakings) || len(got.Wakings) != 1 || !slices.Equal(got.Signals, want.Signals) || len(got.Signals) != 1 || len(got.Notes) != 2 || !slices.Equal(got.Todos, want.Todos) || len(got.Todos) != 2 || !slices.Equal(got.Places, want.Places) || len(got.Places) != 2 {
 		t.Fatalf("%+v", got)
 	}
 	// What was forgotten stays so, and one item can be had back.
-	if _, _, err := a.Forget([]string{"i1"}, start); err != nil {
+	if _, _, err := a.Forget([]string{"i1", "l1"}, start); err != nil {
 		t.Fatal(err)
+	}
+	if left, err := a.Store.Places(); err != nil || len(left) != 1 {
+		t.Fatal(left, err)
 	}
 	if _, err := a.RestoreOne(backup(t, b, start), "i1"); !errors.Is(err, ErrForgotten) {
 		t.Fatal(err)
+	}
+	if ok, err := open(t, t.TempDir()).RestoreOne(backup(t, b, start.Add(2*time.Second)), "l2"); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 	c := open(t, t.TempDir())
 	if ok, err := c.RestoreOne(backup(t, b, start.Add(time.Second)), "i2"); err != nil || !ok {

@@ -95,6 +95,7 @@ function newServer() {
       return [200, { messages: s.messages, more: false, noted: [], timers: [{ id: "t1", status: "pending", text: "tea", at: s.messages[0].at, created_at: s.messages[0].at }], proposals: [], fill: 0.3, waiting, seen: s.seen }];
     }
     if (url === "api/todos") return [200, { todos: s.todos }];
+    if (url === "api/places") return [200, { places: s.places }];
     return [200, { choice: null, cards: [] }];
   };
   return s;
@@ -193,11 +194,25 @@ async function lists() {
   assert(morning.includes("overdue, by 2026-12-30"), `overdue after 04:00: ${morning}`);
 }
 
+async function places() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
+  server.places = [{ id: "l1", name: "Atomium", country: "Belgium", lat: 50.9, lon: 4.3, visited: "2026-12-01" }, { id: "l2", name: "Leakey's", country: "United Kingdom", area: "Inverness", lat: 57.4, lon: -4.2, notes: "old books" }];
+  const page = open(server, clock);
+  await page.wait();
+  page.el("places").fire("click");
+  await page.wait();
+  assert.equal(page.el("status").textContent, "");
+  assert.equal(page.el("found").textContent, "1 to see, 1 seen");
+  const text = page.el("hits").textContent;
+  assert(text.indexOf("Leakey's") < text.indexOf("Atomium") && text.includes("old books"), text);
+}
+
 process.on("unhandledRejection", (err) => { console.error(err); process.exit(1); });
 (async () => {
   await day();
   await holds();
   await otherDevice();
   await lists();
-  console.log("Page: loads, makes room and shows lists as it should.");
+  await places();
+  console.log("Page: loads, makes room and shows lists and places as it should.");
 })();

@@ -50,11 +50,11 @@ type alteration struct {
 // harmless reports whether a change may be made without the user, even if a web
 // page may have led to it: new plain entries in the own and shared calendars.
 func harmless(c store.Change) bool {
-	return c.Remote == nil && c.Mail == nil && c.Data == nil && len(c.Add)+len(c.Retire)+len(c.RetireEvents)+len(c.AddTodos)+len(c.EditTodos) == 0 &&
+	return c.Remote == nil && c.Mail == nil && c.Data == nil && len(c.Add)+len(c.Retire)+len(c.RetireEvents)+len(c.AddTodos)+len(c.EditTodos)+len(c.AddPlaces)+len(c.EditPlaces) == 0 &&
 		!slices.ContainsFunc(c.AddEvents, func(e store.Event) bool { return e.Repeat != "" || e.Remind })
 }
 
-// alter changes notes, events or lists, or proposes to.
+// alter changes notes, events, lists or places, or proposes to.
 func (a *Assistant) alter(ctx context.Context, t *turn, name string, in input) (string, error) {
 	if o, there, err := a.target(name, in); err != nil {
 		return "", err
@@ -69,8 +69,8 @@ func (a *Assistant) alter(ctx context.Context, t *turn, name string, in input) (
 		plan, err = a.noteDown(t, in)
 	case "drop_note":
 		plan, err = a.dropNote(in)
-	case "todo_add", "todo_change":
-		plan, err = a.planTodos(t, name, in)
+	case "todo_add", "todo_change", "place_add", "place_change":
+		plan, err = a.planKept(ctx, t, name, in)
 	case "calendar_add":
 		plan, err = a.addEvent(t, in)
 	case "calendar_change":

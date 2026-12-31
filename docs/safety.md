@@ -8,6 +8,7 @@
 | Change or cancel events, add ones that repeat or remind | done | needs your tap |
 | Save, change or drop a note | done | needs your tap |
 | Add, tick off, change or remove something on a [list](using-daisy.md#lists) | done | needs your tap |
+| Add or change a [place](using-daisy.md#places) | done | needs your tap |
 | Anything in a calendar of yours | needs your tap, unless you [set otherwise](calendars.md#when-a-change-needs-your-tap) | needs your tap |
 | Search the web, open a page | done | done; after mail, not possible |
 | Get data from [Alexandria](connections.md#alexandria) | done, up to your limits | after the web, the same; after mail or on her own, not possible |

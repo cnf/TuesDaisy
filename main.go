@@ -28,6 +28,7 @@ import (
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/places"
 	"tuesdaisy/internal/push"
 	"tuesdaisy/internal/secrets"
 	"tuesdaisy/internal/server"
@@ -314,6 +315,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		Web:     &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
 		Data:    data,
 		Trains:  rail,
+		Places:  places.New(""),
 		Flights: flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
 		Home:    hass}
 	meter := count(asst, db)

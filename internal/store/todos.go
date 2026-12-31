@@ -103,7 +103,7 @@ func fillTodos(tx *sql.Tx, snap Snapshot) error {
 type tied struct{ id, source, group string }
 
 // single returns what has only one version.
-func single(triggers []Trigger, cards []Card, wakings []Waking, todos []Todo) (out []tied) {
+func single(triggers []Trigger, cards []Card, wakings []Waking, todos []Todo, places []Place) (out []tied) {
 	for _, t := range triggers {
 		out = append(out, tied{t.ID, t.Source, t.ID})
 	}
@@ -115,6 +115,9 @@ func single(triggers []Trigger, cards []Card, wakings []Waking, todos []Todo) (o
 	}
 	for _, t := range todos {
 		out = append(out, tied{t.ID, t.Source, t.ID})
+	}
+	for _, p := range places {
+		out = append(out, tied{p.ID, p.Source, p.ID})
 	}
 	return out
 }
