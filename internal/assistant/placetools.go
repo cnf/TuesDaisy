@@ -28,14 +28,14 @@ var (
 	placeAdd = tool("place_add", "Keep a place the user wants to go to some day, or liked. It is looked up on the map, and pinned if the name and town fit. One place per call.",
 		`"name":{"type":"string","description":"what it is called there, without the town"},"town":{"type":"string"},"country":{"type":"string"},`+
 			`"notes":{"type":"string","description":"why they want to go, tips, that they have been before; only what they said"},"tags":{"type":"string","description":"a few, with commas, such as food, books"},`+
-			`"visited":{"type":"string","description":"yyyy-mm-dd, only if they are done with it; leave out if they want to go (again)"}`, `"name"`)
+			`"visited":{"type":"string","description":"yyyy-mm-dd, the day they were there; today if they are there now; leave out if they have yet to go or gave no day"}`, `"name"`)
 	placeChange = tool("place_change", "Change a place of the user, by its id from place_list. Pass only what changes; none empties it. To erase one, use forget.",
 		`"id":{"type":"string"},"name":{"type":"string"},"town":{"type":"string"},"country":{"type":"string"},"notes":{"type":"string","description":"the whole new text"},"tags":{"type":"string"},`+
 			`"visited":{"type":"string","description":"yyyy-mm-dd, the day they were there"},"url":{"type":"string","description":"a link about it"},`+
 			`"find":{"type":"string","description":"name and town to look up on the map; it is pinned at the first match"}`, `"id"`)
 	placeLook = tool("place_list", "Look at the places the user wants to go to, or has been. By words, or near a town.",
 		`"query":{"type":"string","description":"words that must all be in it: a town, a country, a tag, a kind"},"near":{"type":"string","description":"a town, with its country"},`+
-			`"km":{"type":"integer","description":"how far from there, 25 if omitted"},"status":{"type":"string","enum":["to_see","seen"],"description":"to_see if omitted"}`, ``)
+			`"km":{"type":"integer","description":"how far from there, 25 if omitted"},"status":{"type":"string","enum":["to_see","seen","all"],"description":"seen: where they have been, latest first; to_see if omitted"}`, ``)
 )
 
 var unaccented = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ä", "a", "ã", "a", "å", "a", "ą", "a", "æ", "ae", "ç", "c", "č", "c", "ć", "c", "ď", "d",
@@ -246,6 +246,23 @@ func (a *Assistant) around(ctx context.Context, t *turn, all []store.Place, near
 	return out, far, fmt.Sprintf("Within %d km of %s, %s:\n", km, at.Name, at.Address), nil
 }
 
+// byStatus keeps the places to see, those seen with the latest first, or all. It
+// also says how many it left out.
+func byStatus(all []store.Place, status string) (out []store.Place, left int) {
+	if status == "all" {
+		return all, 0
+	}
+	for _, p := range all {
+		if (p.Visited != "") == (status == seen) {
+			out = append(out, p)
+		}
+	}
+	if status == seen {
+		slices.SortStableFunc(out, func(x, y store.Place) int { return strings.Compare(y.Visited, x.Visited) })
+	}
+	return out, len(all) - len(out)
+}
+
 func (a *Assistant) listPlaces(ctx context.Context, t *turn, in input) (string, error) {
 	all, err := a.Store.Places()
 	if err != nil {
@@ -254,7 +271,7 @@ func (a *Assistant) listPlaces(ctx context.Context, t *turn, in input) (string, 
 	wanted := words(in.Query)
 	all = slices.DeleteFunc(all, func(p store.Place) bool {
 		text := fold(strings.Join([]string{p.Name, p.Kind, p.Address, p.Area, p.Country, p.Tags, p.Notes}, " "))
-		return (p.Visited != "") != (in.Status == seen) || slices.ContainsFunc(wanted, func(w string) bool { return !strings.Contains(text, w) })
+		return slices.ContainsFunc(wanted, func(w string) bool { return !strings.Contains(text, w) })
 	})
 	var far map[string]float64
 	head := ""
@@ -263,11 +280,12 @@ func (a *Assistant) listPlaces(ctx context.Context, t *turn, in input) (string, 
 			return "", err
 		}
 	}
-	if len(all) == 0 {
-		return head + "no places found", nil
-	}
+	all, left := byStatus(all, in.Status)
 	var b strings.Builder
 	b.WriteString(head)
+	if len(all) == 0 {
+		b.WriteString("no places found\n")
+	}
 	for _, p := range all[:min(len(all), placesShown)] {
 		fmt.Fprintf(&b, "- [%s] %s", p.ID, placeText(p))
 		if km, ok := far[p.ID]; ok {
@@ -277,6 +295,11 @@ func (a *Assistant) listPlaces(ctx context.Context, t *turn, in input) (string, 
 	}
 	if len(all) > placesShown {
 		fmt.Fprintf(&b, "(%d more; narrow it down)\n", len(all)-placesShown)
+	}
+	if left > 0 && in.Status == seen {
+		fmt.Fprintf(&b, "(%d more that they have yet to see)\n", left)
+	} else if left > 0 {
+		fmt.Fprintf(&b, "(%d more where they have been; only mention those if they ask)\n", left)
 	}
 	return b.String(), nil
 }

@@ -121,14 +121,15 @@ Tell her what to put on a list, or do it yourself under **☰ Lists**:
 
 Somewhere you want to go one day. Tell Daisy: "if I'm ever in Budapest again, I should visit Andrássy Avenue". She keeps it
 with the reason, and says where she pinned it on the map. Ask her "what did I want to see around Inverness?", or tell her
-that you have been.
+that you have been. "I'm at Leakey's in Inverness, keep it" keeps it with today's date.
 
 You can do it yourself too. Under **☰ Places**, type a name and the town and tap **Find**. Tap **Add** at the right
 one, and say why you want to go. If it is not on the map, enter it yourself.
 
 - **Map** opens it in Apple Maps on an iPhone, and on the web elsewhere.
 - **Filter** by a town, a tag or any word in it.
-- **Been there** moves it to the end, with the date.
+- **Been there** moves it to the end, with the date. It is kept, but Daisy does not bring it up by herself. Ask her:
+  "what did I see last time in Inverness?"
 - **Remove** is under **Edit**, and is for good.
 - **Find** sends what you typed to [Photon](https://photon.komoot.io/), a free service with data from OpenStreetMap. So does
   Daisy, with the name and town, when she adds a place or looks near a town. Your notes do not go there, and after reading

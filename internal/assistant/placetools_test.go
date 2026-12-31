@@ -161,6 +161,28 @@ func TestClosest(t *testing.T) {
 	}
 }
 
+func TestPlacesSeen(t *testing.T) {
+	f := setup(t)
+	withMap(t, f)
+	for _, p := range []store.Place{{Name: "Old Mill", Area: "Inverness", Visited: "2026-05-01"}, {Name: "New Cafe", Area: "Inverness", Visited: "2026-12-31"}, {Name: "Castle View", Area: "Inverness"}} {
+		if _, err := f.AddPlace(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range []string{`{"query":"inverness"}`, `{"near":"Inverness"}`} {
+		if got := f.do(t, "place_list", args); !strings.Contains(got, "Castle View") || strings.Contains(got, "Old Mill") || !strings.Contains(got, "2 more where they have been") {
+			t.Error(args, got)
+		}
+	}
+	got := f.do(t, "place_list", `{"near":"Inverness","status":"seen"}`)
+	if a, b := strings.Index(got, "New Cafe"), strings.Index(got, "Old Mill"); a < 0 || b < a || strings.Contains(got, "Castle View") {
+		t.Error("not the latest first:", got)
+	}
+	if got := f.do(t, "place_list", `{"status":"all"}`); !strings.Contains(got, "Castle View") || !strings.Contains(got, "Old Mill") {
+		t.Error(got)
+	}
+}
+
 // What was in a mail must not reach the map.
 func TestMapClosedAfterMail(t *testing.T) {
 	f := setup(t)
