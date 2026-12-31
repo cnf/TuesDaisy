@@ -54,8 +54,11 @@ Written in Go, with SQLite and a little plain JavaScript. The tools come from
     code-check
 
 `code-check` holds functions to a complexity limit and checks the import rules, see
-[AGENTS.md](AGENTS.md). `devenv up` runs a build with the settings in `devenv.nix`; put
-your own in `devenv.local.nix`.
+[AGENTS.md](AGENTS.md).
+
+`devenv up` runs a Daisy to try things on, at <http://127.0.0.1:8484>. She has her own data and key in
+`build/test-daisy`, no Tailscale and no accounts, and of the secrets in `secretspec.toml` only those in its scope
+`test`. Stop her and run `daisy-reset` to start with a new one. Put settings of your own in `devenv.local.nix`.
 
 ## License
 
