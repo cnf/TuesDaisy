@@ -70,7 +70,7 @@ to it is a file of its own, made when you connect the first account:
 | a container | `/key/connections.key` |
 
 - **Leave the key out of your computer's own backups.** If one holds both the data folder and the key,
-  whoever has it can read your passwords. With the NixOS module, leave out `/var/lib/private/tuesdaisy-key` too.
+  whoever has it can read your passwords.
 - **Daisy's own backups** have neither the accounts nor the key. After a restore you connect them again.
 - **To move to another machine,** copy the key as well as the data folder, or connect the accounts again.
 - **If the key is lost,** the page says that the connections are locked. Put the key back and restart, or start
