@@ -64,6 +64,10 @@ func (a *Assistant) cleanPlace(p *store.Place) error {
 	return nil
 }
 
+func samePlace(a, b store.Place) bool {
+	return strings.EqualFold(a.Name, b.Name) && a.Lat == b.Lat && a.Lon == b.Lon && strings.EqualFold(a.Address, b.Address)
+}
+
 // AddPlace keeps a place for the user, on the page.
 func (a *Assistant) AddPlace(p store.Place) (store.Place, error) {
 	p.ID, p.Created, p.Source = store.NewID("l"), a.Now().UTC().Truncate(time.Millisecond), ""
@@ -74,9 +78,7 @@ func (a *Assistant) AddPlace(p store.Place) (store.Place, error) {
 	if err != nil {
 		return p, err
 	}
-	if slices.ContainsFunc(all, func(o store.Place) bool {
-		return strings.EqualFold(o.Name, p.Name) && o.Lat == p.Lat && o.Lon == p.Lon && strings.EqualFold(o.Address, p.Address)
-	}) {
+	if slices.ContainsFunc(all, func(o store.Place) bool { return samePlace(o, p) }) {
 		return p, fmt.Errorf("%w: %s is there already", ErrPlace, p.Name)
 	}
 	_, err = a.Store.PutPlace(p)

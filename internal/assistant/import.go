@@ -18,6 +18,9 @@ func keptAlready(all []store.Place, p store.Place) (store.Place, bool) {
 		if p.Link != "" && o.Link == p.Link {
 			return true
 		}
+		if p.Name != "" && samePlace(o, p) {
+			return true
+		}
 		return p.Name != "" && pinned(p) && pinned(o) && fold(o.Name) == fold(p.Name) && distance(o.Lat, o.Lon, p.Lat, p.Lon) <= sameSpot
 	})
 	if i < 0 {
@@ -41,6 +44,9 @@ func (a *Assistant) alsoIn(p store.Place, tag string) (store.Place, bool, error)
 // as a tag. One that is there already only gets that tag, and is reported as not
 // added.
 func (a *Assistant) ImportPlace(ctx context.Context, guide string, item applemaps.Item) (p store.Place, added bool, err error) {
+	// One at a time, or two that ask for the same place would both find it missing.
+	a.importing.Lock()
+	defer a.importing.Unlock()
 	all, err := a.Store.Places()
 	if err != nil {
 		return p, false, err
