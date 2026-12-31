@@ -100,3 +100,21 @@ func TestArrange(t *testing.T) {
 		t.Error("open")
 	}
 }
+
+func TestDress(t *testing.T) {
+	place, bare := Item{Title: "x", Address: "y"}, Item{Title: "x"}
+	for _, one := range []struct {
+		list List
+		look string
+		want string
+	}{
+		{List{Items: []Item{place, place, bare}}, Menu, Menu},
+		{List{Items: []Item{place, bare}}, Menu, ""},
+		{List{Items: []Item{place}}, "poster", ""},
+		{List{Items: []Item{place}, Rows: []Row{{Name: "x"}}}, Menu, ""},
+	} {
+		if one.list.Dress(one.look); one.list.Look != one.want {
+			t.Error(one)
+		}
+	}
+}

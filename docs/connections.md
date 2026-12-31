@@ -56,6 +56,7 @@ Only `key_env` is required; the rest shows what you get without it.
   source has little more than a rating, there is no list.
 - **Ask which of a few is best** and you get a **comparison**, side by side, with the best of each row
   marked. The program works that out, and marks nothing if the values cannot be compared.
+- **Places to eat** come as a **menu**. Those known to be closed on the day you ask about are at the bottom.
 - **Rows with a \*** are filled in by Daisy, from the web or what she knows, so check what matters.
 - **Hours** may not count holidays.
 - **Map** opens Google Maps, and nothing loads from there before you tap.

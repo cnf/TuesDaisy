@@ -62,10 +62,28 @@ type List struct {
 	Title  string `json:"title"`
 	Source string `json:"source,omitempty"`
 	Lead   string `json:"lead,omitempty"` // what to compare by: "score", "price", "when" or nothing
+	Look   string `json:"look,omitempty"` // Menu, or nothing for the usual one
 	Items  []Item `json:"items"`
 	Rows   []Row  `json:"rows,omitempty"` // if they are shown side by side
 	// From is where the list starts in the text of the message, which has it too.
 	From int `json:"from"`
+}
+
+// Menu is the look for places to eat.
+const Menu = "menu"
+
+// Dress gives the list a look of its own, if it has the facts for it. A menu is
+// for places, so most need an address.
+func (l *List) Dress(look string) {
+	places := 0
+	for _, one := range l.Items {
+		if one.Address != "" {
+			places++
+		}
+	}
+	if look == Menu && len(l.Rows) == 0 && 2*places > len(l.Items) {
+		l.Look = Menu
+	}
 }
 
 // Arrange settles what the items are compared by: when for events, the score for

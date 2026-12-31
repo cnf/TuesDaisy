@@ -154,8 +154,45 @@ function foundParts(m) {
   return [rows, detail];
 }
 
-const foundList = (m) => make("li", m.list.lead ? "found" : "found plain",
-  make("div", "head", make("b", "", m.list.title), make("span", "when", m.list.source || "")), m.list.rows ? foundTable(m.list) : make("div", "both", ...foundParts(m)));
+// foundMenu draws places to eat as a menu. Only what is known to be closed on the
+// day goes at the bottom.
+function foundMenu(m) {
+  const { items } = m.list, timed = items.some((r) => r.week);
+  const card = make("div", "carte");
+  const closed = (r) => Boolean(r.closed || r.shut);
+  const dish = (r) => {
+    const i = items.indexOf(r), open = looked.get(m.id) === i;
+    const name = make("span", "", r.title);
+    if (r.pick && closed(r)) name.append(" ", make("span", "pick", "Daisy's pick")); // no heading says so there
+    const row = make("button", "dish",
+      make("span", "line", name, make("i", ""), make("b", "", r.score ? `★ ${r.score}` : "")),
+      make("span", "desc", [r.note, r.kind, r.price].filter(Boolean).join(" · ")), foundState(r, timed));
+    row.type = "button";
+    row.setAttribute("aria-expanded", String(open));
+    row.addEventListener("click", () => {
+      looked.set(m.id, open ? -1 : i);
+      show();
+      card.querySelectorAll(".dish")[order.indexOf(r)].focus();
+    });
+    return open ? [row, foundDetail(r)] : [row];
+  };
+  const picks = items.filter((r) => r.pick && !closed(r));
+  const parts = [["Daisy recommends", picks], [picks.length ? "Also serving" : "Serving", items.filter((r) => !r.pick && !closed(r))],
+    ["Closed that day", items.filter(closed)]].filter(([, there]) => there.length);
+  const order = parts.flatMap(([, there]) => there);
+  const show = () => card.replaceChildren(...parts.flatMap(([name, there]) => [make("h4", "", name), ...there.flatMap(dish)]));
+  show();
+  return card;
+}
+
+// foundWhole draws the looks that take the whole width, or returns null.
+function foundWhole(m) {
+  if (m.list.rows) return foundTable(m.list);
+  return m.list.look === "menu" ? foundMenu(m) : null;
+}
+
+const foundList = (m) => make("li", `found${m.list.lead ? "" : " plain"}${m.list.look === "menu" ? " paper" : ""}`,
+  make("div", "head", make("b", "", m.list.title), make("span", "when", m.list.source || "")), foundWhole(m) || make("div", "both", ...foundParts(m)));
 
 function aside(line, name = "noted") {
   const li = document.createElement("li");
@@ -692,7 +729,10 @@ function optionList(now) {
 
 // drawListed keeps the results of a reply in view while they are talked about.
 function drawListed() {
-  const [rows, detail] = choice.list.rows ? [foundTable(choice.list), ""] : foundParts({ id: choice.message, list: choice.list });
+  const m = { id: choice.message, list: choice.list }, whole = foundWhole(m);
+  $("choice").classList.toggle("whole", Boolean(whole));
+  $("choice").classList.toggle("paper", choice.list.look === "menu");
+  const [rows, detail] = whole ? [whole, ""] : foundParts(m);
   $("choosing").textContent = choice.title;
   $("source").replaceChildren(make("span", "when", [`as of ${stampOf(choice.as_of)}`, choice.list.source].filter(Boolean).join(" · ")));
   $("options").replaceChildren(rows);
@@ -706,7 +746,7 @@ function drawChoice() {
   const listed = choice.kind === "results";
   $("choice").classList.toggle("found", listed);
   $("choice").classList.toggle("plain", listed && !choice.list.lead);
-  $("choice").classList.toggle("compared", Boolean(listed && choice.list.rows));
+  if (!listed) $("choice").classList.remove("whole", "paper");
   $("dismiss").title = listed ? "Close the panel; this goes back in the chat" : "Close the panel";
   if (listed) return drawListed();
   const now = new Date(), top = $("options").scrollTop;

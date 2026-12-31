@@ -20,7 +20,8 @@ func (a *Assistant) pageWords() string {
 	if a.Data != nil {
 		out += "  - List: results with the details of one beside it, or unfolded on a phone, by show_results.\n" +
 			"  - Comparison: 2 to 5 things side by side, with a dot at the best of each row, by show_results with compare. Rows with a * were filled in by you.\n" +
-			"  A list or comparison goes back to its place in the chat when it is closed.\n"
+			"  - Menu: places to eat, drawn as a printed menu. A tap on one shows its hours, address, map and phone. By show_results with look menu.\n" +
+			"  A list, comparison or menu goes back to its place in the chat when it is closed.\n"
 	}
 	return out
 }
