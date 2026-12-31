@@ -10,8 +10,6 @@ import (
 	"time"
 
 	"tuesdaisy/internal/assistant"
-	"tuesdaisy/internal/config"
-	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/mail/mailtest"
 	"tuesdaisy/internal/secrets"
 	"tuesdaisy/internal/store"
@@ -44,7 +42,7 @@ func (m *Manager) names() (out []string) {
 
 func again(m *Manager) *Manager {
 	n := &Manager{File: &vault.File{Path: m.File.Path, Key: m.File.Key}, Assistant: &assistant.Assistant{Store: m.Assistant.Store, Now: time.Now},
-		Secrets: secrets.New(), TLS: m.TLS, Old: m.Old, Base: m.Base, Variables: m.Variables}
+		Secrets: secrets.New(), TLS: m.TLS}
 	n.Open()
 	return n
 }
@@ -137,41 +135,6 @@ func TestNothingIsKeptThatDoesNotWork(t *testing.T) {
 	}
 	if got := m.Secrets.Censor("it is " + appWord); strings.Contains(got, appWord) {
 		t.Fatal("the scanner does not know a password that was tried")
-	}
-}
-
-func TestMove(t *testing.T) {
-	m, in := setup(t)
-	old := config.Mail{Name: "personal", Server: in.Server, User: in.User, Password: in.Password, PasswordEnv: "POST", Folders: []string{"INBOX"}, Check: "new", Access: "read"}
-	box := Account(old)
-	box.TLS = m.TLS
-	m.Old, m.Base, m.Variables = []config.Mail{old}, assistant.Connections{Mail: []*mail.Account{box}}, []string{"POST"}
-	m.Open()
-	if all, _ := m.List(); len(all) != 1 || !all[0].Old || len(m.names()) != 1 {
-		t.Fatal(all, m.names())
-	}
-	if err := m.Add(t.Context(), in); !errors.Is(err, ErrThere) {
-		t.Fatal(err)
-	}
-	left, err := m.Move(t.Context(), "personal")
-	if err != nil || !strings.Contains(left, "[mail.personal]") || !strings.Contains(left, "POST") {
-		t.Fatal(left, err)
-	}
-	if all, _ := m.List(); len(all) != 1 || all[0].Old || all[0].Left != left || all[0].Check != "new" || len(m.names()) != 1 {
-		t.Fatal(all, m.names())
-	}
-	// It would come back from the file.
-	if err := m.Remove("personal"); !errors.Is(err, ErrThere) {
-		t.Fatal(err)
-	}
-	m.Variables = []string{"POST", "POST"}
-	if all, _ := m.List(); strings.Contains(all[0].Left, "POST") {
-		t.Fatal("the variable is used elsewhere too:", all[0].Left)
-	}
-	m.Old, m.Base = nil, assistant.Connections{}
-	n := again(m)
-	if all, _ := n.List(); len(all) != 1 || all[0].Left != "" || len(n.names()) != 1 {
-		t.Fatal(all)
 	}
 }
 

@@ -27,10 +27,9 @@ const addCalendar = "add a calendar under ☰ Connections"
 // outsideServices lists those calendars.
 func outsideServices(all []assistant.Outside) (out []server.Service) {
 	one := server.Service{ID: google.Name, Name: "Google Calendar", For: "writing to your calendar",
-		Dashboard: "https://console.cloud.google.com/apis/dashboard", Setting: "TUESDAISY_GOOGLE_CALENDAR",
+		Dashboard: "https://console.cloud.google.com/apis/dashboard", Where: addCalendar,
 		Guide: guides + "calendars.md#write-to-a-google-calendar", Website: "https://console.cloud.google.com/"}
 	if len(all) == 0 {
-		one.Setting, one.Where = "", addCalendar
 		return []server.Service{one}
 	}
 	for _, o := range all {
@@ -40,7 +39,7 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 			each.Name = "Google Calendar " + o.Name
 		}
 		if _, ok := o.Writable.(*caldav.Client); ok {
-			each.Name, each.Dashboard, each.Setting = "CalDAV calendar "+o.Name, "", "TUESDAISY_CONFIG"
+			each.Name, each.Dashboard = "CalDAV calendar "+o.Name, ""
 		}
 		if o.Direct {
 			each.Detail = "changes you ask for are made at once"

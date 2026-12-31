@@ -107,8 +107,7 @@ Under `services.tuesdaisy`:
 | `listen` | `[ ]` | addresses without sign-in; keep them local. If empty, `127.0.0.1:8484` until Tailscale has worked |
 | `tailscale` | `null` | machine name on your tailnet |
 | `firecrawlUrl` | `null` | reads pages instead of the built-in reader |
-| `googleCalendar` | `null` | ID of the calendar to write to |
-| `configFile` | `null` | for [several calendars](../docs/calendars.md#several-calendars) |
+| `configFile` | `null` | for [Alexandria](../docs/connections.md#alexandria) |
 | `homeAssistant.url`, `.sleep`, `.person` | `null` | |
 | `environment` | `{ }` | any other variable |
 | `environmentFile` | `null` | file with secrets |

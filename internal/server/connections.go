@@ -18,12 +18,10 @@ func (s *Server) connectionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/connections/mail", s.addMail)
 	mux.HandleFunc("PUT /api/connections/mail/{name}", s.changeMail)
 	mux.HandleFunc("DELETE /api/connections/mail/{name}", s.removeMail)
-	mux.HandleFunc("POST /api/connections/mail/{name}/move", s.moveMail)
 	mux.HandleFunc("POST /api/connections/calendars", s.addCalendar)
 	mux.HandleFunc("POST /api/connections/calendars/find", s.findCalendars)
 	mux.HandleFunc("PUT /api/connections/calendars/{name}", s.changeCalendar)
 	mux.HandleFunc("DELETE /api/connections/calendars/{name}", s.removeCalendar)
-	mux.HandleFunc("POST /api/connections/calendars/{name}/move", s.moveCalendar)
 }
 
 // connected answers a change, or says why there is none.
@@ -74,9 +72,7 @@ func (s *Server) connections(w http.ResponseWriter, _ *http.Request) {
 	}
 	calendars := s.Connections.Calendars()
 	for i, one := range calendars {
-		if !one.Old {
-			calendars[i].Problem = cmp.Or(one.Problem, trouble(used[one.Service()]))
-		}
+		calendars[i].Problem = cmp.Or(one.Problem, trouble(used[one.Service()]))
 	}
 	out := map[string]any{"mail": all, "calendars": calendars, "locked": errors.Is(problem, connect.ErrLocked)}
 	if problem != nil {
@@ -113,11 +109,6 @@ func (s *Server) removeMail(w http.ResponseWriter, r *http.Request) {
 	connected(w, s.Connections.Remove(r.PathValue("name")), map[string]string{})
 }
 
-func (s *Server) moveMail(w http.ResponseWriter, r *http.Request) {
-	left, err := s.Connections.Move(r.Context(), r.PathValue("name"))
-	connected(w, err, map[string]string{"left": left})
-}
-
 func (s *Server) findCalendars(w http.ResponseWriter, r *http.Request) {
 	if in, ok := accountIn[connect.Calendar](w, r); ok {
 		found, err := s.Connections.Find(r.Context(), in)
@@ -140,9 +131,4 @@ func (s *Server) changeCalendar(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) removeCalendar(w http.ResponseWriter, r *http.Request) {
 	connected(w, s.Connections.RemoveCalendar(r.PathValue("name")), map[string]string{})
-}
-
-func (s *Server) moveCalendar(w http.ResponseWriter, r *http.Request) {
-	left, err := s.Connections.MoveCalendar(r.Context(), r.PathValue("name"))
-	connected(w, err, map[string]string{"left": left})
 }

@@ -1,11 +1,11 @@
-// Package config reads the optional configuration file. It holds no secrets,
-// only the names of the variables that do.
+// Package config reads the optional configuration file, which holds no secrets,
+// only the names of the variables that do. It also checks the settings of the
+// calendars and mail accounts that are connected on the page.
 package config
 
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -39,26 +39,19 @@ const (
 
 // Calendar is one of the user's.
 type Calendar struct {
-	Name   string `toml:"-"`
-	Type   string `toml:"type"`
-	For    string `toml:"for"`
-	Access string `toml:"access"`
-	Ask    string `toml:"ask"` // empty if it can only be read
+	Name   string
+	Type   string
+	For    string
+	Access string
+	Ask    string // empty if it can only be read
 
-	// For Google.
-	ID     string `toml:"id"`
-	KeyEnv string `toml:"key_env"`
+	ID string // for Google
 
 	// For CalDAV.
-	URL         string `toml:"url"`
-	User        string `toml:"user"`
-	PasswordEnv string `toml:"password_env"`
-	Calendar    string `toml:"calendar"` // what it is called there
+	URL, User string
+	Calendar  string // what it is called there
 
-	// For a link, which is a secret itself.
-	URLEnv string `toml:"url_env"`
-
-	Secret string `toml:"-"` // what the variable for the key, password or link holds
+	Secret string // the key, password or link
 }
 
 // ReadOnly reports whether Daisy may never write to it.
@@ -78,25 +71,10 @@ var (
 	taken        = []string{"own", "shared", "g"}
 )
 
-// File is what the configuration file says, by name.
+// File is what the configuration file says.
 type File struct {
-	Calendars  []Calendar
-	Mail       []Mail
 	Alexandria *Alexandria // nil if it is not set up
-}
-
-// Variables returns every variable that is named in it, as often as it is.
-func (f File) Variables() (out []string) {
-	for _, c := range f.Calendars {
-		out = append(out, c.KeyEnv+c.PasswordEnv+c.URLEnv) // one of them is set
-	}
-	for _, m := range f.Mail {
-		out = append(out, m.PasswordEnv)
-	}
-	if f.Alexandria != nil {
-		out = append(out, f.Alexandria.KeyEnv)
-	}
-	return out
+	Unused     []string    // sections from before they were on the page
 }
 
 // Read reads the file. Anything it does not know is an error, so that a typing
@@ -114,32 +92,19 @@ func Read(path string, getenv func(string) string) (out File, err error) {
 		path = filepath.Join(home, rest)
 	}
 	var file struct {
-		Calendars  map[string]Calendar `toml:"calendars"`
-		Mail       map[string]Mail     `toml:"mail"`
-		Alexandria *Alexandria         `toml:"alexandria"`
+		Alexandria *Alexandria `toml:"alexandria"`
 	}
 	meta, err := toml.DecodeFile(path, &file)
 	if err != nil {
 		return out, err
 	}
-	if unknown := meta.Undecoded(); len(unknown) > 0 {
-		return out, fmt.Errorf("unknown setting %s", unknown[0])
-	}
-	for _, name := range slices.Sorted(maps.Keys(file.Calendars)) {
-		c := file.Calendars[name]
-		c.Name = name
-		if err := c.check(getenv); err != nil {
-			return File{}, fmt.Errorf("calendar %q: %w", name, err)
+	for _, key := range meta.Undecoded() {
+		if key[0] != "mail" && key[0] != "calendars" {
+			return out, fmt.Errorf("unknown setting %s", key)
 		}
-		out.Calendars = append(out.Calendars, c)
-	}
-	for _, name := range slices.Sorted(maps.Keys(file.Mail)) {
-		m := file.Mail[name]
-		m.Name = name
-		if err := m.check(getenv); err != nil {
-			return File{}, fmt.Errorf("mail %q: %w", name, err)
+		if section := "[" + key[0] + "]"; !slices.Contains(out.Unused, section) {
+			out.Unused = append(out.Unused, section)
 		}
-		out.Mail = append(out.Mail, m)
 	}
 	if file.Alexandria != nil {
 		if err := file.Alexandria.check(getenv); err != nil {
@@ -150,35 +115,10 @@ func Read(path string, getenv func(string) string) (out File, err error) {
 	return out, nil
 }
 
-func (c *Calendar) check(getenv func(string) string) error {
-	if err := c.Valid(); err != nil {
-		return err
-	}
-	if c.URLEnv != "" && c.Type != ICS {
-		return errors.New("url_env is for the type ics")
-	}
-	switch c.Type {
-	case Google:
-		if c.PasswordEnv != "" {
-			return errNotGoogle
-		}
-		return c.secret("key_env", c.KeyEnv, getenv)
-	case CalDAV:
-		if c.KeyEnv != "" {
-			return errNotCalDAV
-		}
-		return c.secret("password_env", c.PasswordEnv, getenv)
-	}
-	if c.KeyEnv+c.PasswordEnv != "" {
-		return errNotICS
-	}
-	return c.secret("url_env", c.URLEnv, getenv)
-}
-
 var (
-	errNotGoogle = errors.New("url, user, password_env and calendar are for the type caldav")
-	errNotCalDAV = errors.New("id and key_env are for the type google")
-	errNotICS    = errors.New("the type ics takes only url_env and for")
+	errNotGoogle = errors.New("url, user and calendar are for the type caldav")
+	errNotCalDAV = errors.New("id is for the type google")
+	errNotICS    = errors.New("the type ics takes only the link")
 )
 
 // Valid checks all but the secret, and fills in what was left out.
@@ -217,10 +157,7 @@ func (c *Calendar) place() error {
 			return errors.New("url, user and calendar are all needed")
 		}
 	case ICS:
-		if c.URL != "" {
-			return errors.New("a link is a secret: put it in a variable, and the name of that in url_env")
-		}
-		if c.ID+c.User+c.Calendar != "" {
+		if c.URL+c.ID+c.User+c.Calendar != "" {
 			return errNotICS
 		}
 	default:
@@ -253,11 +190,6 @@ func (c *Calendar) rules() error {
 		return errors.New(`ask must be "always", "smart" or "never"`)
 	}
 	return nil
-}
-
-func (c *Calendar) secret(setting, name string, getenv func(string) string) (err error) {
-	c.Secret, err = secret(setting, name, getenv)
-	return err
 }
 
 // secret reads the variable that a setting names.

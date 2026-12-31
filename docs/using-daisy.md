@@ -130,7 +130,7 @@ Later days have a heading of their own.
 - **The weather** is drawn at the bottom of the leaf, if she knows the kind of weather, the
   temperature, and the day's high and low. It fades from two hours old and is gone
   after six. Otherwise it is a plain card.
-- **A flight** from [TripIt](calendars.md#let-her-read-yours) is drawn as a ticket. With
+- **A flight** from [TripIt](calendars.md#links) is drawn as a ticket. With
   [flight tracking](connections.md#flights) it shows delays and the gate.
 - **A train** you picked in the [panel](connections.md#trains) is a ticket too.
 - Ask about an appointment further off and she can put that up too. The card follows
@@ -154,7 +154,7 @@ change to notes or events that comes out of either is proposed first.
 - **Approvals** keeps the record of what was asked and what became of it. Forgetting a
   message, note or event takes along what was proposed about it.
 - What you ask for in the chat yourself is done at once, except in your own calendars:
-  changes there need the tap, unless you [set otherwise](calendars.md#several-calendars).
+  changes there need the tap, unless you [set otherwise](calendars.md#when-a-change-needs-your-tap).
   Those made without a tap are listed here too.
 
 ## Attitude and settings

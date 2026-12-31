@@ -32,12 +32,10 @@ The other addresses are in [Getting started](getting-started.md).
 | `POST /api/connections/mail` | connect a mail account, if signing in works |
 | `PUT /api/connections/mail/ID` | change one, by its name; without a `password` it keeps the old one, for the same server and user only |
 | `DELETE /api/connections/mail/ID` | disconnect it and forget its password |
-| `POST /api/connections/mail/ID/move` | take it over from the configuration file |
 | `POST /api/connections/calendars/find` | sign in to a CalDAV server with a `url`, `user` and `secret`, and list the calendars there |
 | `POST /api/connections/calendars` | connect a calendar, if it can be read; `secret` is the password, link or key |
 | `PUT /api/connections/calendars/ID` | change one, by its name; without a `secret` it keeps the old one, for the same server and user only |
 | `DELETE /api/connections/calendars/ID` | disconnect it and forget its secret |
-| `POST /api/connections/calendars/ID/move` | take it over from the configuration file or variables |
 | `POST /api/connections/reset` | set a file that cannot be opened aside, and start with none |
 | `GET /api/signals` | 50 newest signals, such as asleep and awake |
 | `GET /api/proposals` | 100 newest proposals and what became of them |
