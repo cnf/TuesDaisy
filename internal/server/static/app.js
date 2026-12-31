@@ -1368,6 +1368,8 @@ function serviceItem(s) {
   li.append(make("span", "address", [s.for, s.on && s.detail].filter(Boolean).join(" · ")));
   if (!s.on) {
     li.append(make("span", "address", s.where || s.setting ? s.where || `set ${s.setting}` : "turn on under ☰ Timers, on each device"));
+    const links = [["How to set it up", s.guide], ["Website", s.website]].filter(([, address]) => address);
+    li.append(make("span", "address", ...links.flatMap(([text, address], i) => [i ? " · " : "", linkTo(text, address)])));
     return li;
   }
   const last = s.last_ok ? `last worked ${stampOf(s.last_ok)}` : "";

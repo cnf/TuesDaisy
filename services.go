@@ -19,12 +19,16 @@ import (
 	"tuesdaisy/internal/usage"
 )
 
+// guides is where the docs are. The main branch only has those of the last release.
+const guides = "https://github.com/cnf/TuesDaisy/blob/develop/docs/"
+
 const addCalendar = "add a calendar under ☰ Connections"
 
 // outsideServices lists those calendars.
 func outsideServices(all []assistant.Outside) (out []server.Service) {
 	one := server.Service{ID: google.Name, Name: "Google Calendar", For: "writing to your calendar",
-		Dashboard: "https://console.cloud.google.com/apis/dashboard", Setting: "TUESDAISY_GOOGLE_CALENDAR"}
+		Dashboard: "https://console.cloud.google.com/apis/dashboard", Setting: "TUESDAISY_GOOGLE_CALENDAR",
+		Guide: guides + "calendars.md#write-to-a-google-calendar", Website: "https://console.cloud.google.com/"}
 	if len(all) == 0 {
 		one.Setting, one.Where = "", addCalendar
 		return []server.Service{one}
@@ -55,7 +59,7 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 // mailServices lists the mail accounts.
 func mailServices(all []*mail.Account) (out []server.Service) {
 	if len(all) == 0 {
-		return []server.Service{{ID: "mail", Name: "Mail", For: "reading your mail", Where: "add an account under ☰ Connections"}}
+		return []server.Service{{ID: "mail", Name: "Mail", For: "reading your mail", Where: "add an account under ☰ Connections", Guide: guides + "mail.md#set-it-up"}}
 	}
 	for _, m := range all {
 		when := "only when you ask"
@@ -75,7 +79,7 @@ func mailServices(all []*mail.Account) (out []server.Service) {
 
 func dataService(c *alexandria.Client) server.Service {
 	out := server.Service{ID: "alexandria", Name: "Firecrawl Alexandria", For: "data for your questions", On: c != nil,
-		Dashboard: "https://www.firecrawl.dev/app", Setting: "TUESDAISY_CONFIG"}
+		Dashboard: "https://www.firecrawl.dev/app", Setting: "TUESDAISY_CONFIG", Guide: guides + "connections.md#alexandria", Website: "https://www.firecrawl.dev/"}
 	if c != nil {
 		out.Detail = fmt.Sprintf("up to %d credits a day and %d a month, then she asks", c.Daily, c.Monthly)
 	}
@@ -134,7 +138,7 @@ func services(asst *assistant.Assistant) []server.Service {
 		out = append(out, server.Service{ID: connect.FeedService + name, Name: "Calendar " + name, For: "reading your calendar", On: true})
 	}
 	if len(feeds) == 0 {
-		out = append(out, server.Service{ID: "calendar", Name: "Calendar links", For: "reading your calendars", Where: addCalendar})
+		out = append(out, server.Service{ID: "calendar", Name: "Calendar links", For: "reading your calendars", Where: addCalendar, Guide: guides + "calendars.md#connect-your-calendars"})
 	}
 	crawl := asst.Web.FirecrawlURL != ""
 	if !crawl {
@@ -143,15 +147,18 @@ func services(asst *assistant.Assistant) []server.Service {
 	out = append(append(out, outsideServices(links.Outside)...), mailServices(links.Mail)...)
 	return append(out,
 		server.Service{ID: "brave", Name: "Brave", For: "searching the web", On: asst.Web.CanSearch(),
-			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY"},
-		server.Service{ID: "firecrawl", Name: "Firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL"},
+			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY", Guide: guides + "connections.md#web", Website: "https://brave.com/search/api/"},
+		server.Service{ID: "firecrawl", Name: "Firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL",
+			Guide: guides + "connections.md#web", Website: "https://docs.firecrawl.dev/contributing/self-host"},
 		dataService(asst.Data),
 		server.Service{ID: server.FlightService, Name: "FlightByte", For: "flight delays and gates", On: asst.Flights != nil,
-			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY"},
-		server.Service{ID: "transitous", Name: "Transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS"},
+			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY", Guide: guides + "connections.md#flights", Website: "https://flightbyte.dev/"},
+		server.Service{ID: "transitous", Name: "Transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
+			Guide: guides + "connections.md#trains", Website: "https://transitous.org/"},
 		server.Service{ID: "home", Name: "Home Assistant", For: "whether you sleep and are at home", On: asst.Home != nil, Detail: homeHost,
-			Dashboard: homeRoot, Setting: "TUESDAISY_HOME_ASSISTANT_URL"},
-		server.Service{ID: server.PushService, Name: "Notifications", For: "messages to your devices"},
+			Dashboard: homeRoot, Setting: "TUESDAISY_HOME_ASSISTANT_URL", Guide: guides + "connections.md#home-assistant", Website: "https://www.home-assistant.io/"},
+		server.Service{ID: server.PushService, Name: "Notifications", For: "messages to your devices", Guide: guides + "getting-started.md#turn-on-notifications"},
 		server.Service{ID: "tailscale", Name: "Tailscale", For: "reaching Daisy from your devices", On: tailscale != "", Detail: tailscale,
-			Dashboard: "https://login.tailscale.com/admin/machines", Setting: "TUESDAISY_TAILSCALE", Uncounted: true})
+			Dashboard: "https://login.tailscale.com/admin/machines", Setting: "TUESDAISY_TAILSCALE", Uncounted: true,
+			Guide: guides + "getting-started.md#use-it-from-your-phone", Website: "https://tailscale.com/"})
 }
