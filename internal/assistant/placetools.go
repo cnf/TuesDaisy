@@ -28,13 +28,14 @@ var (
 	placeAdd = tool("place_add", "Keep a place the user wants to go to some day, or liked. It is looked up on the map, and pinned if the name and town fit. One place per call.",
 		`"name":{"type":"string","description":"what it is called there, without the town"},"town":{"type":"string"},"country":{"type":"string"},`+
 			`"notes":{"type":"string","description":"why they want to go, tips, that they have been before; only what they said"},"tags":{"type":"string","description":"a few, with commas, such as food, books"},`+
-			`"visited":{"type":"string","description":"yyyy-mm-dd, the day they were there; today if they are there now; leave out if they have yet to go or gave no day"}`, `"name"`)
+			`"visited":{"type":"string","description":"yyyy-mm-dd, the day they were there; today if they are there now; leave out if they have yet to go or gave no day"},"here":{"type":"boolean","description":"it is where they are now, as the app knows"}`, `"name"`)
 	placeChange = tool("place_change", "Change a place of the user, by its id from place_list. Pass only what changes; none empties it. To erase one, use forget.",
 		`"id":{"type":"string"},"name":{"type":"string"},"town":{"type":"string"},"country":{"type":"string"},"notes":{"type":"string","description":"the whole new text"},"tags":{"type":"string"},`+
 			`"visited":{"type":"string","description":"yyyy-mm-dd, the day they were there"},"url":{"type":"string","description":"a link about it"},`+
 			`"find":{"type":"string","description":"name and town to look up on the map; it is pinned at the first match"}`, `"id"`)
+	townTool  = tool("town_here", "The town the user is in, if they told the app where they are. Only for an answer that needs it.", ``, ``)
 	placeLook = tool("place_list", "Look at the places the user wants to go to, or has been. By words, or near a town.",
-		`"query":{"type":"string","description":"words that must all be in it: a town, a country, a tag, a kind"},"near":{"type":"string","description":"a town, with its country"},`+
+		`"query":{"type":"string","description":"words that must all be in it: a town, a country, a tag, a kind"},"near":{"type":"string","description":"a town, with its country, or here for where they are"},`+
 			`"km":{"type":"integer","description":"how far from there, 25 if omitted"},"status":{"type":"string","enum":["to_see","seen","all"],"description":"seen: where they have been, latest first; to_see if omitted"}`, ``)
 )
 
@@ -92,13 +93,20 @@ func pinned(p store.Place) bool { return p.Lat != 0 || p.Lon != 0 }
 
 // askMap looks a place up. What was in a mail must not get out that way.
 func (a *Assistant) askMap(ctx context.Context, t *turn, text string) ([]places.Match, error) {
-	if t.readMail {
-		return nil, errors.New("the map is closed after reading mail")
-	}
-	if t.placeFinds++; t.placeFinds > maxPlaceFinds {
-		return nil, fmt.Errorf("at most %d lookups on the map per message", maxPlaceFinds)
+	if err := t.mayAskMap(); err != nil {
+		return nil, err
 	}
 	return a.Places.Find(ctx, text)
+}
+
+func (t *turn) mayAskMap() error {
+	if t.readMail {
+		return errors.New("the map is closed after reading mail")
+	}
+	if t.placeFinds++; t.placeFinds > maxPlaceFinds {
+		return fmt.Errorf("at most %d lookups on the map per message", maxPlaceFinds)
+	}
+	return nil
 }
 
 func placeWhere(p store.Place) string {
@@ -142,6 +150,23 @@ func (a *Assistant) planPlace(ctx context.Context, t *turn, in input) (out alter
 	if err != nil {
 		return out, err
 	}
+	about, err := a.pinNew(ctx, t, &p, in.Here)
+	if err != nil {
+		return out, err
+	}
+	if i := slices.IndexFunc(all, func(o store.Place) bool {
+		return fold(o.Name) == fold(p.Name) && (o.Area == "" || p.Area == "" || fold(o.Area) == fold(p.Area))
+	}); i >= 0 {
+		return out, fmt.Errorf("that is there already, as %s: %s. Use place_change to add to it", all[i].ID, placeText(all[i]))
+	}
+	return alteration{change: store.Change{AddPlaces: []store.Place{p}}, done: "kept under Places as " + p.ID + "; " + about, text: "Keep the place: " + placeText(p)}, a.cleanPlace(&p)
+}
+
+// pinNew finds a new place on the map, and tells the model how that went.
+func (a *Assistant) pinNew(ctx context.Context, t *turn, p *store.Place, here bool) (string, error) {
+	if here {
+		return a.pinHere(ctx, t, p)
+	}
 	town := p.Area
 	about := "it is not pinned on the map: nothing there fits for sure"
 	found, err := a.askMap(ctx, t, oneLine(p.Name+" "+p.Area+" "+p.Country))
@@ -149,7 +174,7 @@ func (a *Assistant) planPlace(ctx context.Context, t *turn, in input) (out alter
 		about = "it is not pinned on the map: " + err.Error()
 	}
 	if i := closest(found, p.Name, town); i >= 0 {
-		pin(&p, found[i])
+		pin(p, found[i])
 		about = "pinned on the map at '" + found[i].Name + "', " + p.Address + "; say so if that may be another place"
 	} else if len(found) > 0 {
 		var near []string
@@ -158,12 +183,7 @@ func (a *Assistant) planPlace(ctx context.Context, t *turn, in input) (out alter
 		}
 		about += ". The map has: " + strings.Join(near, "; ") + ". If one is meant, use place_change with find"
 	}
-	if i := slices.IndexFunc(all, func(o store.Place) bool {
-		return fold(o.Name) == fold(p.Name) && (o.Area == "" || p.Area == "" || fold(o.Area) == fold(p.Area))
-	}); i >= 0 {
-		return out, fmt.Errorf("that is there already, as %s: %s. Use place_change to add to it", all[i].ID, placeText(all[i]))
-	}
-	return alteration{change: store.Change{AddPlaces: []store.Place{p}}, done: "kept under Places as " + p.ID + "; " + about, text: "Keep the place: " + placeText(p)}, a.cleanPlace(&p)
+	return about, nil
 }
 
 func (a *Assistant) planPlaceChange(ctx context.Context, t *turn, in input) (out alteration, err error) {
@@ -215,17 +235,29 @@ func distance(lat1, lon1, lat2, lon2 float64) float64 {
 	return 2 * radius * math.Asin(math.Sqrt(min(h, 1)))
 }
 
+// centre is where to look from: a town, or where the user is.
+func (a *Assistant) centre(ctx context.Context, t *turn, near string) (at places.Match, label string, err error) {
+	if strings.EqualFold(strings.TrimSpace(near), hereWord) {
+		p, err := a.position()
+		return places.Match{Lat: p.lat, Lon: p.lon}, "where they are", err
+	}
+	found, err := a.askMap(ctx, t, near)
+	if err != nil {
+		return at, "", err
+	}
+	if len(found) == 0 {
+		return at, "", fmt.Errorf("the map has no %q; try place_list with query", near)
+	}
+	return found[0], found[0].Name + ", " + found[0].Address, nil
+}
+
 // around keeps the places near a town, closest first. Those that are not on the
 // map count if they are in that town.
 func (a *Assistant) around(ctx context.Context, t *turn, all []store.Place, near string, km int) ([]store.Place, map[string]float64, string, error) {
-	found, err := a.askMap(ctx, t, near)
+	at, label, err := a.centre(ctx, t, near)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	if len(found) == 0 {
-		return nil, nil, "", fmt.Errorf("the map has no %q; try place_list with query", near)
-	}
-	at := found[0]
 	if km <= 0 {
 		km = usualKm
 	}
@@ -243,7 +275,7 @@ func (a *Assistant) around(ctx context.Context, t *turn, all []store.Place, near
 		}
 	}
 	slices.SortStableFunc(out, func(x, y store.Place) int { return cmp.Compare(far[x.ID], far[y.ID]) })
-	return out, far, fmt.Sprintf("Within %d km of %s, %s:\n", km, at.Name, at.Address), nil
+	return out, far, fmt.Sprintf("Within %d km of %s:\n", km, label), nil
 }
 
 // byStatus keeps the places to see, those seen with the latest first, or all. It

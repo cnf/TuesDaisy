@@ -224,7 +224,7 @@ func (a *Assistant) choiceLines() (string, error) {
 	if c.Kind == "results" {
 		return "In the panel now: '" + c.Title + "', from an earlier reply.\n", nil
 	}
-	return "In the panel now: trains to pick from, looked up " + c.AsOf.Local().Format(stamp) + ":\n" + c.lines(), nil
+	return "In the panel now: trains to pick from, looked up " + c.AsOf.In(a.Now().Location()).Format(stamp) + ":\n" + c.lines(), nil
 }
 
 func (c *Choice) lines() string {

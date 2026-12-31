@@ -68,7 +68,7 @@ func (a *Assistant) signalLines() (string, error) {
 	var b strings.Builder
 	for _, s := range last {
 		if slices.Contains(sources, s.Source) {
-			b.WriteString("- " + s.Name + " since " + s.At.Local().Format(stamp) + " (" + s.Source + ")\n")
+			b.WriteString("- " + s.Name + " since " + s.At.In(a.Now().Location()).Format(stamp) + " (" + s.Source + ")\n")
 		}
 	}
 	if b.Len() == 0 {

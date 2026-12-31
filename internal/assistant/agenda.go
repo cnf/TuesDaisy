@@ -198,6 +198,9 @@ func checkRepeat(e *store.Event, start time.Time, allDay bool) (err error) {
 	if e.Remind && allDay {
 		return errors.New("a reminder needs an event with a start time")
 	}
+	if !allDay {
+		start = start.In(calendar.ZoneOf(*e))
+	}
 	if e.Repeat != "" {
 		e.Repeat, err = calendar.CleanRule(e.Repeat, start)
 	}
@@ -251,7 +254,11 @@ func without(old store.Event, date string, now time.Time) (series, one store.Eve
 	}
 	series, one = old, old
 	series.ID, series.Created = store.NewID("e"), now.UTC().Truncate(time.Millisecond)
-	series.Skip = strings.TrimPrefix(old.Skip+","+date, ",")
+	skip := date
+	if !found[i].AllDay {
+		skip = found[i].Start.In(calendar.ZoneOf(old)).Format(time.DateOnly)
+	}
+	series.Skip = strings.TrimPrefix(old.Skip+","+skip, ",")
 	one.Repeat, one.Skip = "", ""
 	if found[i].AllDay {
 		one.Start, one.End = date, found[i].End.AddDate(0, 0, -1).Format(time.DateOnly)
@@ -283,6 +290,7 @@ func (a *Assistant) addEvent(t *turn, in input) (alteration, error) {
 	if err := setReminder(&wanted, in.RemindBefore); err != nil {
 		return alteration{}, err
 	}
+	wanted.Zone = zoneName(now.Location())
 	e, err := checkEvent(wanted, now.Location())
 	if err != nil {
 		return alteration{}, err
@@ -299,6 +307,7 @@ func (a *Assistant) addEvent(t *turn, in input) (alteration, error) {
 // edited applies what a model wants different about an event.
 func edited(old store.Event, in input, loc *time.Location) (store.Event, error) {
 	e := old
+	e.Zone = zoneAfter(old, in, loc)
 	if in.Title != "" {
 		e.Title = in.Title
 	}

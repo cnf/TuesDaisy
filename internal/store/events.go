@@ -29,6 +29,7 @@ type Event struct {
 	Reason       string    `json:"reason,omitempty"`
 	Retired      time.Time `json:"retired_at,omitzero"`
 	RetireReason string    `json:"retire_reason,omitempty"`
+	Zone         string    `json:"zone,omitempty"` // time zone it repeats in; none for that of the server
 }
 
 // Series is the UID of the repeating event that a moved occurrence came from,
@@ -39,8 +40,8 @@ func Series(uid string) string {
 }
 
 func putEvent(x execer, e Event) (bool, error) {
-	return inserted(x.Exec("INSERT INTO events (id, uid, calendar, title, location, starts, ends, tentative, created, source, reason, retired, retire_reason, repeats, skips, remind, lead) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		e.ID, e.UID, e.Calendar, e.Title, e.Location, e.Start, e.End, e.Tentative, millis(e.Created), e.Source, e.Reason, millis(e.Retired), e.RetireReason, e.Repeat, e.Skip, e.Remind, e.Lead))
+	return inserted(x.Exec("INSERT INTO events (id, uid, calendar, title, location, starts, ends, tentative, created, source, reason, retired, retire_reason, repeats, skips, remind, lead, zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		e.ID, e.UID, e.Calendar, e.Title, e.Location, e.Start, e.End, e.Tentative, millis(e.Created), e.Source, e.Reason, millis(e.Retired), e.RetireReason, e.Repeat, e.Skip, e.Remind, e.Lead, e.Zone))
 }
 
 // PutEvent inserts an existing event (restore). It reports false if present.
@@ -48,7 +49,7 @@ func (s *Store) PutEvent(e Event) (bool, error) { return putEvent(s.db, e) }
 
 // Events returns all event versions, retired ones included, oldest first.
 func (s *Store) Events() (out []Event, err error) {
-	rows, err := s.db.Query("SELECT id, uid, calendar, title, location, starts, ends, tentative, created, source, reason, retired, retire_reason, repeats, skips, remind, lead FROM events ORDER BY created, n")
+	rows, err := s.db.Query("SELECT id, uid, calendar, title, location, starts, ends, tentative, created, source, reason, retired, retire_reason, repeats, skips, remind, lead, zone FROM events ORDER BY created, n")
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +58,7 @@ func (s *Store) Events() (out []Event, err error) {
 	for rows.Next() {
 		var e Event
 		var created, retired int64
-		if err := rows.Scan(&e.ID, &e.UID, &e.Calendar, &e.Title, &e.Location, &e.Start, &e.End, &e.Tentative, &created, &e.Source, &e.Reason, &retired, &e.RetireReason, &e.Repeat, &e.Skip, &e.Remind, &e.Lead); err != nil {
+		if err := rows.Scan(&e.ID, &e.UID, &e.Calendar, &e.Title, &e.Location, &e.Start, &e.End, &e.Tentative, &created, &e.Source, &e.Reason, &retired, &e.RetireReason, &e.Repeat, &e.Skip, &e.Remind, &e.Lead, &e.Zone); err != nil {
 			return nil, err
 		}
 		e.Created, e.Retired = fromMillis(created), fromMillis(retired)

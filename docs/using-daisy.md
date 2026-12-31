@@ -134,6 +134,14 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
 - **Find** sends what you typed to [Photon](https://photon.komoot.io/), a free service with data from OpenStreetMap. So does
   Daisy, with the name and town, when she adds a place or looks near a town. Your notes do not go there, and after reading
   mail she does not ask it anything.
+- **I'm here:** tap it and your device asks whether the page may see where you are. You get your places within 25 km, and
+  **Keep this spot** to add one. It takes one reading per tap and does not follow you.
+  - Daisy can then answer "what is near me?" and "keep this place". The model gets names and rough distances, and the town
+    if an answer needs it, never the position.
+  - The position is held in memory for 4 hours, or until you tap **Forget where I am** or she restarts. It is not in the
+    chat or in backups. A place you keep has its own position, like any other.
+  - Photon gets the position to about a kilometre to find the town, and the exact one only when you tap **Keep this spot**.
+  - Browsers allow it only over HTTPS, or on the machine Daisy runs on.
 - **Before a trip:** if your calendar takes you within about 25 km of a place you still want to see, today or in the next
   two days, she says so in the [morning brief](#morning-brief), once per trip. Tell her your home town ("I live in Ghent"),
   so that she knows what is a trip.
@@ -143,6 +151,15 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
     destinations of flights are sent, and other events count only if they name the town of a place.
 - She always sees how many places you have in each country, and looks up the rest when she needs it.
 - After reading the web or mail, or on her own, a change to your places needs [your tap](#approvals).
+
+## Time zones
+
+Daisy goes by the clock of the device you use. When you open the page or send a message, it tells her the time zone, not
+your location. So after a flight the brief, your day and the times she gives are local, once you have opened the page there.
+
+- **Reminders and appointments** stay at the same moment, and show in local time.
+- **What repeats** keeps to the time zone it was made in: every day at 15:00 in Brussels is 14:00 in London.
+- A page that is just left open on another device changes nothing.
 
 ## Morning brief
 

@@ -156,7 +156,7 @@ func (a *Assistant) ownCards(now time.Time) ([]Card, error) {
 }
 
 // cardLines tells the model which of its cards are up.
-func cardLines(cards []Card) string {
+func cardLines(cards []Card, loc *time.Location) string {
 	if len(cards) == 0 {
 		return ""
 	}
@@ -171,9 +171,9 @@ func cardLines(cards []Card) string {
 			b.WriteString(" " + tripText(*c.Trip))
 		}
 		if !c.AsOf.IsZero() {
-			b.WriteString(" (as of " + c.AsOf.Local().Format(stamp) + ")")
+			b.WriteString(" (as of " + c.AsOf.In(loc).Format(stamp) + ")")
 		}
-		b.WriteString(", until " + c.Expires.Local().Format(stamp) + "\n")
+		b.WriteString(", until " + c.Expires.In(loc).Format(stamp) + "\n")
 	}
 	return b.String()
 }

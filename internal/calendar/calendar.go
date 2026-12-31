@@ -315,7 +315,7 @@ func (f *Feeds) Problem(now time.Time) string {
 			return "The user's calendar" + one.label() + " could not be read, so do not assume they are free."
 		}
 		if now.Sub(read) > staleAfter {
-			return "The user's calendar" + one.label() + " was last read " + read.Local().Format("2006-01-02 15:04") + " and may be out of date."
+			return "The user's calendar" + one.label() + " was last read " + read.In(now.Location()).Format("2006-01-02 15:04") + " and may be out of date."
 		}
 	}
 	return ""

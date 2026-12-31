@@ -234,9 +234,7 @@ func library() (*alexandria.Client, error) {
 // models are the one that answers and the one that tidies up.
 func models() (chat, tidy *model.Client, err error) {
 	set := func(name, effort string) (*model.Client, error) {
-		c := &model.Client{URL: os.Getenv("TUESDAISY_MODEL_URL"), Model: name, Key: os.Getenv("TUESDAISY_API_KEY"), Effort: os.Getenv(effort),
-			// One session per day of the user's, so a router can tell them apart.
-			Session: func() string { return "tuesdaisy-" + assistant.Today(time.Now()) }}
+		c := &model.Client{URL: os.Getenv("TUESDAISY_MODEL_URL"), Model: name, Key: os.Getenv("TUESDAISY_API_KEY"), Effort: os.Getenv(effort)}
 		if err := model.CheckEffort(c.Effort); err != nil {
 			return nil, fmt.Errorf("%s %w", effort, err)
 		}
@@ -318,6 +316,13 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		Places:  places.New(""),
 		Flights: flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
 		Home:    hass}
+	if err := asst.LoadZone(); err != nil {
+		log.Printf("time zone: %v", err) // the page tells it again
+	}
+	asst.Now = func() time.Time { return time.Now().In(asst.Zone()) }
+	// One session per day of the user's, so a router can tell them apart.
+	client.Session = func() string { return "tuesdaisy-" + assistant.Today(asst.Now()) }
+	tidy.Session = client.Session
 	meter := count(asst, db)
 	client.Transport = meter.Transport("model")
 	tidy.Transport = client.Transport

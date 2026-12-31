@@ -145,7 +145,7 @@ func TestDamagedBackupRestoresNothing(t *testing.T) {
 	for name, bad := range map[string]string{
 		"no end line":    strings.Join(lines[:3], ""),
 		"record missing": lines[0] + lines[1] + lines[3],
-		"newer version":  strings.Replace(string(data), `"version":17`, `"version":18`, 1),
+		"newer version":  strings.Replace(string(data), `"version":18`, `"version":19`, 1),
 		"cut mid-line":   string(data[:len(data)-20]),
 	} {
 		b := open(t, t.TempDir())
@@ -236,7 +236,7 @@ func TestNotesAndCleanupsRoundTrip(t *testing.T) {
 	change := store.Change{
 		Add:       []store.Note{{ID: "n1", Kind: "fact", Text: "old", Created: at, Source: m.ID}, {ID: "n2", Kind: "open", Text: "new", Created: at, Until: "2027-07-01"}},
 		Retire:    []store.Retirement{{ID: "n1", ReplacedBy: "n2", Reason: "changed"}},
-		AddEvents: []store.Event{{ID: "e1", UID: "e1", Calendar: "own", Title: "t", Start: "2027-06-19T09:00:00Z", End: "2027-06-19T09:00:00Z", Repeat: "FREQ=DAILY", Skip: "2027-06-20", Remind: true, Lead: 5, Created: at}},
+		AddEvents: []store.Event{{ID: "e1", UID: "e1", Calendar: "own", Title: "t", Start: "2027-06-19T09:00:00Z", End: "2027-06-19T09:00:00Z", Repeat: "FREQ=DAILY", Skip: "2027-06-20", Remind: true, Lead: 5, Zone: "Europe/London", Created: at}},
 		AddTodos:  []store.Todo{{ID: "i1", List: "todo", Text: "milk", Due: "2027-06-20", Created: at, Source: m.ID, Done: at}, {ID: "i2", List: "Work", Text: "x", Created: at, Removed: at}},
 		Cleanup:   &store.Cleanup{ID: "c1", At: at, Cause: "night", Through: m.At, Added: 2},
 	}

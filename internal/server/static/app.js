@@ -1068,7 +1068,8 @@ async function exchange(what, path, content) {
 
 // deliver sends a message, also one that may have arrived already: the server
 // knows it by its key.
-const deliver = (m) => exchange(m, "api/messages", m);
+const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const deliver = (m) => exchange(m, "api/messages", { ...m, zone: zoneHere() });
 const answerAgain = (id) => exchange(id, `api/messages/${encodeURIComponent(id)}/retry`, {});
 
 $("compose").addEventListener("submit", (event) => {
@@ -1628,6 +1629,55 @@ function placeFinder() {
   return li;
 }
 
+// whereAmI asks the device, which asks the user.
+const whereAmI = () => new Promise((done, failed) => {
+  if (!window.isSecureContext || !navigator.geolocation) return failed(new Error("This only works over HTTPS, or on the machine Daisy runs on."));
+  navigator.geolocation.getCurrentPosition((p) => done({ lat: p.coords.latitude, lon: p.coords.longitude }),
+    (err) => failed(new Error(err.code === 1 ? "This device does not let the page see where you are." : "This device could not tell where you are.")),
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+});
+
+const farText = (km) => (km < 1 ? `${Math.max(50, Math.round(km * 20) * 50)} m` : `${Math.round(km)} km`);
+
+// spotFinder offers what the map has right here, to keep one.
+async function spotFinder(li, at) {
+  const here = { ...at, visited: day(new Date(dayStart(new Date()))) };
+  const self = button("Enter it yourself", () => li.replaceChildren(placeForm(here)));
+  try {
+    const { matches } = await api("api/here/spots");
+    li.replaceChildren(make("ol", "closed", ...matches.map((m) => matchItem({ ...m, visited: here.visited }, li)), make("li", "", self),
+      make("li", "address", outside("Map data from OpenStreetMap", "https://www.openstreetmap.org/copyright"))));
+  } catch (err) {
+    li.replaceChildren(make("span", "state bad", err.message), self);
+  }
+}
+
+// hereItem shows what is near, on the user's tap. No model is involved.
+function hereItem() {
+  const li = make("li", ""), start = button("I'm here", async () => {
+    start.disabled = true;
+    try {
+      const at = await whereAmI();
+      const { near } = await sendJSON("api/here", "POST", at);
+      const keep = make("li", "fetched");
+      keep.append(button("Keep this spot", () => spotFinder(keep, at)));
+      li.replaceChildren(make("ol", "closed", make("li", "listname", near.length ? "Near you" : "None of your places is near"),
+        ...near.map((p) => make("li", p.visited ? "fetched past" : "fetched", make("b", "", p.name),
+          make("span", "address", `${farText(p.km)}${p.visited ? `, been there on ${p.visited}` : ""}`), make("div", "choice", outside("Map", mapLink(p))))),
+        keep, make("li", "", button("Forget where I am", async () => {
+          await api("api/here", { method: "DELETE" }).catch((err) => (statusLine.textContent = err.message));
+          start.disabled = false;
+          li.replaceChildren(start);
+        }))));
+    } catch (err) {
+      start.disabled = false;
+      li.replaceChildren(start, make("span", "state bad", err.message));
+    }
+  });
+  li.append(start);
+  return li;
+}
+
 function placeItem(p) {
   const li = make("li", p.visited ? "fetched past" : "fetched", make("b", "", p.name), make("span", "address", placeLine(p)));
   if (p.notes) li.append(make("span", "notes", p.notes));
@@ -1668,7 +1718,7 @@ function placeItems(all) {
 async function showPlaces() {
   try {
     const { places } = await api("api/places");
-    const list = make("ol", "closed"), filter = lineField(placeFilter, "Filter: a town, a tag, a word"), top = [placeFinder()];
+    const list = make("ol", "closed"), filter = lineField(placeFilter, "Filter: a town, a tag, a word"), top = [placeFinder(), hereItem()];
     const draw = () => list.replaceChildren(...placeItems(places));
     filter.setAttribute("aria-label", "Filter");
     filter.addEventListener("input", () => { placeFilter = filter.value; draw(); });
@@ -2027,6 +2077,14 @@ function poll() {
   if (pending === null && !document.hidden) refresh().catch(drift);
 }
 document.addEventListener("visibilitychange", poll);
+
+// tellZone says where this device's clock is when the page is opened or comes into
+// view. A page that is just left open somewhere says nothing.
+function tellZone() {
+  if (!document.hidden) sendJSON("api/zone", "POST", { zone: zoneHere() }).catch(() => {});
+}
+document.addEventListener("visibilitychange", tellZone);
+tellZone();
 setInterval(poll, 10000);
 
 refresh({ stick: true }).catch((err) => (statusLine.textContent = err.message));

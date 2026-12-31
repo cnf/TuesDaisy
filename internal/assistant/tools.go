@@ -64,7 +64,7 @@ var tools = []json.RawMessage{
 	scheduleTool,
 	cancelTool,
 	todoAdd, todoChange, todoLook,
-	placeAdd, placeChange, placeLook,
+	placeAdd, placeChange, placeLook, townTool,
 }
 
 // input holds the arguments of any tool.
@@ -132,6 +132,7 @@ type input struct {
 	Visited      string          `json:"visited"`
 	Find         string          `json:"find"`
 	Near         string          `json:"near"`
+	Here         bool            `json:"here"`
 	Km           int             `json:"km"`
 }
 
@@ -221,7 +222,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list", "todo_list", "place_list":
+	case "calendar_list", "todo_list", "place_list", "town_here":
 		return a.lookThrough(ctx, t, name, in)
 	case "show_card":
 		return a.showCard(t, in)
@@ -289,7 +290,7 @@ func (a *Assistant) search(t *turn, query string) (string, error) {
 		if len(content) > searchChars {
 			content = append(content[:searchChars], '…')
 		}
-		fmt.Fprintf(&b, "[%s | %s | %s] %s\n", m.At.Local().Format(stamp), t.ref(m.ID), m.Role, string(content))
+		fmt.Fprintf(&b, "[%s | %s | %s] %s\n", m.At.In(a.Now().Location()).Format(stamp), t.ref(m.ID), m.Role, string(content))
 	}
 	if b.Len() == 0 {
 		return "nothing found", nil
