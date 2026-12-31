@@ -31,11 +31,10 @@ in
     tailscale = optional "Name of the machine to join your tailnet as, with sign-in. Off if null.";
     firecrawlUrl = optional "Address of Firecrawl, to read web pages instead of the built-in reader.";
     trains = optional "Service that finds trains: transitous. Off if null.";
-    googleCalendar = optional "ID of the Google calendar to write to. Needs the secret TUESDAISY_GOOGLE_KEY.";
     configFile = mkOption {
       type = types.nullOr (types.either types.path types.str);
       default = null;
-      description = "Configuration file, for several calendars. A path is copied to the world-readable Nix store; the file holds no secrets.";
+      description = "Configuration file, for Alexandria. A path is copied to the world-readable Nix store; the file holds no secrets.";
     };
     homeAssistant = {
       url = optional "Address of Home Assistant. Needs the secret TUESDAISY_HOME_ASSISTANT_TOKEN.";
@@ -64,7 +63,6 @@ in
         TUESDAISY_TAILSCALE = cfg.tailscale;
         TUESDAISY_FIRECRAWL_URL = cfg.firecrawlUrl;
         TUESDAISY_TRAINS = cfg.trains;
-        TUESDAISY_GOOGLE_CALENDAR = cfg.googleCalendar;
         TUESDAISY_CONFIG = if cfg.configFile == null then null else "${cfg.configFile}";
         TUESDAISY_HOME_ASSISTANT_URL = cfg.homeAssistant.url;
         TUESDAISY_HOME_ASSISTANT_SLEEP = cfg.homeAssistant.sleep;

@@ -70,7 +70,7 @@ Only `key_env` is required; the rest shows what you get without it.
 With a key from [FlightByte](https://flightbyte.dev) in `TUESDAISY_FLIGHTBYTE_KEY`, Daisy
 knows about delays and gates. The free plan is enough and needs no card.
 
-- **Your flights** in a [TripIt link](calendars.md#let-her-read-yours) are followed from a
+- **Your flights** in a [TripIt link](calendars.md#links) are followed from a
   day ahead, more often as they get closer. The ticket shows the new times, the gate, the
   baggage belt and when that was last checked.
 - **You get a message** for a cancellation, a diversion, a delay that changes by 15 minutes

@@ -16,11 +16,15 @@ import (
 
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
+	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/config"
+	"tuesdaisy/internal/connect"
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/google/googletest"
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
+	"tuesdaisy/internal/usage"
 	"tuesdaisy/internal/web"
 )
 
@@ -33,9 +37,9 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	host := strings.TrimPrefix(outside.URL, "http://")
 	for name, value := range map[string]string{
 		"TUESDAISY_MODEL_URL": "http://me:hush@" + host + "/hush/v1", "TUESDAISY_MODEL": "m", "TUESDAISY_API_KEY": "hush",
-		"TUESDAISY_CALENDAR_URL": "TripIt=" + outside.URL + "/hush.ics," + outside.URL + "/hush2.ics", "TUESDAISY_FIRECRAWL_URL": outside.URL + "/?key=hush",
+		"TUESDAISY_FIRECRAWL_URL": outside.URL + "/?key=hush",
 		"TUESDAISY_BRAVE_API_KEY": "hush", "TUESDAISY_FLIGHTBYTE_KEY": "hush", "TUESDAISY_HOME_ASSISTANT_URL": outside.URL + "/hush",
-		"TUESDAISY_HOME_ASSISTANT_TOKEN": "hush", "TUESDAISY_HOME_ASSISTANT_SLEEP": "a.b=hush", "TUESDAISY_GOOGLE_KEY": "", "TUESDAISY_GOOGLE_CALENDAR": "", "TUESDAISY_CONFIG": "",
+		"TUESDAISY_HOME_ASSISTANT_TOKEN": "hush", "TUESDAISY_HOME_ASSISTANT_SLEEP": "a.b=hush", "TUESDAISY_CONFIG": "",
 	} {
 		t.Setenv(name, value)
 	}
@@ -46,10 +50,13 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	arch := &archive.Archive{Store: db, Dir: dir, Journal: filepath.Join(dir, "forget.jsonl")}
-	asst, _, err := newAssistant(db, arch)
+	asst, meter, err := newAssistant(db, arch)
 	if err != nil {
 		t.Fatal(err)
 	}
+	links := assistant.Connections{Calendars: calendar.NewFeeds("TripIt=" + outside.URL + "/hush.ics," + outside.URL + "/hush2.ics")}
+	countConnections(meter, links)
+	asst.Connect(links)
 	if err := asst.Connected().Calendars.Refresh(t.Context(), asst.Now()); err == nil {
 		t.Fatal("the calendars were read")
 	}
@@ -110,114 +117,67 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	}
 }
 
-func TestWritableCalendars(t *testing.T) {
+func TestCalendarServices(t *testing.T) {
 	fake, _ := googletest.New(t)
-	path := filepath.Join(t.TempDir(), "config.toml")
-	set := func(id, text string) {
+	show := func(c config.Calendar) (assistant.Outside, server.Service) {
 		t.Helper()
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		if err := c.Valid(); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("TUESDAISY_CONFIG", path)
-		t.Setenv("TUESDAISY_GOOGLE_KEY", fake.Key)
-		t.Setenv("TUESDAISY_GOOGLE_CALENDAR", id)
-	}
-	one := func(name, id, more string) string {
-		return "[calendars." + name + "]\ntype = \"google\"\nid = \"" + id + "\"\nkey_env = \"TUESDAISY_GOOGLE_KEY\"\nfor = \"x\"\n" + more
-	}
-	set("a", one("family", "b", "ask = \"never\"\n"))
-	_, got, err := calendars()
-	if err != nil || len(got) != 2 || got[0].Name != "google" || got[0].Direct || got[1].Name != "family" || !got[1].Direct {
-		t.Fatal(got, err)
-	}
-	set("", one("family", "b", ""))
-	if _, got, err := calendars(); err != nil || len(got) != 1 || got[0].Direct {
-		t.Fatal(got, err)
-	}
-	for _, text := range []string{one("family", "a", ""), one("google", "b", "")} {
-		set("a", text)
-		if _, _, err := calendars(); err == nil || !strings.Contains(err.Error(), "twice") {
+		o, err := connect.Outside(c)
+		if err != nil {
 			t.Fatal(err)
 		}
+		return o, outsideServices([]assistant.Outside{o})[0]
 	}
-	t.Setenv("DAV_PASSWORD", "hush")
-	const dav = "[calendars.us]\ntype = \"caldav\"\nuser = \"me\"\npassword_env = \"DAV_PASSWORD\"\ncalendar = \"Family\"\nfor = \"us\"\n"
-	set("a", dav+"url = \"https://x.test\"\n")
-	if _, got, err := calendars(); err != nil || len(got) != 2 || got[1].Name != "us" {
-		t.Fatal(got, err)
-	} else if s := outsideServices(got); s[1].Name != "CalDAV calendar us" || s[1].Dashboard != "" || s[0].Name != "Google Calendar" {
-		t.Fatal(s)
+	one := config.Calendar{Name: "family", Type: config.Google, ID: "me@mail.test", For: "x", Secret: fake.Key}
+	if o, s := show(one); o.Direct || o.Smart || s.Name != "Google Calendar family" || !strings.Contains(s.Detail, "your tap") {
+		t.Fatal(o, s)
 	}
-	set("a", dav+"url = \"http://x.test\"\n")
-	if _, _, err := calendars(); err == nil || !strings.Contains(err.Error(), "https://") {
-		t.Fatal(err)
+	one.Ask = config.AskNever
+	if o, s := show(one); !o.Direct || !strings.Contains(s.Detail, "at once") {
+		t.Fatal(o, s)
 	}
-	t.Setenv("TRIPS", "https://x.test/hush.ics")
-	t.Setenv("TUESDAISY_CALENDAR_URL", "Work=https://x.test/work.ics")
-	const trips = "[calendars.trips]\ntype = \"ics\"\nurl_env = \"TRIPS\"\nfor = \"my flights\"\n"
-	set("", trips+dav+"url = \"https://x.test\"\naccess = \"read\"\n")
-	feeds, got, err := calendars()
-	if err != nil || strings.Join(feeds.Names(), " ") != "Work trips" || len(got) != 1 || !got[0].ReadOnly {
-		t.Fatal(feeds.Names(), got, err)
-	}
-	if s := outsideServices(got); s[0].Detail != "she cannot change it" {
-		t.Fatal(s)
-	}
-	set("", one("family", "b", "ask = \"smart\"\n"))
-	if _, got, err = calendars(); err != nil || !got[0].Smart || got[0].Direct || !strings.Contains(outsideServices(got)[0].Detail, "after a check") {
-		t.Fatal(got, err)
+	one.Ask = config.AskSmart
+	if o, s := show(one); !o.Smart || o.Direct || !strings.Contains(s.Detail, "after a check") {
+		t.Fatal(o, s)
 	}
 	fake.ReadOnly = true
-	set("", one("family", "me@mail.test", "access = \"read\"\n"))
-	if _, got, err = calendars(); err != nil || len(got) != 1 {
-		t.Fatal(got, err)
+	one.Ask, one.Access = "", "read"
+	o, s := show(one)
+	if !o.ReadOnly || s.Detail != "she cannot change it" {
+		t.Fatal(o, s)
 	}
-	got[0].Writable.(*google.Client).API = fake.URL
-	if err := got[0].Refresh(t.Context(), time.Now()); err != nil {
+	o.Writable.(*google.Client).API = fake.URL
+	if err := o.Refresh(t.Context(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("TUESDAISY_CALENDAR_URL", "Work=https://x.test/hush.ics")
-	set("", trips)
-	if _, _, err := calendars(); err == nil || strings.Contains(err.Error(), "hush") {
-		t.Fatal(err)
+	dav := config.Calendar{Name: "us", Type: config.CalDAV, URL: "https://x.test", User: "me", Calendar: "Family", For: "us", Secret: "hush"}
+	if _, s := show(dav); s.Name != "CalDAV calendar us" || s.Dashboard != "" {
+		t.Fatal(s)
 	}
-	set("", "")
-	// As it is after the last calendar was moved to the page.
-	t.Setenv("TUESDAISY_CALENDAR_URL", "")
-	if feeds, got, err := calendars(); err != nil || feeds != nil || len(got) != 0 {
-		t.Fatal(feeds, got, err)
+	dav.URL = "http://x.test"
+	if _, err := connect.Outside(dav); err == nil || !strings.Contains(err.Error(), "https://") {
+		t.Fatal(err)
 	}
 }
 
-func TestMailAccounts(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(path, []byte("[mail.me]\nserver = \"127.0.0.1:1\"\nuser = \"hush\"\npassword_env = \"POST\"\ncheck = \"brief\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("TUESDAISY_CONFIG", path)
-	t.Setenv("POST", "hush")
-	t.Setenv("TUESDAISY_MODEL_URL", "http://x.test/v1")
-	t.Setenv("TUESDAISY_MODEL", "m")
-	for _, name := range []string{"TUESDAISY_GOOGLE_KEY", "TUESDAISY_GOOGLE_CALENDAR", "TUESDAISY_CALENDAR_URL", "TUESDAISY_HOME_ASSISTANT_URL"} {
-		t.Setenv(name, "")
-	}
+func TestMailServices(t *testing.T) {
 	db, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	asst, _, err := newAssistant(db, &archive.Archive{Store: db})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := asst.Connected().Mail[0].List(t.Context(), mail.Query{}); err == nil || strings.Contains(err.Error(), "hush") {
+	box := connect.Account(config.Mail{Name: "me", Server: "127.0.0.1:1", User: "hush", Password: "hush", Folders: []string{"INBOX"}, Check: "brief"})
+	countConnections(&usage.Meter{Store: db, Now: time.Now}, assistant.Connections{Mail: []*mail.Account{box}})
+	if _, _, err := box.List(t.Context(), mail.Query{}); err == nil || strings.Contains(err.Error(), "hush") {
 		t.Fatal(err)
 	}
 	all, _, err := db.Usage(time.Now())
 	if err != nil || all["mail me"].Problem != "could not be reached" {
 		t.Fatal(all, err)
 	}
-	if s := mailServices(asst.Connected().Mail); len(s) != 1 || !s[0].On || s[0].ID != "mail me" || !strings.Contains(s[0].Detail, "brief") {
+	if s := mailServices([]*mail.Account{box}); len(s) != 1 || !s[0].On || s[0].ID != "mail me" || !strings.Contains(s[0].Detail, "brief") {
 		t.Fatal(s)
 	}
 }

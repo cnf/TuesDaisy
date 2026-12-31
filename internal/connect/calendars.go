@@ -56,18 +56,7 @@ type Calendar struct {
 // ShownCalendar is a calendar as the page lists it.
 type ShownCalendar struct {
 	CalendarSettings
-	Old     bool   `json:"old,omitempty"`     // only in the configuration file or variables
-	Left    string `json:"left,omitempty"`    // what can be deleted now that it is here
 	Problem string `json:"problem,omitempty"` // why it is not in use
-}
-
-// OldCalendar is one from the configuration file or variables. Settings has the
-// name it gets here.
-type OldCalendar struct {
-	Settings config.Calendar
-	Was      string // what it is called now
-	Where    string // what to do to take it out there
-	Variable string // that holds its secret, if it has one of its own
 }
 
 // part is a calendar that is ready for use.
@@ -147,25 +136,9 @@ func hasCalendar(all []Calendar, name string) bool {
 	return slices.ContainsFunc(all, func(one Calendar) bool { return one.Name == name })
 }
 
-func (m *Manager) oldCalendar(name string) *OldCalendar {
-	if i := slices.IndexFunc(m.OldCalendars, func(one OldCalendar) bool { return one.Settings.Name == name }); i >= 0 {
-		return &m.OldCalendars[i]
-	}
-	return nil
-}
-
-func (m *Manager) leftCalendar(name string) string {
-	if old := m.oldCalendar(name); old != nil {
-		return m.leave(old.Where, old.Variable)
-	}
-	return ""
-}
-
-// useCalendars adds these to links, beside those from elsewhere. It keeps the
-// clients of those that have not changed, as they have a copy of the calendar.
+// useCalendars adds these to links. It keeps the clients of those that have not changed, as they have a copy of the calendar.
 func (m *Manager) useCalendars(all []Calendar, fresh []part, links *assistant.Connections) {
 	parts, bad := map[string]part{}, map[string]string{}
-	links.Outside, links.Calendars = nil, nil
 	for _, one := range all {
 		m.Secrets.Add(one.Secret)
 		p, ok := m.parts[one.Name]
@@ -180,18 +153,6 @@ func (m *Manager) useCalendars(all []Calendar, fresh []part, links *assistant.Co
 		links.Outside = append(links.Outside, p.outside...)
 		links.Calendars = calendar.Join(links.Calendars, p.feed)
 	}
-	var moved []string
-	for _, old := range m.OldCalendars {
-		if hasCalendar(all, old.Settings.Name) {
-			moved = append(moved, old.Was)
-		}
-	}
-	for _, o := range m.Base.Outside {
-		if !slices.Contains(moved, o.Name) {
-			links.Outside = append(links.Outside, o)
-		}
-	}
-	links.Calendars = calendar.Join(links.Calendars, m.Base.Calendars.Drop(moved...))
 	m.parts, m.badCalendars = parts, bad
 }
 
@@ -220,17 +181,7 @@ func (m *Manager) Calendars() []ShownCalendar {
 	defer m.mu.Unlock()
 	out := []ShownCalendar{}
 	for _, one := range m.all.Calendars {
-		out = append(out, ShownCalendar{CalendarSettings: one.CalendarSettings, Left: m.leftCalendar(one.Name), Problem: m.badCalendars[one.Name]})
-	}
-	for _, old := range m.OldCalendars {
-		if !hasCalendar(m.all.Calendars, old.Settings.Name) {
-			settings := old.Settings
-			problem := ""
-			if err := settings.Valid(); err != nil { // it also fills in the usual ones
-				problem = err.Error()
-			}
-			out = append(out, ShownCalendar{CalendarSettings: fromCalendar(settings).CalendarSettings, Old: true, Problem: problem})
-		}
+		out = append(out, ShownCalendar{CalendarSettings: one.CalendarSettings, Problem: m.badCalendars[one.Name]})
 	}
 	return out
 }
@@ -279,15 +230,10 @@ func same(a, b config.Calendar) bool {
 }
 
 // twice reports an error if the calendar is there under another name.
-func (m *Manager) twice(all []Calendar, c config.Calendar) error {
+func twice(all []Calendar, c config.Calendar) error {
 	for _, one := range all {
 		if other, err := one.valid(); err == nil && other.Name != c.Name && same(other, c) {
 			return refuse(ErrThere, "that calendar is there already, as %q", other.Name)
-		}
-	}
-	for _, old := range m.OldCalendars {
-		if old.Settings.Name != c.Name && !hasCalendar(all, old.Settings.Name) && same(old.Settings, c) {
-			return refuse(ErrThere, "that calendar is there already, as %q; use Move here", old.Settings.Name)
 		}
 	}
 	return nil
@@ -299,7 +245,7 @@ func (m *Manager) triedCalendar(ctx context.Context, all []Calendar, in Calendar
 	if err != nil {
 		return in, part{}, err
 	}
-	if err := m.twice(all, c); err != nil {
+	if err := twice(all, c); err != nil {
 		return in, part{}, err
 	}
 	m.Secrets.Add(c.Secret)
@@ -325,9 +271,6 @@ func (m *Manager) AddCalendar(ctx context.Context, in Calendar) error {
 	}
 	if hasCalendar(all.Calendars, in.Name) {
 		return refuse(ErrThere, "there is a calendar %q already", in.Name)
-	}
-	if m.oldCalendar(in.Name) != nil {
-		return refuse(ErrThere, "%q is set up outside this page; use Move here", in.Name)
 	}
 	in, p, err := m.triedCalendar(ctx, all.Calendars, in)
 	if err != nil {
@@ -363,30 +306,6 @@ func (m *Manager) ChangeCalendar(ctx context.Context, in Calendar) error {
 	return m.worked(in.Service(), m.save(all, gone, p))
 }
 
-// MoveCalendar takes a calendar over from the configuration file or variables,
-// and returns what can be deleted there.
-func (m *Manager) MoveCalendar(ctx context.Context, name string) (left string, err error) {
-	m.changing.Lock()
-	defer m.changing.Unlock()
-	all, err := m.state()
-	if err != nil {
-		return "", err
-	}
-	old := m.oldCalendar(name)
-	if old == nil {
-		return "", ErrNone
-	}
-	if hasCalendar(all.Calendars, name) {
-		return "", refuse(ErrThere, "%q is here already", name)
-	}
-	in, p, err := m.triedCalendar(ctx, all.Calendars, fromCalendar(old.Settings))
-	if err != nil {
-		return "", err
-	}
-	all.Calendars = append(all.Calendars, in)
-	return m.leftCalendar(name), m.worked(in.Service(), m.save(all, assistant.Gone{}, p))
-}
-
 // RemoveCalendar disconnects a calendar and forgets how to get in.
 func (m *Manager) RemoveCalendar(name string) error {
 	m.changing.Lock()
@@ -397,9 +316,6 @@ func (m *Manager) RemoveCalendar(name string) error {
 	}
 	if !hasCalendar(all.Calendars, name) {
 		return ErrNone
-	}
-	if left := m.leftCalendar(name); left != "" {
-		return refuse(ErrThere, "%q is still set up in the old place, and would be used from there. %s Then restart, and remove it here.", name, left)
 	}
 	all.Calendars = slices.DeleteFunc(all.Calendars, func(one Calendar) bool { return one.Name == name })
 	return m.save(all, assistant.Gone{Calendars: []string{name}})

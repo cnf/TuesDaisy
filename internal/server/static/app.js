@@ -1661,26 +1661,17 @@ function connectionItem(m, kind, title, about, form) {
   const act = (text, run) => () => busy(box, note, text, run);
   const path = `api/connections/${kind}/${encodeURIComponent(m.name)}`;
   const row = make("div", "choice");
-  if (m.old) {
-    row.append(button("Move here", act("Connecting\u2026", async () => {
-      const { left } = await api(`${path}/move`, { method: "POST" });
-      await showConnections(`${m.name} is moved. ${left}`);
-    })));
-  } else {
-    const remove = button("Remove", () => {
-      row.replaceChildren(make("span", "", "Forget how to get in, and disconnect?"), button("Remove", act("Removing\u2026", async () => {
-        await api(path, { method: "DELETE" });
-        await showConnections(`${m.name} is removed.`);
-      })), button("Cancel", () => row.replaceChildren(change, remove)));
-    });
-    const change = button("Change", () => showForm(form(m)));
-    row.append(change, remove);
-  }
+  const remove = button("Remove", () => {
+    row.replaceChildren(make("span", "", "Forget how to get in, and disconnect?"), button("Remove", act("Removing\u2026", async () => {
+      await api(path, { method: "DELETE" });
+      await showConnections(`${m.name} is removed.`);
+    })), button("Cancel", () => row.replaceChildren(change, remove)));
+  });
+  const change = button("Change", () => showForm(form(m)));
+  row.append(change, remove);
   box.append(row, note);
   const li = make("li", "fetched", make("b", "", title), ...about.map((line) => make("span", "address", line)));
   if (m.problem) li.append(make("div", "", make("span", "state bad", m.problem)));
-  if (m.old) li.append(make("span", "address", "Set up outside this page. Move it here to change it."));
-  if (m.left) li.append(make("span", "address", `Still in the old place too. ${m.left}`));
   li.append(box);
   return li;
 }

@@ -226,27 +226,6 @@ func Join(lists ...*Feeds) *Feeds {
 	return &out
 }
 
-// Drop returns the feeds without those of the given names, as Names has them.
-func (f *Feeds) Drop(names ...string) *Feeds {
-	if f == nil {
-		return nil
-	}
-	return Join(&Feeds{slices.DeleteFunc(slices.Clone(f.feeds), func(one *feed) bool { return slices.Contains(names, one.called()) })})
-}
-
-// Link is where a feed is read. The address is a secret.
-type Link struct{ Name, URL string }
-
-// Links returns them, by the names that Names has.
-func (f *Feeds) Links() (out []Link) {
-	if f != nil {
-		for _, one := range f.feeds {
-			out = append(out, Link{one.called(), one.url})
-		}
-	}
-	return out
-}
-
 // SameLink reports whether two links lead to the same calendar.
 func SameLink(a, b string) bool {
 	return overHTTPS(strings.TrimSpace(a)) == overHTTPS(strings.TrimSpace(b))

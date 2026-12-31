@@ -12,6 +12,14 @@ let
   elsewhere = cfg.dataDir != usual;
 in
 {
+  imports = [
+    (lib.mkRemovedOptionModule [
+      "services"
+      "tuesdaisy"
+      "googleCalendar"
+    ] "Connect the calendar on Daisy's page instead, under Connections.")
+  ];
+
   options.services.tuesdaisy = shared.options // {
     enable = lib.mkEnableOption "Tuesdaisy, a personal assistant";
 

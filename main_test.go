@@ -87,14 +87,18 @@ func TestAddresses(t *testing.T) {
 }
 
 func TestOwnSecrets(t *testing.T) {
-	t.Setenv("TUESDAISY_CONFIG", "")
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[alexandria]\nkey_env = \"THEIRS\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TUESDAISY_CONFIG", path)
+	t.Setenv("THEIRS", "a key of theirs")
 	t.Setenv("TUESDAISY_API_KEY", "a key of ours")
-	t.Setenv("TUESDAISY_CALENDAR_URL", "Trips=https://x.test/hush.ics?a=b,https://y.test/hush.ics")
 	s, err := ownSecrets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Censor("a key of ours, https://x.test/hush.ics?a=b https://y.test/hush.ics"); strings.Contains(got, "ours") || strings.Contains(got, "hush") {
+	if got := s.Censor("a key of ours, a key of theirs"); strings.Contains(got, "ours") || strings.Contains(got, "theirs") {
 		t.Fatal(got)
 	}
 }
@@ -112,20 +116,15 @@ func TestTidyAt(t *testing.T) {
 	}
 }
 
-func TestOldCalendars(t *testing.T) {
-	t.Setenv("TUESDAISY_GOOGLE_CALENDAR", "me@mail.test")
-	t.Setenv("TUESDAISY_GOOGLE_KEY", "k")
-	t.Setenv("TUESDAISY_CALENDAR_URL", "TripIt=https://x.test/a,https://x.test/b,Work=https://x.test/c,google=https://x.test/d,A_very_long_name_of_a_calendar=https://x.test/e")
-	var got []string
-	for _, one := range oldCalendars(config.File{Calendars: []config.Calendar{{Name: "work", Type: config.CalDAV, PasswordEnv: "P"}}}) {
-		got = append(got, one.Was+">"+one.Settings.Name)
-		if one.Settings.Type == config.ICS {
-			if err := one.Settings.Valid(); err != nil {
-				t.Error(one.Settings.Name, err)
-			}
-		}
+func TestUnused(t *testing.T) {
+	t.Setenv("TUESDAISY_CALENDAR_URL", "")
+	t.Setenv("TUESDAISY_GOOGLE_CALENDAR", "")
+	t.Setenv("TUESDAISY_GOOGLE_KEY", "")
+	if got := unused(config.File{}); len(got) != 0 {
+		t.Fatal(got)
 	}
-	if all := strings.Join(got, " "); all != "work>work google>google TripIt>tripit 2>link-2 Work>work-2 google>link-google A_very_long_name_of_a_calendar>a-very-long-name" {
-		t.Fatal(all)
+	t.Setenv("TUESDAISY_GOOGLE_KEY", "hush")
+	if got := strings.Join(unused(config.File{Unused: []string{"[mail]"}}), " "); got != "[mail] TUESDAISY_GOOGLE_KEY" {
+		t.Fatal(got)
 	}
 }

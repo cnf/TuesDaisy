@@ -11,7 +11,7 @@ those by telling her.
 |---|---|---|
 | `TUESDAISY_MODEL_URL` | required | OpenAI-compatible API, ending in `/v1` |
 | `TUESDAISY_MODEL` | required | model name; must support tool calls |
-| `TUESDAISY_CLEANUP_MODEL` | `TUESDAISY_MODEL` | model that does the cleanup, the check for [`ask = "smart"`](calendars.md#several-calendars), and judging [new mail](mail.md#let-her-watch-for-new-mail) |
+| `TUESDAISY_CLEANUP_MODEL` | `TUESDAISY_MODEL` | model that does the cleanup, the check of [calendar changes](calendars.md#when-a-change-needs-your-tap), and judging [new mail](mail.md#let-her-watch-for-new-mail) |
 | `TUESDAISY_EFFORT` | `medium` | how hard the model thinks in the chat, checks and the brief: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`, as far as it knows them. `off` leaves it to the API |
 | `TUESDAISY_CLEANUP_EFFORT` | `medium`, `low` for new mail | the same for what `TUESDAISY_CLEANUP_MODEL` does |
 | `TUESDAISY_API_KEY` | none | if the API needs one |
@@ -20,10 +20,7 @@ those by telling her.
 | `TUESDAISY_DATA` | `~/.local/share/tuesdaisy` | database and forget journal |
 | `TUESDAISY_KEY_FILE` | `~/.config/tuesdaisy/connections.key` | [the key](#the-key-file) to the accounts connected on the page; never in the data folder |
 | `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
-| `TUESDAISY_CALENDAR_URL` | none | your calendars' `.ics` links as `LINK` or `NAME=LINK`, comma separated |
 | `TUESDAISY_CONFIG` | none | path of the [configuration file](#configuration-file) |
-| `TUESDAISY_GOOGLE_CALENDAR` | none | ID of the Google calendar to write to |
-| `TUESDAISY_GOOGLE_KEY` | none | contents of the service account's JSON key |
 | `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
 | `TUESDAISY_FIRECRAWL_URL` | none | reads pages through [Firecrawl](connections.md#web) instead of the built-in reader |
 | `TUESDAISY_FLIGHTBYTE_KEY` | none | enables [flight tracking](connections.md#flights) |
@@ -39,23 +36,20 @@ If the API or model does not take an effort, she leaves it out until the next st
 
 ## Configuration file
 
-Optional, in [TOML](https://toml.io), and for now only for
-[several calendars](calendars.md#several-calendars), [mail](mail.md) and
-[Alexandria](connections.md#alexandria). Set `TUESDAISY_CONFIG` to its
+Optional, in [TOML](https://toml.io), and for now only for [Alexandria](connections.md#alexandria).
+[Mail](mail.md) and [calendars](calendars.md) are connected on the page. Set `TUESDAISY_CONFIG` to its
 path, which may start with `~/`. It is read at the start, and a mistake in it stops the start. It holds no secrets, only
 the names of the variables that do. In a container, mount it as well.
 
 ## Secrets
 
-These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_CALENDAR_URL`, `TUESDAISY_GOOGLE_KEY`,
-`TUESDAISY_BRAVE_API_KEY` (or `BRAVE_API_KEY`), the variables you name in the configuration file, `TUESDAISY_FLIGHTBYTE_KEY` and `TUESDAISY_HOME_ASSISTANT_TOKEN`.
+These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_BRAVE_API_KEY` (or `BRAVE_API_KEY`), the variables you name in the configuration file, `TUESDAISY_FLIGHTBYTE_KEY` and `TUESDAISY_HOME_ASSISTANT_TOKEN`.
 [secretspec](https://secretspec.dev) can keep them in your keyring:
 
-    secretspec set TUESDAISY_CALENDAR_URL
-    secretspec set TUESDAISY_GOOGLE_KEY --from-file key.json
+    secretspec set BRAVE_API_KEY
     secretspec run -- ./build/tuesdaisy
 
-`set` replaces the old value. A variable of your own, for a second key, has to be added to
+`set` replaces the old value. A variable of your own has to be added to
 `secretspec.toml` first.
 
 ## The key file

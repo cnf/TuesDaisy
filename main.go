@@ -2,7 +2,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -14,8 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,13 +23,10 @@ import (
 	"tuesdaisy/internal/alexandria"
 	"tuesdaisy/internal/archive"
 	"tuesdaisy/internal/assistant"
-	"tuesdaisy/internal/calendar"
 	"tuesdaisy/internal/config"
 	"tuesdaisy/internal/connect"
 	"tuesdaisy/internal/flights"
-	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/home"
-	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/push"
 	"tuesdaisy/internal/secrets"
@@ -172,71 +166,6 @@ func run(args []string) (err error) {
 	return serve(db, arch)
 }
 
-const googleUse = "my actual appointments" // of the one in TUESDAISY_GOOGLE_CALENDAR
-
-// calendars are the user's: links, and those on a service. They come from the
-// variables and from the configuration file.
-func calendars() (feeds *calendar.Feeds, out []assistant.Outside, err error) {
-	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
-	if err != nil {
-		return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
-	}
-	listed := file.Calendars
-	key, id := os.Getenv("TUESDAISY_GOOGLE_KEY"), os.Getenv("TUESDAISY_GOOGLE_CALENDAR")
-	if id == "" {
-		key = "" // it is there for the file, or left from a calendar that was moved
-	}
-	first, err := google.New(google.Name, key, id)
-	if err != nil {
-		return nil, nil, fmt.Errorf("TUESDAISY_GOOGLE_*: %w", err)
-	}
-	names := map[string]string{} // by place
-	if first != nil {
-		out = append(out, assistant.Outside{Name: google.Name, Writable: first, For: googleUse})
-		names[id] = google.Name
-	}
-	feeds = calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL"))
-	for _, c := range listed {
-		if c.Type == config.ICS {
-			if feeds, err = feeds.Add(c.Name, c.Secret, c.For); err != nil {
-				return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
-			}
-			continue
-		}
-		if other, ok := names[c.Place()]; ok || (first != nil && c.Name == google.Name) {
-			return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q is there twice, also as %q", c.Name, cmp.Or(other, google.Name))
-		}
-		names[c.Place()] = c.Name
-		one, err := connect.Outside(c)
-		if err != nil {
-			return nil, nil, fmt.Errorf("TUESDAISY_CONFIG: calendar %q: %w", c.Name, err)
-		}
-		out = append(out, one)
-	}
-	return feeds, out, nil
-}
-
-// mailboxes are the user's mail accounts, from the configuration file.
-func mailboxes() (out []*mail.Account, err error) {
-	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
-	if err != nil {
-		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
-	}
-	for _, m := range file.Mail {
-		out = append(out, connect.Account(m))
-	}
-	return out, nil
-}
-
-// connections are the user's calendars and mail.
-func connections() (out assistant.Connections, err error) {
-	if out.Calendars, out.Outside, err = calendars(); err != nil {
-		return out, err
-	}
-	out.Mail, err = mailboxes()
-	return out, err
-}
-
 // keyFile is where the key to the user's connections is kept, or "" if there is no
 // place for it.
 func keyFile() (string, error) {
@@ -256,48 +185,18 @@ func keyFile() (string, error) {
 	return filepath.Abs(path)
 }
 
-// oldCalendars are those that can be moved to the page.
-func oldCalendars(file config.File) (out []connect.OldCalendar) {
-	var names []string
-	for _, c := range file.Calendars {
-		names = append(names, c.Name)
-		out = append(out, connect.OldCalendar{Settings: c, Was: c.Name, Where: "Delete [calendars." + c.Name + "] from the configuration file", Variable: c.KeyEnv + c.PasswordEnv + c.URLEnv})
-	}
-	if id := os.Getenv("TUESDAISY_GOOGLE_CALENDAR"); id != "" {
-		names = append(names, google.Name)
-		out = append(out, connect.OldCalendar{Settings: config.Calendar{Name: google.Name, Type: config.Google, ID: id, For: googleUse, Secret: os.Getenv("TUESDAISY_GOOGLE_KEY")},
-			Was: google.Name, Where: "Delete TUESDAISY_GOOGLE_CALENDAR", Variable: "TUESDAISY_GOOGLE_KEY"})
-	}
-	links := calendar.NewFeeds(os.Getenv("TUESDAISY_CALENDAR_URL")).Links()
-	for _, link := range links {
-		where := "Take the link of " + link.Name + " out of TUESDAISY_CALENDAR_URL"
-		if len(links) == 1 {
-			where = "Delete TUESDAISY_CALENDAR_URL from where you keep your secrets"
+// unused lists old settings that do nothing any more.
+func unused(file config.File) []string {
+	out := file.Unused
+	for _, name := range []string{"CALENDAR_URL", "GOOGLE_CALENDAR", "GOOGLE_KEY"} {
+		if name = "TUESDAISY_" + name; os.Getenv(name) != "" {
+			out = append(out, name)
 		}
-		name := nameFor(link.Name, names)
-		names = append(names, name)
-		out = append(out, connect.OldCalendar{Settings: config.Calendar{Name: name, Type: config.ICS, Secret: link.URL}, Was: link.Name, Where: where})
 	}
 	return out
 }
 
-var notInName = regexp.MustCompile(`[^a-z0-9]+`)
-
-// nameFor makes a name of a link into one that calendars can have on the page.
-func nameFor(name string, taken []string) string {
-	name = strings.Trim(notInName.ReplaceAllString(strings.ToLower(name), "-"), "-")
-	if name == "" || name[0] < 'a' || slices.Contains([]string{"own", "shared", "g", google.Name}, name) {
-		name = strings.TrimSuffix("link-"+name, "-")
-	}
-	name = strings.TrimSuffix(name[:min(len(name), 17)], "-")
-	free := name
-	for n := 2; slices.Contains(taken, free); n++ {
-		free = fmt.Sprintf("%s-%d", name, n)
-	}
-	return free
-}
-
-// manage adds the connections that the user makes on the page, kept in dir.
+// manage has the connections that the user makes on the page, kept in dir.
 func manage(asst *assistant.Assistant, meter *usage.Meter, dir string) (*connect.Manager, error) {
 	key, err := keyFile()
 	if err != nil {
@@ -308,10 +207,9 @@ func manage(asst *assistant.Assistant, meter *usage.Meter, dir string) (*connect
 		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
 	}
 	m := &connect.Manager{File: &vault.File{Path: filepath.Join(dir, "connections.json.age"), Key: key}, Assistant: asst, Secrets: asst.Secrets,
-		Count: func(c assistant.Connections) { countConnections(meter, c) }, Worked: func(service string) { meter.Note(service, "") },
-		Base: *asst.Connected(), Old: file.Mail, OldCalendars: oldCalendars(file), Variables: file.Variables()}
-	if os.Getenv("TUESDAISY_GOOGLE_CALENDAR") != "" {
-		m.Variables = append(m.Variables, "TUESDAISY_GOOGLE_KEY")
+		Count: func(c assistant.Connections) { countConnections(meter, c) }, Worked: func(service string) { meter.Note(service, "") }}
+	if old := unused(file); len(old) > 0 {
+		log.Printf("not used any more: %s; connect calendars and mail on the page, under Connections, and delete these", strings.Join(old, ", "))
 	}
 	m.Open()
 	return m, nil
@@ -354,27 +252,16 @@ func models() (chat, tidy *model.Client, err error) {
 	return chat, tidy, err
 }
 
-// ownSecrets are what the program was given to get into things.
+// ownSecrets are what the program was given to get into things, besides what is
+// connected on the page.
 func ownSecrets() (*secrets.Scanner, error) {
 	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
 	if err != nil {
 		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
 	}
 	var out []string
-	for _, name := range []string{"TUESDAISY_API_KEY", "TUESDAISY_GOOGLE_KEY", "TUESDAISY_BRAVE_API_KEY", "BRAVE_API_KEY", "TUESDAISY_FLIGHTBYTE_KEY", "TUESDAISY_HOME_ASSISTANT_TOKEN"} {
+	for _, name := range []string{"TUESDAISY_API_KEY", "TUESDAISY_BRAVE_API_KEY", "BRAVE_API_KEY", "TUESDAISY_FLIGHTBYTE_KEY", "TUESDAISY_HOME_ASSISTANT_TOKEN"} {
 		out = append(out, os.Getenv(name))
-	}
-	for link := range strings.SplitSeq(os.Getenv("TUESDAISY_CALENDAR_URL"), ",") {
-		if i := strings.Index(link, "://"); i >= 0 {
-			link = link[strings.LastIndex(link[:i], "=")+1:] // without its name
-		}
-		out = append(out, link)
-	}
-	for _, c := range file.Calendars {
-		out = append(out, c.Secret)
-	}
-	for _, m := range file.Mail {
-		out = append(out, m.Password)
 	}
 	if file.Alexandria != nil {
 		out = append(out, file.Alexandria.Key)
@@ -414,10 +301,6 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_HOME_ASSISTANT_*: %w", err)
 	}
-	links, err := connections()
-	if err != nil {
-		return nil, nil, err
-	}
 	data, err := library()
 	if err != nil {
 		return nil, nil, err
@@ -434,8 +317,6 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		Flights: flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
 		Home:    hass}
 	meter := count(asst, db)
-	countConnections(meter, links)
-	asst.Connect(links)
 	client.Transport = meter.Transport("model")
 	tidy.Transport = client.Transport
 	return asst, meter, nil

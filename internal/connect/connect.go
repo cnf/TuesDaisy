@@ -74,8 +74,6 @@ type Mail struct {
 // Shown is an account as the page lists it.
 type Shown struct {
 	Settings
-	Old     bool   `json:"old,omitempty"`     // only in the configuration file
-	Left    string `json:"left,omitempty"`    // what can be deleted now that it is here
 	Problem string `json:"problem,omitempty"` // why it is not in use
 }
 
@@ -86,13 +84,6 @@ type Manager struct {
 	Secrets   *secrets.Scanner
 	Count     func(assistant.Connections) // has the requests of new ones counted
 	Worked    func(service string)        // told when one was tried and works
-	// Base is what comes from the configuration file and variables, Old and
-	// OldCalendars what can be moved here, and Variables all that hold their
-	// secrets, as often as they are used.
-	Base         assistant.Connections
-	Old          []config.Mail
-	OldCalendars []OldCalendar
-	Variables    []string
 
 	TLS *tls.Config // only set by tests
 	API string      // of Google, only set by tests
@@ -173,13 +164,11 @@ func (m *Manager) read() (in kept, err error) {
 	return in, nil
 }
 
-// use puts these accounts to use, beside those from elsewhere. Of accounts that
-// are gone nothing is kept. The fresh ones were just made and tried.
+// use puts these accounts to use. Of accounts that are gone nothing is kept. The fresh ones were just made and tried.
 func (m *Manager) use(all kept, gone assistant.Gone, fresh ...part) error {
 	m.mu.Lock()
 	boxes, bad := map[string]*mail.Account{}, map[string]string{}
-	links := m.Base
-	links.Mail = nil
+	var links assistant.Connections
 	for _, one := range all.Mail {
 		m.Secrets.Add(one.Password)
 		box := m.boxes[one.Name]
@@ -196,11 +185,6 @@ func (m *Manager) use(all kept, gone assistant.Gone, fresh ...part) error {
 		}
 		boxes[one.Name] = box
 		links.Mail = append(links.Mail, box)
-	}
-	for _, box := range m.Base.Mail {
-		if !has(all.Mail, box.Name) {
-			links.Mail = append(links.Mail, box)
-		}
 	}
 	m.useCalendars(all.Calendars, fresh, &links)
 	m.all, m.boxes, m.bad = all, boxes, bad
@@ -225,44 +209,9 @@ func (m *Manager) List() (out []Shown, problem error) {
 	defer m.mu.Unlock()
 	out = []Shown{}
 	for _, one := range m.all.Mail {
-		out = append(out, Shown{Settings: one.Settings, Left: m.left(one.Name), Problem: m.bad[one.Name]})
-	}
-	for _, one := range m.Old {
-		if !has(m.all.Mail, one.Name) {
-			out = append(out, Shown{Settings: fromConfig(one).Settings, Old: true})
-		}
+		out = append(out, Shown{Settings: one.Settings, Problem: m.bad[one.Name]})
 	}
 	return out, m.problem
-}
-
-func (m *Manager) old(name string) *config.Mail {
-	if i := slices.IndexFunc(m.Old, func(one config.Mail) bool { return one.Name == name }); i >= 0 {
-		return &m.Old[i]
-	}
-	return nil
-}
-
-// left says what is still in the configuration file of an account that is here.
-func (m *Manager) left(name string) string {
-	old := m.old(name)
-	if old == nil {
-		return ""
-	}
-	return m.leave("Delete [mail."+name+"] from the configuration file", old.PasswordEnv)
-}
-
-// leave says what to delete, with the variable if nothing else uses it.
-func (m *Manager) leave(where, variable string) string {
-	uses := 0
-	for _, one := range m.Variables {
-		if one == variable {
-			uses++
-		}
-	}
-	if uses == 1 {
-		where += ", and then " + variable + " from where you keep your secrets"
-	}
-	return where + "."
 }
 
 // state returns what there is, if it can be changed.
@@ -362,9 +311,6 @@ func (m *Manager) Add(ctx context.Context, in Mail) error {
 	if has(all.Mail, in.Name) {
 		return refuse(ErrThere, "there is an account %q already", in.Name)
 	}
-	if m.old(in.Name) != nil {
-		return refuse(ErrThere, "%q is in the configuration file; use Move here", in.Name)
-	}
 	if in, err = m.tried(ctx, in); err != nil {
 		return err
 	}
@@ -396,30 +342,6 @@ func (m *Manager) Change(ctx context.Context, in Mail) error {
 	return m.worked(MailService+in.Name, m.save(all, gone))
 }
 
-// Move takes an account over from the configuration file, and returns what can be
-// deleted there.
-func (m *Manager) Move(ctx context.Context, name string) (left string, err error) {
-	m.changing.Lock()
-	defer m.changing.Unlock()
-	all, err := m.state()
-	if err != nil {
-		return "", err
-	}
-	old := m.old(name)
-	if old == nil {
-		return "", ErrNone
-	}
-	if has(all.Mail, name) {
-		return "", refuse(ErrThere, "%q is here already", name)
-	}
-	in, err := m.tried(ctx, fromConfig(*old))
-	if err != nil {
-		return "", err
-	}
-	all.Mail = append(all.Mail, in)
-	return m.left(name), m.worked(MailService+name, m.save(all, assistant.Gone{}))
-}
-
 // Remove disconnects an account and forgets its password.
 func (m *Manager) Remove(name string) error {
 	m.changing.Lock()
@@ -430,9 +352,6 @@ func (m *Manager) Remove(name string) error {
 	}
 	if !has(all.Mail, name) {
 		return ErrNone
-	}
-	if m.old(name) != nil {
-		return refuse(ErrThere, "%q is still in the configuration file, and would be used from there. Delete it there and restart first.", name)
 	}
 	all.Mail = slices.DeleteFunc(all.Mail, func(one Mail) bool { return one.Name == name })
 	return m.save(all, assistant.Gone{Mail: []string{name}})

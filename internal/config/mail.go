@@ -21,17 +21,15 @@ var mailServer = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[
 
 // Mail is a mailbox that Daisy can read.
 type Mail struct {
-	Name        string   `toml:"-"`
-	Server      string   `toml:"server"`
-	User        string   `toml:"user"`
-	PasswordEnv string   `toml:"password_env"`
-	Folders     []string `toml:"folders"`
-	For         string   `toml:"for"`
-	Check       string   `toml:"check"`
-	Access      string   `toml:"access"`
-	Ask         string   `toml:"ask"` // empty if it can only be read
-
-	Password string `toml:"-"` // what the variable holds
+	Name     string
+	Server   string
+	User     string
+	Folders  []string
+	For      string
+	Check    string
+	Access   string
+	Ask      string // empty if it can only be read
+	Password string
 }
 
 // Brief reports whether she may look without being asked, for the morning brief.
@@ -66,14 +64,6 @@ func (m *Mail) rules() error {
 		return errors.New(`ask must be "always", "smart" or "never"`)
 	}
 	return nil
-}
-
-func (m *Mail) check(getenv func(string) string) (err error) {
-	if err := m.Valid(); err != nil {
-		return err
-	}
-	m.Password, err = secret("password_env", m.PasswordEnv, getenv)
-	return err
 }
 
 // Valid checks all but the password, and fills in what was left out.
