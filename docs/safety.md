@@ -47,8 +47,17 @@ program and is exactly what will be done.
 - **To Google, Apple or another calendar server:** the changes to your calendars there.
 - **To your phone's push service** (Apple, Google or Mozilla): notifications, encrypted.
 
-Keys, tokens and calendar links are not shown to the model, unless you type them into the
-chat. Don't.
+Daisy's own keys, passwords and calendar links are not shown to the model.
+
+**Secrets in text** are taken out before anything goes to a model: in your messages, mail, web pages and
+whatever else she reads. In their place comes a mark, such as `<github token censored>`. In your own
+messages that happens before they are saved, so they are not in the log or backups either.
+
+- **It knows** the usual forms of keys and tokens, private keys, what follows "password:" and the like, and
+  the secrets Daisy herself was given.
+- **It cannot know** a password in plain words, such as "use bluehorse for the wifi". Don't type those.
+- **Messages from before this was added** stay in the log as they were, but are censored when sent.
+- **A link with a secret in it** cannot be opened by her.
 
 ## What is kept
 

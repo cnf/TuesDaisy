@@ -84,3 +84,16 @@ func TestAddresses(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnSecrets(t *testing.T) {
+	t.Setenv("TUESDAISY_CONFIG", "")
+	t.Setenv("TUESDAISY_API_KEY", "a key of ours")
+	t.Setenv("TUESDAISY_CALENDAR_URL", "Trips=https://x.test/hush.ics?a=b,https://y.test/hush.ics")
+	s, err := ownSecrets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Censor("a key of ours, https://x.test/hush.ics?a=b https://y.test/hush.ics"); strings.Contains(got, "ours") || strings.Contains(got, "hush") {
+		t.Fatal(got)
+	}
+}
