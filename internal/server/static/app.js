@@ -1539,7 +1539,10 @@ $("todos").addEventListener("click", () => { newList = ""; showTodos(); });
 let placeFilter = "";
 
 // mapLink opens in Apple Maps on an iPhone, and on the web elsewhere.
+const atApple = (p) => (p.link || "").startsWith("https://maps.apple.com/");
+
 function mapLink(p) {
+  if (atApple(p)) return p.link;
   const known = p.lat || p.lon, name = known ? p.name : [p.name, ...(p.address ? [p.address] : [p.area, p.country])].filter(Boolean).join(", ");
   return `https://maps.apple.com/?q=${encodeURIComponent(name)}${known ? `&ll=${p.lat},${p.lon}` : ""}`;
 }
@@ -1629,6 +1632,66 @@ function placeFinder() {
   return li;
 }
 
+// runImport keeps the places of a guide one by one. Those there already are quick,
+// so that it can be done again after it was broken off.
+async function runImport(li, guide, items) {
+  const note = make("span", ""), failed = [];
+  let added = 0, there = 0, stop = false, inRow = 0;
+  li.replaceChildren(make("b", "", guide.name), note, button("Stop", () => { stop = true; }));
+  for (const [i, item] of items.entries()) {
+    if (stop || !li.isConnected) break;
+    note.textContent = `${i + 1} of ${items.length}\u2026 Keep this page open.`;
+    try {
+      const done = await sendJSON("api/places/import", "POST", { guide: guide.name, item });
+      if (done.added) added += 1; else there += 1;
+      inRow = 0;
+    } catch (err) {
+      failed.push({ item, why: err.message });
+      inRow += 1;
+      if (inRow === 5) break; // it is not about these places
+    }
+  }
+  const left = items.length - added - there - failed.length;
+  note.textContent = `${added} added, ${there} there already${failed.length ? `, ${failed.length} failed` : ""}${left ? `, ${left} not done` : ""}.`;
+  const reasons = [...new Set(failed.map((f) => f.why))].map((why) => make("span", "state bad", why));
+  const rest = failed.map((f) => f.item).concat(items.slice(items.length - left));
+  const row = make("div", "choice", button("Show places", () => showPlaces(), "approve"));
+  if (rest.length) row.append(button("Try the rest again", () => runImport(li, guide, rest)));
+  li.replaceChildren(make("b", "", guide.name), note, ...reasons, row);
+}
+
+// guideItem imports a guide of Apple Maps from its link.
+function guideItem() {
+  const li = make("li", ""), start = button("Import from Apple Maps", () => {
+    const link = textField("", "url"), send = make("button", "approve", "Read"), note = make("span", "state bad");
+    link.placeholder = "Link to a guide";
+    link.setAttribute("aria-label", "Link to a guide");
+    note.hidden = true;
+    const form = make("form", "connect adder", link, send, button("Cancel", () => { li.className = ""; li.replaceChildren(start); }));
+    form.noValidate = true; // it can be text with a link in it
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      send.disabled = true;
+      note.hidden = true;
+      try {
+        const guide = await sendJSON("api/places/guide", "POST", { link: link.value });
+        const slow = guide.items.filter((i) => i.id).length;
+        li.replaceChildren(make("b", "", guide.name || "Guide"), make("span", "", `${guide.items.length} places. This takes about ${Math.max(1, Math.ceil(slow / 30))} min.`),
+          make("div", "choice", button("Import", () => runImport(li, guide, guide.items), "approve"), button("Cancel", () => showPlaces())));
+      } catch (err) {
+        note.textContent = err.message;
+        note.hidden = false;
+        send.disabled = false;
+      }
+    });
+    li.className = "fetched";
+    li.replaceChildren(make("span", "address", "In Apple Maps open a guide, tap Share and copy the link."), form, note);
+    link.focus();
+  });
+  li.append(start);
+  return li;
+}
+
 // whereAmI asks the device, which asks the user.
 const whereAmI = () => new Promise((done, failed) => {
   if (!window.isSecureContext || !navigator.geolocation) return failed(new Error("This only works over HTTPS, or on the machine Daisy runs on."));
@@ -1684,7 +1747,7 @@ function placeItem(p) {
   if (p.tags) li.append(make("span", "address", `# ${p.tags}`));
   if (p.visited) li.append(make("span", "address", `been there on ${p.visited}`));
   const row = make("div", "choice", outside("Map", mapLink(p)));
-  if (p.link) row.append(outside("Link", p.link));
+  if (p.link && !atApple(p)) row.append(outside("Link", p.link));
   if (!p.visited) row.append(button("Been there", async () => {
     try {
       await sendJSON(`api/places/${encodeURIComponent(p.id)}`, "PUT", { ...p, visited: day(new Date(dayStart(new Date()))) });
@@ -1718,7 +1781,7 @@ function placeItems(all) {
 async function showPlaces() {
   try {
     const { places } = await api("api/places");
-    const list = make("ol", "closed"), filter = lineField(placeFilter, "Filter: a town, a tag, a word"), top = [placeFinder(), hereItem()];
+    const list = make("ol", "closed"), filter = lineField(placeFilter, "Filter: a town, a tag, a word"), top = [placeFinder(), hereItem(), guideItem()];
     const draw = () => list.replaceChildren(...placeItems(places));
     filter.setAttribute("aria-label", "Filter");
     filter.addEventListener("input", () => { placeFilter = filter.value; draw(); });

@@ -1,0 +1,52 @@
+package assistant
+
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"tuesdaisy/internal/applemaps"
+	"tuesdaisy/internal/places"
+	"tuesdaisy/internal/store"
+)
+
+type roundTrip func(*http.Request) string
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Status: "200 OK", Header: http.Header{}, Body: io.NopCloser(strings.NewReader(f(r))), Request: r}, nil
+}
+
+func TestImportPlace(t *testing.T) {
+	f := setup(t)
+	withHere(t, f)
+	asked := 0
+	f.Apple = applemaps.New()
+	f.Apple.Pause = 0
+	f.Apple.Use(roundTrip(func(*http.Request) string {
+		asked++
+		return `<meta property="place:location:latitude" content="57.4803"><meta property="place:location:longitude" content="-4.2286"><meta property="og:title" content="Leakey’s Bookshop">`
+	}))
+	item := applemaps.Item{ID: "123"}
+	p, added, err := f.ImportPlace(t.Context(), "Books, old", item)
+	if err != nil || !added || p.Area != "Inverness" || p.Tags != "Books old" || p.Link != "https://maps.apple.com/place?auid=123" {
+		t.Fatal(p, added, err)
+	}
+	p.Notes = "mine"
+	if _, err := f.ChangePlace(p.ID, p); err != nil {
+		t.Fatal(err)
+	}
+	if again, added, err := f.ImportPlace(t.Context(), "Books", item); err != nil || added || again.Notes != "mine" || asked != 1 {
+		t.Fatal(again, added, err, asked)
+	}
+	// One that was added by hand, a few steps away.
+	f.keep(t, store.Place{Name: "Nice bench", Lat: 57.49, Lon: -4.2})
+	bench := applemaps.Item{Match: places.Match{Name: "nice Bench", Lat: 57.4901, Lon: -4.2001}}
+	if _, added, err := f.ImportPlace(t.Context(), "", bench); err != nil || added {
+		t.Fatal(added, err)
+	}
+	bench.Lat = 58
+	if _, added, err := f.ImportPlace(t.Context(), "", bench); err != nil || !added {
+		t.Fatal(added, err)
+	}
+}

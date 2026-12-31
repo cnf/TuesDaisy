@@ -86,6 +86,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/services", s.services)
 	s.connectionRoutes(mux)
 	s.placeRoutes(mux)
+	s.importRoutes(mux)
 	s.hereRoutes(mux)
 	mux.HandleFunc("POST /api/zone", s.setZone)
 	mux.HandleFunc("GET /api/events", s.events)

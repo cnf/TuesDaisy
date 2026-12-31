@@ -114,19 +114,41 @@ func (c *Client) At(ctx context.Context, lat, lon float64) ([]Match, error) {
 	return slices.DeleteFunc(found, func(m Match) bool { return m.Kind == "postcode" }), err
 }
 
-// Town finds the town at a position, if there is one.
+// Town finds the town at a position, if there is one: that in the address of what
+// is right there, else the closest. The middle of a city can be far away.
 func (c *Client) Town(ctx context.Context, lat, lon float64) (Match, bool, error) {
 	q := at(lat, lon)
-	q.Set("limit", "1")
-	q.Set("layer", "city")
-	found, err := c.ask(ctx, "/reverse", q)
-	if err != nil || len(found) == 0 {
+	q.Set("limit", "5")
+	found, err := c.features(ctx, "/reverse", q)
+	if err != nil {
 		return Match{}, false, err
 	}
-	return found[0], true, nil
+	for _, f := range found {
+		if p := f.Properties; p.City != "" {
+			return Match{Name: p.City, Area: p.City, Country: p.Country, Lat: lat, Lon: lon}, true, nil
+		}
+	}
+	q.Set("limit", "1")
+	q.Set("layer", "city")
+	q.Set("radius", "15")
+	towns, err := c.ask(ctx, "/reverse", q)
+	if err != nil || len(towns) == 0 {
+		return Match{}, false, err
+	}
+	return towns[0], true, nil
 }
 
 func (c *Client) ask(ctx context.Context, path string, q url.Values) (out []Match, err error) {
+	found, err := c.features(ctx, path, q)
+	for _, f := range found {
+		if m, ok := f.match(); ok {
+			out = append(out, m)
+		}
+	}
+	return out, err
+}
+
+func (c *Client) features(ctx context.Context, path string, q url.Values) (out []feature, err error) {
 	if c == nil {
 		return nil, errors.New("finding places is not set up")
 	}
@@ -150,10 +172,5 @@ func (c *Client) ask(ctx context.Context, path string, q url.Values) (out []Matc
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(&found); err != nil {
 		return nil, errors.New("the map service gave an answer that makes no sense")
 	}
-	for _, f := range found.Features {
-		if m, ok := f.match(); ok {
-			out = append(out, m)
-		}
-	}
-	return out, nil
+	return found.Features, nil
 }

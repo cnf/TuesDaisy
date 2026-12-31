@@ -47,3 +47,29 @@ func TestFind(t *testing.T) {
 		t.Fatal("found without a client")
 	}
 }
+
+func TestTown(t *testing.T) {
+	near, towns := "", ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		found := near
+		if r.URL.Query().Get("layer") == "city" {
+			found = towns
+		}
+		_, _ = io.WriteString(w, `{"features":[`+found+`]}`)
+	}))
+	defer srv.Close()
+	c := New(srv.URL)
+	const stein = `{"properties":{"name":"Stein","country":"Germany"},"geometry":{"coordinates":[11,49]}}`
+	for _, one := range []struct{ near, towns, want string }{
+		// A postcode without a town, and a house without a name.
+		{`{"properties":{"name":"90439","county":"X"}},{"properties":{"city":"Nuremberg","country":"Germany"}}`, stein, "Nuremberg"},
+		{`{"properties":{"name":"a hill","county":"X"}}`, stein, "Stein"},
+		{"", "", ""},
+	} {
+		near, towns = one.near, one.towns
+		got, ok, err := c.Town(t.Context(), 49.45, 11.05)
+		if err != nil || ok != (one.want != "") || got.Name != one.want {
+			t.Error(one, got, ok, err)
+		}
+	}
+}
