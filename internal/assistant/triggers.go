@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -226,10 +227,8 @@ func (a *Assistant) check(ctx context.Context, due store.Trigger, now time.Time)
 	return text + t.notice(), by, err
 }
 
-// converse lets the model use tools until it answers, and returns the answer
-// and the model that wrote it.
-func (a *Assistant) converse(ctx context.Context, messages []model.Message, t *turn, forgot *Forgotten) (string, string, error) {
-	var said, saidBy string // text that came along with tool calls
+// offeredIn is what the model may call in this turn.
+func (a *Assistant) offeredIn(t *turn) []json.RawMessage {
 	offered := a.toolset()
 	if a.Data != nil && !t.unattended {
 		offered = append(offered, dataTools...)
@@ -237,6 +236,14 @@ func (a *Assistant) converse(ctx context.Context, messages []model.Message, t *t
 	if a.Data != nil && (!t.unattended || len(a.records) > 0) {
 		offered = append(offered, resultsTool, closeTool)
 	}
+	return offered
+}
+
+// converse lets the model use tools until it answers, and returns the answer
+// and the model that wrote it.
+func (a *Assistant) converse(ctx context.Context, messages []model.Message, t *turn, forgot *Forgotten) (string, string, error) {
+	var said, saidBy string // text that came along with tool calls
+	offered := a.offeredIn(t)
 	for round := 1; ; round++ {
 		m, err := a.Chat.Reply(ctx, model.Request{Messages: messages, Tools: offered, NoTools: round == maxRounds})
 		if errors.Is(err, model.ErrEmpty) && said != "" {
@@ -245,13 +252,16 @@ func (a *Assistant) converse(ctx context.Context, messages []model.Message, t *t
 		if err != nil {
 			return "", "", err
 		}
+		if round == 1 {
+			a.measure(m.Tokens, t.logged)
+		}
 		if len(m.ToolCalls) == 0 {
 			return m.Content, m.Model, nil
 		}
 		if round == maxRounds {
 			return "", "", errors.New("the model kept calling tools without answering")
 		}
-		messages = append(messages, m)
+		messages, t.acted = append(messages, m), true
 		if m.Content != "" {
 			said, saidBy = m.Content, m.Model
 		}

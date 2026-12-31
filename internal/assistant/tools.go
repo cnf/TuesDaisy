@@ -126,6 +126,8 @@ type input struct {
 type turn struct {
 	current string            // ID of the message being answered
 	refs    map[string]string // short reference to message ID
+	logged  int               // characters of the log in the request
+	acted   bool              // a tool has been run
 	erased  int
 	fetched int
 	readWeb bool // outside text has been shown to the model

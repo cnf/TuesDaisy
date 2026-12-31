@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"tuesdaisy/internal/secrets"
 )
@@ -30,6 +31,8 @@ type Message struct {
 	// Model is the model a reply says it came from; a router may pick another
 	// one than was asked for.
 	Model string `json:"-"`
+	// Tokens is about how large the request was that this answers.
+	Tokens int `json:"-"`
 }
 
 // MarshalJSON sends Raw when there is one.
@@ -111,6 +114,19 @@ type refusal struct {
 
 func (r refusal) Error() string { return fmt.Sprintf("model returned %s: %.300s", r.status, r.body) }
 
+// ErrWindow is a request that is larger than the model can take.
+var ErrWindow = errors.New("the conversation is too large for the model")
+
+// Is recognises ErrWindow by what routers and providers say.
+func (r refusal) Is(target error) bool {
+	if target != ErrWindow || (r.code != http.StatusBadRequest && r.code != http.StatusRequestEntityTooLarge) {
+		return false
+	}
+	body := strings.ToLower(r.body)
+	return slices.ContainsFunc([]string{"context_window", "context_length", "context window", "context length", "prompt is too long"},
+		func(words string) bool { return strings.Contains(body, words) })
+}
+
 // noEffort reports whether an API turned a request down because of the effort.
 func noEffort(err error) bool {
 	var r refusal
@@ -183,7 +199,53 @@ func (c *Client) send(ctx context.Context, r Request, effort string) (out Messag
 	if res.StatusCode != http.StatusOK {
 		return out, refusal{res.StatusCode, res.Status, string(data)}
 	}
-	return parse(data)
+	if out, err = parse(data); err != nil {
+		return out, err
+	}
+	// Some leave out what was cached, so a count that is far too low is not used.
+	if guess := len(body) / 4; out.Tokens < guess/2 {
+		out.Tokens = guess
+	}
+	return out, nil
+}
+
+// Window asks how many tokens the model can take. It is 0 if the API does not say.
+func (c *Client) Window(ctx context.Context) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(c.URL, "/")+"/models", nil)
+	if err != nil {
+		return 0, err
+	}
+	if c.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Key)
+	}
+	// Not counted with the requests, as not every API has this.
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("the list of models: %s", res.Status)
+	}
+	var list struct {
+		Data []struct {
+			ID            string `json:"id"`
+			ContextLength int    `json:"context_length"`
+			ContextWindow int    `json:"context_window"`
+			MaxInput      int    `json:"max_input_tokens"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(&list); err != nil {
+		return 0, fmt.Errorf("the list of models: %w", err)
+	}
+	for _, m := range list.Data {
+		if m.ID == c.Model {
+			return max(0, cmp.Or(m.ContextLength, m.ContextWindow, m.MaxInput)), nil
+		}
+	}
+	return 0, nil
 }
 
 // parse reads the model's turn from an answer.
@@ -193,6 +255,9 @@ func parse(data []byte) (out Message, err error) {
 		Choices []struct {
 			Message json.RawMessage `json:"message"`
 		} `json:"choices"`
+		Usage struct {
+			Prompt int `json:"prompt_tokens"`
+		} `json:"usage"`
 	}
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		return out, fmt.Errorf("model reply: %w", err)
@@ -203,7 +268,7 @@ func parse(data []byte) (out Message, err error) {
 	if err := json.Unmarshal(parsed.Choices[0].Message, &out); err != nil {
 		return out, fmt.Errorf("model reply: %w", err)
 	}
-	out.Raw, out.Model = parsed.Choices[0].Message, parsed.Model
+	out.Raw, out.Model, out.Tokens = parsed.Choices[0].Message, parsed.Model, parsed.Usage.Prompt
 	if out.Content == "" && len(out.ToolCalls) == 0 {
 		return out, ErrEmpty
 	}

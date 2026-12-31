@@ -47,7 +47,7 @@ const core = "You are the user's personal assistant, in one continuous conversat
 	"A mark such as <password censored> is where the app took out a secret, which you never get to see. Do not ask for it; if the user wants you to have one, it goes in the settings of the app. Be brief."
 
 const (
-	maxContext   = 500
+	maxContext   = 5000
 	maxRounds    = 8
 	replyTimeout = 5 * time.Minute
 )
@@ -60,10 +60,15 @@ type Replier interface {
 // Assistant holds the conversation. Exported fields other than Calendars, Outside, Mail,
 // Web, Flights, Trains, Home and Notify are required.
 type Assistant struct {
-	Store        *store.Store
-	Archive      *archive.Archive
-	Chat, Tidy   Replier
-	ContextChars int // unprocessed log beyond this triggers a cleanup
+	Store      *store.Store
+	Archive    *archive.Archive
+	Chat, Tidy Replier
+	// TidyAt is how large a request may get before a cleanup: tokens, or up to 1 a
+	// share of the model's window. 0 is the usual.
+	TidyAt float64
+	// Window asks how many tokens the model can take, if set.
+	Window       func(context.Context) (int, error)
+	ContextChars int // if set, the characters of log to clean up at instead; for tests
 	Now          func() time.Time
 	Calendars    *calendar.Feeds // the user's own, read-only
 	Outside      []Outside       // those of the user's on a service, most to write to
@@ -89,6 +94,9 @@ type Assistant struct {
 	briefTries int // failed attempts at the brief that is due
 	briefRetry time.Time
 	homeLost   atomic.Bool // the last reading failed
+
+	window, overhead atomic.Int64 // tokens the model can take, and of a request without the log
+	windowNext       time.Time    // when to ask again
 
 	dataMu sync.Mutex // guards the count of credits
 
@@ -132,16 +140,10 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 		return out, err
 	}
 	out.User = &user
-	messages, turn, err := a.prompt(now, nil, dawn.text)
-	if err != nil {
-		return out, err
-	}
-	turn.current, turn.brief = user.ID, dawn.brief
-
 	// A phone that locks its screen drops the connection; finish the reply anyway.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), replyTimeout)
 	defer cancel()
-	text, by, err := a.converse(ctx, messages, turn, &out.Forgot)
+	text, by, turn, err := a.reply(ctx, now, dawn, user.ID, &out.Forgot)
 	if err != nil {
 		return out, err
 	}
@@ -158,7 +160,7 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 	if err != nil {
 		return out, err
 	}
-	if size(pending) > a.ContextChars && a.Now().Sub(a.failed) >= retryAfter {
+	if size(pending) > a.budget() && a.Now().Sub(a.failed) >= retryAfter {
 		a.bg.Go(func() {
 			if _, err := a.Cleanup(context.Background(), "size"); err != nil {
 				log.Printf("cleanup: %v", err)
@@ -174,7 +176,7 @@ func (a *Assistant) Fill() (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return min(1, float64(size(pending))/float64(a.ContextChars)), nil
+	return min(1, float64(size(pending))/float64(a.budget())), nil
 }
 
 // Forget erases one message or note, and what is tied to it.
@@ -203,7 +205,7 @@ func size(messages []store.Message) (n int) {
 
 // window is what the model sees of the log: everything not yet tidied, plus the
 // last exchange before that so a follow-up still makes sense, within budget.
-func (a *Assistant) window() ([]store.Message, error) {
+func (a *Assistant) inView() ([]store.Message, error) {
 	since, err := a.Store.Tidied()
 	if err != nil {
 		return nil, err
@@ -224,10 +226,10 @@ func (a *Assistant) window() ([]store.Message, error) {
 		}
 	}
 	recent = recent[first:]
-	start, total := len(recent), 0
+	start, total, budget := len(recent), 0, a.budget()
 	for start > 0 {
 		total += len(recent[start-1].Content)
-		if total > a.ContextChars && start < len(recent) {
+		if total > budget && start < len(recent) {
 			break
 		}
 		start--
@@ -349,7 +351,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 	if err != nil {
 		return nil, nil, err
 	}
-	recent, err := a.window()
+	recent, err := a.inView()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -369,7 +371,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 		system += "\nUse the web for things that are current or that you are unsure of, and give the address you relied on."
 	}
 	out := []model.Message{{Role: "system", Content: system}}
-	t := &turn{refs: map[string]string{}}
+	t := &turn{refs: map[string]string{}, logged: size(recent)}
 	extra := since(added, gone) + standing + changed + aside
 	for i, m := range recent {
 		content := m.Content

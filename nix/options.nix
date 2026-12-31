@@ -46,7 +46,7 @@ in
       type = types.attrsOf types.str;
       default = { };
       example = {
-        TUESDAISY_CONTEXT_CHARS = "80000";
+        TUESDAISY_TIDY_AT = "0.5";
       };
       description = "Other variables. These are world-readable in the Nix store, so no secrets.";
     };
