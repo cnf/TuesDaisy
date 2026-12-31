@@ -158,7 +158,7 @@ func TestOccurrences(t *testing.T) {
 		want  string
 	}{
 		// Nine o'clock stays nine o'clock across the clock change of 28 March.
-		{store.Event{Title: "w", Start: "2027-03-01T09:00:00+01:00", End: "2027-03-01T09:30:00+01:00", Repeat: "FREQ=WEEKLY;UNTIL=20270405", Skip: "2027-03-22"},
+		{store.Event{Title: "w", Start: "2027-03-01T09:00:00+01:00", End: "2027-03-01T09:30:00+01:00", Repeat: "FREQ=WEEKLY;UNTIL=20270405", Skip: "2027-03-22", Zone: "Europe/Brussels"},
 			"w 03-29 09:00-03-29 09:30 false false\nw 04-05 09:00-04-05 09:30 false false\n"},
 		{store.Event{Title: "d", Start: "2027-03-27", End: "2027-03-28", Repeat: "FREQ=MONTHLY"},
 			"d 03-27 00:00-03-29 00:00 true false\n"},
@@ -188,7 +188,7 @@ func TestCleanRule(t *testing.T) {
 
 func TestEncodeWritesOccurrencesOut(t *testing.T) {
 	loc := brussels(t)
-	events, err := Occurrences(store.Event{UID: "e1", Title: "x", Start: "2027-03-27T09:00:00+01:00", End: "2027-03-27T09:00:00+01:00", Repeat: "FREQ=DAILY;COUNT=2"},
+	events, err := Occurrences(store.Event{UID: "e1", Title: "x", Start: "2027-03-27T09:00:00+01:00", End: "2027-03-27T09:00:00+01:00", Repeat: "FREQ=DAILY;COUNT=2", Zone: "Europe/Brussels"},
 		time.Date(2027, 3, 1, 0, 0, 0, 0, loc), time.Date(2027, 5, 1, 0, 0, 0, 0, loc))
 	if err != nil {
 		t.Fatal(err)
