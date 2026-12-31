@@ -10,6 +10,7 @@ The other addresses are in [Getting started](getting-started.md).
 | `POST /api/messages` `{"content": "..."}` | send, returns the reply. With a `key` of your own it is safe to send again: it is not logged twice |
 | `POST /api/messages/ID/retry` | answer the last message if it got no reply; `waiting` in the list of messages has its ID |
 | `DELETE /api/messages/ID` | forget for good (also on restores) |
+| `POST /api/seen` `{"at": "..."}` | the user has seen everything up to that time; `seen` in the list of messages has it for other devices |
 | `GET /api/search?q=words` | messages with all words (prefixes match) |
 | `POST /api/backup` | back up now |
 | `POST /api/cleanup` | tidy now |

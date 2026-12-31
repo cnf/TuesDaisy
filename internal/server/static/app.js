@@ -313,11 +313,146 @@ function shownAs(m, at) {
   return [li, m.id === choice?.message ? aside(`${m.list.title}: shown below`) : foundList(m)];
 }
 
+// Once it is quiet, room grows under the chat and pushes old messages off the
+// screen. They are all still there when scrolling up.
+const HOUR = 3600000;
+const quietFor = HOUR, goneAfter = 4 * HOUR;
+const roomGap = 8, fadeOver = 96; // pixels
+let room = 0; // pixels
+let seen = null; // the newest message the user has seen on any device, and when
+let follow = true; // the newest message is in view
+let ticked = Date.now(), active = Date.now(); // when drift last ran, and the user last did something
+
+// page is how far this has got: what is up to line is old, and its end is at lift
+// of the way from the bottom of the screen to the top. That started from base,
+// after everything up to at was seen at since.
+let page = null;
+try {
+  page = JSON.parse(localStorage.getItem("page"));
+} catch {
+  // It starts over.
+}
+
+const atBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+
+// below is how much there is from the first message after a time.
+function below(line) {
+  const items = [...$("log").children];
+  let i = items.findIndex((li) => li.at > line);
+  if (i < 0) return 0;
+  if (items[i - 1]?.className === "day") i--;
+  return $("log").getBoundingClientRect().bottom - items[i].getBoundingClientRect().top + roomGap;
+}
+
+function makeRoom() {
+  if (!page || scroller.hidden) return;
+  room = Math.max(0, page.lift * scroller.clientHeight - below(page.line));
+  $("room").style.height = `${room}px`;
+}
+
+function fade() {
+  const over = page && room > 0 && atBottom() ? Math.min(fadeOver, (1 - page.lift) * scroller.clientHeight, scroller.scrollTop) : 0;
+  scroller.style.setProperty("--fade", `${over}px`);
+  scroller.classList.toggle("fading", over > 0);
+}
+
+function toBottom() {
+  makeRoom();
+  scroller.scrollTop = scroller.scrollHeight;
+  follow = true;
+  fade();
+}
+
+// The day starts at 04:00, as it does for her.
+function dayStart(now) {
+  const d = new Date(now - 4 * HOUR);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 4).getTime();
+}
+
+function advance(now) {
+  const quiet = now - page.since;
+  if (quiet < quietFor) return;
+  if (page.line < page.at) {
+    // From here on these are old too. Start from where they are now.
+    makeRoom();
+    page.base = Math.min(1, (room + below(page.at)) / scroller.clientHeight);
+    page.line = page.at;
+  }
+  const part = page.since < dayStart(now) ? 1 : Math.min(1, (quiet - quietFor) / (goneAfter - quietFor));
+  page.lift = page.base + (1 - page.base) * part;
+}
+
+function sawUpTo(at, since) {
+  Object.assign(page, { at, since, base: page.lift });
+}
+
+async function tellSeen() {
+  if (seen && seen.at >= page.at) return;
+  try {
+    const body = await api("api/seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ at: new Date(page.at).toISOString() }) });
+    seen = seenOf(body.seen);
+  } catch {
+    // The next round tries again.
+  }
+}
+
+const seenOf = (s) => (s ? { at: Date.parse(s.at), on: Date.parse(s.on) } : null);
+
+// settle takes in what was seen here or on another device, and moves on.
+function settle(now, newest) {
+  advance(now);
+  if (seen && seen.at > page.at) {
+    sawUpTo(seen.at, seen.on);
+    advance(now);
+  }
+  // A page that is just open somewhere does not mean that anyone looked.
+  if (newest > page.at && now - active < 5 * 60000) sawUpTo(newest, now);
+}
+
+// drift moves the old messages up a little. It holds still while the user reads
+// back or writes.
+function drift() {
+  if (document.hidden || scroller.hidden || !scroller.clientHeight || !messages.length) return;
+  const now = Date.now(), away = now - ticked > quietFor, writing = input.value.trim() !== "";
+  ticked = now;
+  const newest = Math.max(...messages.map((m) => Date.parse(m.at)), ...proposals.map((p) => Date.parse(p.created_at)));
+  page ??= { at: seen?.at ?? newest, since: seen?.on ?? now, line: 0, base: 0, lift: 0 };
+  const stick = atBottom() || (away && !writing);
+  if (writing || !stick) Object.assign(page, { base: page.lift, since: now });
+  else settle(now, newest);
+  try {
+    localStorage.setItem("page", JSON.stringify(page));
+  } catch {
+    // It lasts as long as the page.
+  }
+  tellSeen();
+  if (stick) toBottom();
+  else makeRoom();
+}
+
+scroller.addEventListener("scroll", () => {
+  if (scroller.hidden) return;
+  follow = atBottom();
+  fade();
+});
+new ResizeObserver(() => {
+  if (follow && !scroller.hidden) toBottom();
+}).observe(scroller);
+for (const name of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "visibilitychange"]) {
+  document.addEventListener(name, () => (active = Date.now()), { passive: true });
+}
+
+// placed notes when an entry was, for what is old. One that failed never is.
+function placed(items, m, at) {
+  if (m.role || m.proposal) items[0].at = m.id === waiting.unanswered ? Infinity : at.getTime();
+  return items;
+}
+
 function draw({ stick = false } = {}) {
   const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, unsent, waiting.unanswered, hasMore, wide.matches, choice?.message]);
   if (key === drawn) return;
   drawn = key;
-  const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  const keep = stick || atBottom();
   const items = [];
   let last = "";
   const since = messages.length ? new Date(messages[0].at) : null;
@@ -335,12 +470,16 @@ function draw({ stick = false } = {}) {
       li.textContent = last;
       items.push(li);
     }
-    items.push(...shownAs(m, at));
+    items.push(...placed(shownAs(m, at), m, at));
   }
-  for (const m of unsent) items.push(m.key === pending?.key ? bubble({ role: "user", content: m.content }, "sending") : unsentBubble(m));
+  for (const m of unsent) {
+    const li = m.key === pending?.key ? bubble({ role: "user", content: m.content }, "sending") : unsentBubble(m);
+    li.at = Infinity;
+    items.push(li);
+  }
   $("log").replaceChildren(...items);
   $("older").hidden = !hasMore;
-  if (stick || atBottom) scroller.scrollTop = scroller.scrollHeight;
+  if (keep) toBottom();
 }
 
 // cardTime says when a card's event is, as seen from now.
@@ -362,9 +501,9 @@ function cardTime(c, now) {
 
 // keepBottom keeps the newest message in view when the cards change the chat's size.
 function keepBottom(change) {
-  const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  const keep = atBottom();
   change();
-  if (atBottom) scroller.scrollTop = scroller.scrollHeight;
+  if (keep) toBottom();
 }
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -856,6 +995,7 @@ async function refresh(options) {
   timers = body.timers;
   proposals = body.proposals;
   waiting = body.waiting;
+  seen = seenOf(body.seen);
   const missing = unsent.filter((m) => !waiting.received.includes(m.key));
   if (missing.length < unsent.length) keepUnsent(missing);
   if (dropped && !waiting.answering) {
@@ -875,6 +1015,7 @@ async function refresh(options) {
   $("full").textContent = `${Math.round(body.fill * 100)}% full; tidied up when full`;
   $("gauge").setAttribute("aria-label", $("full").textContent);
   draw(options);
+  drift();
 }
 
 async function loadOlder() {
@@ -953,7 +1094,9 @@ input.addEventListener("keydown", (event) => {
 function closeSearch() {
   $("notify").hidden = true;
   $("results").hidden = true;
+  const back = scroller.hidden && follow;
   scroller.hidden = false;
+  if (back) toBottom();
 }
 
 $("search").addEventListener("submit", async (event) => {
@@ -1273,7 +1416,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 function poll() {
-  if (pending === null && !document.hidden) refresh().catch(() => {});
+  if (pending === null && !document.hidden) refresh().catch(drift);
 }
 document.addEventListener("visibilitychange", poll);
 setInterval(poll, 10000);

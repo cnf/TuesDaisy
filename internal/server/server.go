@@ -56,6 +56,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /api/messages", s.send)
 	mux.HandleFunc("DELETE /api/messages/{id}", s.forget)
 	mux.HandleFunc("POST /api/messages/{id}/retry", s.retry)
+	mux.HandleFunc("POST /api/seen", s.see)
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("POST /api/backup", s.backup)
 	mux.HandleFunc("GET /api/notes", s.notes)
@@ -168,12 +169,17 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
+	seen, err := s.seen()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
 	waiting, err := s.Assistant.Waiting()
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "waiting": waiting, "more": len(messages) == pageSize, "noted": facts, "fill": fill, "timers": timers,
+	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "waiting": waiting, "seen": seen, "more": len(messages) == pageSize, "noted": facts, "fill": fill, "timers": timers,
 		"proposals": proposals[:min(len(proposals), proposalLimit)]})
 }
 

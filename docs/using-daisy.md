@@ -39,6 +39,15 @@ The panel can show:
 × closes the panel. A list, comparison or menu then goes back to its place in the chat. If you forget what is
 what, ask Daisy.
 
+## A fresh page
+
+After an hour of quiet, the messages you have seen slowly move up, and after four hours they are off the
+screen. In the morning you start with an empty page; the day begins at 04:00. Nothing is deleted: scroll up
+and it is all there. It changes nothing in what Daisy remembers.
+
+- **It holds still** while you scroll back or have text in the message box.
+- **What you have not seen yet** stays in view, and so does a message that failed.
+
 ## If a message fails
 
 - **Not sent:** there was no connection. The message stays on that device, also if you close the page.
