@@ -153,6 +153,13 @@ li.fetched.todo { flex-direction: row; justify-content: space-between; gap: .6re
 li.fetched.todo > form { flex: 1; }
 li.fetched.todo button { flex: none; align-self: center; }
 .todo .tick { flex: 1; min-width: 0; }
+li.listname { font-weight: 700; padding-top: .8rem; overflow-wrap: anywhere; }
+li.listmaker { padding-top: 1.2rem; }
+.todo .tick .state, .todo .tick .address { white-space: nowrap; }
+.adder { flex-flow: row wrap; }
+.adder > input { flex: 1; min-width: 0; }
+.adder > .field { flex: 1 0 100%; }
+.adder > input:placeholder-shown ~ .field { display: none; }
 ol.closed { padding: .4rem 0; }
 .tick { display: flex; gap: .5rem; align-items: baseline; }
 .folders { max-height: 14rem; overflow-y: auto; border: 1px solid var(--line); border-radius: .7rem; padding: .4rem .7rem; }

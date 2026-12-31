@@ -105,8 +105,8 @@ Tell her what to put on a list, or do it yourself under **☰ Lists**:
 
 - "Put milk and bread on groceries", "call the plumber by Friday", "what is on my list?"
 - "Done with the plumber" ticks it off. She can also change, move and remove things.
-- **Several lists:** without a name it goes on `todo`. A new name makes a new list, and a list is gone when nothing is
-  left on it.
+- **Several lists:** without a name it goes on `todo`. Name another and she makes it, or tap **New list** on the page.
+  Each list there has its own line to add to it. A list is gone when nothing is left on it.
 - **A day** is optional. What is overdue or due today is in the [morning brief](#morning-brief); things without a day
   are not brought up. For a time, ask for a [reminder](#timers) instead.
 - **Done and removed** things fold away at the bottom for 30 days. Untick one to put it back. After that you can
