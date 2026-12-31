@@ -78,9 +78,20 @@ the Nix options: those end up in the world-readable store.
 }
 ```
 
-`inputs` has to reach the module, through `specialArgs`. The service runs as a user of its
-own, with its data and backups in `/var/lib/tuesdaisy`, and the
+`inputs` has to reach the module, through `specialArgs`. The service runs as the user
+`tuesdaisy`, with its data and backups in `/var/lib/tuesdaisy`, and the
 [key](../docs/configuration.md#the-key-file) to the accounts you connect on the page in `/var/lib/tuesdaisy-key`.
+
+To keep the data somewhere else, such as on a ZFS dataset, set `dataDir`. Create that folder yourself and give it to
+her, once the user exists:
+
+```
+chown -R tuesdaisy:tuesdaisy /pool/apps/tuesdaisy
+chmod 700 /pool/apps/tuesdaisy
+```
+
+If the folder is missing or not hers, the service does not start. Backups go in it too, so have the dataset
+backed up elsewhere. The key stays in `/var/lib/tuesdaisy-key`.
 
 ## Options
 
@@ -101,6 +112,7 @@ Under `services.tuesdaisy`:
 | `homeAssistant.url`, `.sleep`, `.person` | `null` | |
 | `environment` | `{ }` | any other variable |
 | `environmentFile` | `null` | file with secrets |
+| `dataDir` | `/var/lib/tuesdaisy` | NixOS only |
 | `backupDir` | next to the database | home-manager only |
 | `secretspec.enable` | `false` | home-manager only |
 | `secretspec.file`, `.provider`, `.profile`, `.package` | package's, `keyring`, `default` | home-manager only |
