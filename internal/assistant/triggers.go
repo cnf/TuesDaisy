@@ -261,11 +261,12 @@ func (a *Assistant) converse(ctx context.Context, messages []model.Message, t *t
 		if round == maxRounds {
 			return "", "", errors.New("the model kept calling tools without answering")
 		}
-		messages, t.acted = append(messages, m), true
+		messages = append(messages, m)
 		if m.Content != "" {
 			said, saidBy = m.Content, m.Model
 		}
 		for _, call := range m.ToolCalls {
+			t.ran = append(t.ran, call.Function.Name)
 			result, err := a.run(ctx, t, call.Function.Name, call.Function.Arguments, forgot)
 			if err != nil {
 				result = "error: " + err.Error()

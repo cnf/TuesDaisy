@@ -55,6 +55,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/messages", s.list)
 	mux.HandleFunc("POST /api/messages", s.send)
 	mux.HandleFunc("DELETE /api/messages/{id}", s.forget)
+	mux.HandleFunc("POST /api/messages/{id}/retry", s.retry)
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("POST /api/backup", s.backup)
 	mux.HandleFunc("GET /api/notes", s.notes)
@@ -167,7 +168,12 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "more": len(messages) == pageSize, "noted": facts, "fill": fill, "timers": timers,
+	waiting, err := s.Assistant.Waiting()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"messages": showAll(messages), "waiting": waiting, "more": len(messages) == pageSize, "noted": facts, "fill": fill, "timers": timers,
 		"proposals": proposals[:min(len(proposals), proposalLimit)]})
 }
 
@@ -398,6 +404,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 func (s *Server) send(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Content string `json:"content"`
+		Key     string `json:"key"` // the sender's own, the same if it sends this again
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody)).Decode(&in); err != nil {
 		fail(w, http.StatusBadRequest, err)
@@ -407,7 +414,25 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, errors.New("content is empty"))
 		return
 	}
-	out, err := s.Assistant.Send(r.Context(), in.Content)
+	if len(in.Key) > 64 {
+		fail(w, http.StatusBadRequest, errors.New("key is too long"))
+		return
+	}
+	out, err := s.Assistant.SendOnce(r.Context(), in.Key, in.Content)
+	exchanged(w, out, err)
+}
+
+// retry answers a message that got no reply.
+func (s *Server) retry(w http.ResponseWriter, r *http.Request) {
+	out, err := s.Assistant.Retry(r.Context(), r.PathValue("id"))
+	if errors.Is(err, assistant.ErrNoRetry) {
+		fail(w, http.StatusConflict, err)
+		return
+	}
+	exchanged(w, out, err)
+}
+
+func exchanged(w http.ResponseWriter, out assistant.Exchange, err error) {
 	body := map[string]any{"user": out.User, "reply": nil, "forgot": out.Forgot}
 	if out.Reply != nil {
 		body["reply"] = show(*out.Reply)

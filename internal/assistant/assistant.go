@@ -81,7 +81,8 @@ type Assistant struct {
 	Home         *home.Client                           // tells when the user sleeps and is at home
 	Notify       func(ctx context.Context, text string) // tells devices a timer sent something
 
-	mu sync.Mutex // one exchange or cleanup at a time
+	mu        sync.Mutex  // one exchange or cleanup at a time
+	answering atomic.Bool // a message of the user's
 	// one decision on a proposal at a time
 	deciding sync.Mutex
 	bg       sync.WaitGroup
@@ -125,40 +126,11 @@ func Today(now time.Time) string { return now.Add(-4 * time.Hour).Format(time.Da
 // Wait blocks until background cleanups are done.
 func (a *Assistant) Wait() { a.bg.Wait() }
 
-// Send logs the user's message and gets the reply.
-func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	defer a.dropRecords()
-	now := a.Now()
-	dawn, err := a.morning(now)
-	if err != nil {
-		return out, err
-	}
-	user, err := a.Store.Append("user", a.Secrets.Censor(content), now)
-	if err != nil {
-		return out, err
-	}
-	out.User = &user
-	// A phone that locks its screen drops the connection; finish the reply anyway.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), replyTimeout)
-	defer cancel()
-	text, by, turn, err := a.reply(ctx, now, dawn, user.ID, &out.Forgot)
-	if err != nil {
-		return out, err
-	}
-	answer, err := a.answer(text, by)
-	if err != nil {
-		return out, err
-	}
-	out.Reply = &answer
-	if err := a.settle(dawn, turn); err != nil {
-		return out, err
-	}
-
+// tidyIfFull starts a cleanup if the log has grown too large.
+func (a *Assistant) tidyIfFull() error {
 	pending, err := a.pending()
 	if err != nil {
-		return out, err
+		return err
 	}
 	if size(pending) > a.budget() && a.Now().Sub(a.failed) >= retryAfter {
 		a.bg.Go(func() {
@@ -167,7 +139,7 @@ func (a *Assistant) Send(ctx context.Context, content string) (out Exchange, err
 			}
 		})
 	}
-	return out, nil
+	return nil
 }
 
 // Fill is how close the log is to the next size cleanup, from 0 to 1.
@@ -383,6 +355,10 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 			content = "<context added by the app, not written by the user>\n" + extra + "</context>\n" + content
 		}
 		out = append(out, model.Message{Role: m.Role, Content: content})
+	}
+	if due == nil && len(recent) > 0 && recent[len(recent)-1].Role != "user" {
+		// A reminder came after the message that is being retried.
+		out = append(out, model.Message{Role: "user", Content: "<context added by the app, not written by the user>\nAnswer the user's last message now.\n</context>"})
 	}
 	if due != nil {
 		task := "A check you set is due: " + due.Text

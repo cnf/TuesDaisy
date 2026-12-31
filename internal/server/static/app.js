@@ -7,7 +7,26 @@ let messages = [];
 let noted = []; // facts the assistant holds
 let timers = [];
 let proposals = []; // changes that need the user's tap, newest first
-let pending = null; // text on its way to the server
+let pending = null; // what is on its way: a message as in unsent, or the ID of one to answer again
+let waiting = { received: [] }; // how things stand with what was sent, by the server
+let dropped = false; // the connection went while she was answering
+
+// Messages that may not have arrived. They stay on this device until they have.
+let unsent = [];
+try {
+  unsent = JSON.parse(localStorage.getItem("unsent")) || [];
+} catch {
+  // Without storage they last as long as the page.
+}
+
+function keepUnsent(list) {
+  unsent = list;
+  try {
+    localStorage.setItem("unsent", JSON.stringify(unsent));
+  } catch {
+    // As above.
+  }
+}
 let hasMore = false;
 let drawn = "";
 
@@ -257,8 +276,45 @@ function proposalItem(p) {
   return li;
 }
 
+// failedNote goes under a message that did not arrive or got no reply.
+function failedNote(text, ...buttons) {
+  const row = make("div", "choice", ...buttons.map(([name, act]) => {
+    const button = make("button", name === "Retry" ? "approve" : "", name);
+    button.type = "button";
+    button.disabled = pending !== null;
+    button.addEventListener("click", act);
+    return button;
+  }));
+  return make("div", "failed", make("span", "state bad", text), row);
+}
+
+function unsentBubble(m) {
+  const li = bubble({ role: "user", content: m.content }, "");
+  li.append(failedNote("Not sent", ["Retry", () => deliver(m)], ["Edit", () => {
+    keepUnsent(unsent.filter((o) => o.key !== m.key));
+    input.value = [m.content, input.value].filter(Boolean).join("\n");
+    draw();
+    input.focus();
+  }]));
+  return li;
+}
+
+// shownAs is what one entry of the chat looks like.
+function shownAs(m, at) {
+  if (m.proposal) return [proposalItem(m)];
+  if (m.timer) return [aside(timerText(m, m.timer), m.status === "pending" ? "noted waiting" : "noted")];
+  if (!m.role) return [aside(`Remembered: ${m.text}`)];
+  const li = bubble(m, label(clock(at), m));
+  if (m.id === waiting.unanswered && pending !== m.id) {
+    li.append(failedNote(waiting.started ? "No reply, but she had started on it" : "No reply", ["Retry", () => answerAgain(m.id)]));
+  }
+  if (!m.list) return [li];
+  // While it is kept above the message box, it is not here as well.
+  return [li, m.id === choice?.message ? aside(`${m.list.title}: shown below`) : foundList(m)];
+}
+
 function draw({ stick = false } = {}) {
-  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, hasMore, wide.matches, choice?.message]);
+  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, unsent, waiting.unanswered, hasMore, wide.matches, choice?.message]);
   if (key === drawn) return;
   drawn = key;
   const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
@@ -279,11 +335,9 @@ function draw({ stick = false } = {}) {
       li.textContent = last;
       items.push(li);
     }
-    items.push(m.role ? bubble(m, label(clock(at), m)) : m.proposal ? proposalItem(m) : m.timer ? aside(timerText(m, m.timer), m.status === "pending" ? "noted waiting" : "noted") : aside(`Remembered: ${m.text}`));
-    // While it is kept above the message box, it is not here as well.
-    if (m.list) items.push(m.id === choice?.message ? aside(`${m.list.title}: shown below`) : foundList(m));
+    items.push(...shownAs(m, at));
   }
-  if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
+  for (const m of unsent) items.push(m.key === pending?.key ? bubble({ role: "user", content: m.content }, "sending") : unsentBubble(m));
   $("log").replaceChildren(...items);
   $("older").hidden = !hasMore;
   if (stick || atBottom) scroller.scrollTop = scroller.scrollHeight;
@@ -801,6 +855,13 @@ async function refresh(options) {
   noted = body.noted;
   timers = body.timers;
   proposals = body.proposals;
+  waiting = body.waiting;
+  const missing = unsent.filter((m) => !waiting.received.includes(m.key));
+  if (missing.length < unsent.length) keepUnsent(missing);
+  if (dropped && !waiting.answering) {
+    dropped = false;
+    statusLine.textContent = "";
+  }
   const open = proposals.filter((p) => p.status === "pending").length;
   const badge = () => (open ? [make("span", "badge", String(open))] : []);
   $("approvals").replaceChildren("Approvals", ...badge());
@@ -833,44 +894,52 @@ $("older").addEventListener("click", async () => {
   }
 });
 
-$("compose").addEventListener("submit", async (event) => {
+const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards : 0);
+
+// exchange waits for a reply, and shows how it went.
+async function exchange(what, path, content) {
+  if (pending !== null) return;
+  pending = what;
+  sendButton.disabled = true;
+  dropped = false;
+  statusLine.textContent = "Thinking…";
+  draw({ stick: true });
+  let line = "";
+  try {
+    const body = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(content) });
+    if (erased(body.forgot)) {
+      messages = []; // drop erased items from older pages too
+      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers and ${body.forgot.cards} cards.`;
+    }
+  } catch (err) {
+    if (erased(err.body?.forgot)) messages = [];
+    line = err.body ? `No reply: ${err.message}` : "No connection to Daisy.";
+  }
+  pending = null;
+  sendButton.disabled = false;
+  statusLine.textContent = line;
+  await refresh({ stick: true }).catch(() => draw({ stick: true }));
+  if (waiting.answering && line) {
+    dropped = true;
+    statusLine.textContent = "The connection dropped. She is still answering.";
+  }
+}
+
+// deliver sends a message, also one that may have arrived already: the server
+// knows it by its key.
+const deliver = (m) => exchange(m, "api/messages", m);
+const answerAgain = (id) => exchange(id, `api/messages/${encodeURIComponent(id)}/retry`, {});
+
+$("compose").addEventListener("submit", (event) => {
   event.preventDefault();
   const content = input.value;
   if (!content.trim() || sendButton.disabled) return;
   closeSearch();
-  sendButton.disabled = true;
-  pending = content;
-  const known = new Set(messages.map((m) => m.id));
   input.value = "";
-  statusLine.textContent = "Thinking…";
-  draw({ stick: true });
-  try {
-    const body = await api("api/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content }),
-    });
-    pending = null;
-    const forgot = body.forgot.messages + body.forgot.notes + body.forgot.events + body.forgot.timers + body.forgot.cards;
-    if (forgot) messages = []; // drop erased items from older pages too
-    statusLine.textContent = forgot
-      ? `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers and ${body.forgot.cards} cards.`
-      : "";
-    await refresh({ stick: true }).catch(() => {
-      messages.push(body.user, body.reply);
-      draw({ stick: true });
-    });
-  } catch (err) {
-    pending = null;
-    const gone = err.body?.forgot;
-    if (gone && gone.messages + gone.notes + gone.events + gone.timers + gone.cards) messages = [];
-    statusLine.textContent = `No reply: ${err.message}`;
-    await refresh({ stick: true }).catch(() => draw());
-    // Give the text back only if the server never logged it.
-    if (!err.body?.user && !messages.some((m) => !known.has(m.id) && m.role === "user" && m.content === content)) input.value = content;
-  } finally {
-    sendButton.disabled = false;
-  }
+  const key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const m = { key, content };
+  keepUnsent([...unsent, m]);
+  deliver(m);
 });
 
 // Enter sends with a keyboard; on a touch screen it stays a newline.
