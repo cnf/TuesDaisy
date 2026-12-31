@@ -19,6 +19,9 @@ const (
 	briefTime = "brief_time"
 	wakeDelay = "wake_delay"
 	attitude  = "attitude"
+	homeTown  = "home_town"
+	notSet    = "not set"
+	maxHome   = 100
 	// pressingMail and mailSummary are for accounts that are watched.
 	pressingMail = "pressing_mail"
 	mailSummary  = "mail_summary"
@@ -52,6 +55,7 @@ var known = []option{
 	{briefTime, "Morning brief", "10:00", "time of the morning brief, HH:MM, or off", cleanBriefTime},
 	{wakeDelay, "Minutes from getting up to the brief", "15", "minutes between the user getting up, if their home reports that, and the brief; brief_time is then the latest it comes", cleanWakeDelay},
 	{attitude, "Attitude", usualAttitude, "your tone of voice in a sentence or two, the whole of it and not just what changes; default for the usual one", cleanAttitude},
+	{homeTown, "Home town", notSet, "town the user lives in, with its country, or none; it tells a trip from an everyday appointment, and is where the weather is for unless they are elsewhere", cleanHome},
 	{pressingMail, "Pressing mail", usualPressing, "which new mail the user wants to hear of at once, in their words, the whole of it and not just what changes; default for the usual", cleanPressing},
 	{mailSummary, "Mail summary", "14:00, 19:00", "times at which the other new mail is summed up, as HH:MM with commas, or off", cleanTimes},
 }
@@ -107,6 +111,17 @@ func cleanWakeDelay(value string) (string, error) {
 		return "", fmt.Errorf("%s is a number of minutes from 0 to %d, not %q", wakeDelay, maxWakeDelay, value)
 	}
 	return strconv.Itoa(minutes), nil
+}
+
+func cleanHome(value string) (string, error) {
+	value = oneLine(value)
+	if value == "" || strings.EqualFold(value, "none") || strings.EqualFold(value, notSet) {
+		return notSet, nil
+	}
+	if len([]rune(value)) > maxHome {
+		return "", fmt.Errorf("%s takes at most %d characters", homeTown, maxHome)
+	}
+	return value, nil
 }
 
 func cleanBriefTime(value string) (string, error) {

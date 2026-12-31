@@ -159,10 +159,11 @@ type turn struct {
 	due                 string // ID of the timer being run
 	brief               bool   // the morning brief is part of this turn
 	proposed            int
-	flights             int // looked up
-	placeFinds          int // asked of the map
-	trains              int // searches
-	dataFinds, dataRuns int // lookups in the data library, and requests
+	flights             int               // looked up
+	placeFinds          int               // asked of the map
+	near                map[string]string // places the brief brings up; see tripLines
+	trains              int               // searches
+	dataFinds, dataRuns int               // lookups in the data library, and requests
 }
 
 func (t *turn) ref(id string) string {
@@ -229,7 +230,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	case "change_setting":
 		return a.changeSetting(in.Key, in.Value)
 	case "sleep_status":
-		return a.sleepStatus(t, in.Status)
+		return a.sleepStatus(ctx, t, in.Status)
 	case "schedule":
 		return a.schedule(t, in)
 	case "cancel_timer":

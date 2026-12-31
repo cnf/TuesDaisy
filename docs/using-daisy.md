@@ -134,6 +134,13 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
 - **Find** sends what you typed to [Photon](https://photon.komoot.io/), a free service with data from OpenStreetMap. So does
   Daisy, with the name and town, when she adds a place or looks near a town. Your notes do not go there, and after reading
   mail she does not ask it anything.
+- **Before a trip:** if your calendar takes you within about 25 km of a place you still want to see, today or in the next
+  two days, she says so in the [morning brief](#morning-brief), once per trip. Tell her your home town ("I live in Ghent"),
+  so that she knows what is a trip.
+  - It goes by the location of an event, the destination of a TripIt flight, or a town in the title.
+  - For the distance the program asks Photon where that town is. It sends the town and country as far as it can tell
+    them from the rest, and your home town. An event with your home town in it is skipped. Without a home town only the
+    destinations of flights are sent, and other events count only if they name the town of a place.
 - She always sees how many places you have in each country, and looks up the rest when she needs it.
 - After reading the web or mail, or on her own, a change to your places needs [your tap](#approvals).
 
