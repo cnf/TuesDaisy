@@ -157,9 +157,9 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
 In Apple Maps open one of your guides, tap **Share** and copy the link. Under **☰ Places** tap **Import from Apple Maps**
 and paste it. You see how many places are in it before anything is kept.
 
-- The name of the guide becomes a tag, so that you can filter by it.
+- The name of the guide becomes a tag, so that you can filter by it. A place in several guides gets the tag of each.
 - Keep the page open until it is done. It takes a second or two per place. If it is broken off, import the guide again:
-  what is there already is skipped and stays as you made it. A place you removed comes back.
+  what is there already stays as you made it, but for the tag. A place you removed comes back.
 - Notes from Apple Maps are not known to be in the link. A place that Apple does not know any more cannot be imported.
 - **Map** opens the page of that place in Apple Maps. That is its link, which you can change under **Edit**.
 - The link holds the places, so Daisy needs no access to your Apple account. She looks up most of them on Apple's public

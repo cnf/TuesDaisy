@@ -36,8 +36,11 @@ func TestImportPlace(t *testing.T) {
 	if _, err := f.ChangePlace(p.ID, p); err != nil {
 		t.Fatal(err)
 	}
-	if again, added, err := f.ImportPlace(t.Context(), "Books", item); err != nil || added || again.Notes != "mine" || asked != 1 {
+	if again, added, err := f.ImportPlace(t.Context(), "Books", item); err != nil || added || again.Notes != "mine" || again.Tags != "Books old, Books" || asked != 1 {
 		t.Fatal(again, added, err, asked)
+	}
+	if again, _, err := f.ImportPlace(t.Context(), "books", item); err != nil || again.Tags != "Books old, Books" || f.place(t, p.Name) != again {
+		t.Fatal("the same tag twice, or not kept:", again, err)
 	}
 	// One that was added by hand, a few steps away.
 	f.keep(t, store.Place{Name: "Nice bench", Lat: 57.49, Lon: -4.2})

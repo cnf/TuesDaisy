@@ -26,27 +26,39 @@ func keptAlready(all []store.Place, p store.Place) (store.Place, bool) {
 	return all[i], true
 }
 
+// alsoIn adds the tag of another guide to a place that is there already.
+func (a *Assistant) alsoIn(p store.Place, tag string) (store.Place, bool, error) {
+	tags := cleanTags(p.Tags + "," + tag)
+	if tags == p.Tags || len([]rune(tags)) > maxPlaceLine {
+		return p, false, nil
+	}
+	p.Tags = tags
+	p, err := a.ChangePlace(p.ID, p)
+	return p, false, err
+}
+
 // ImportPlace keeps a place from a guide of Apple Maps, with the name of the guide
-// as a tag. One that is there already stays as it is, and is reported as not added.
+// as a tag. One that is there already only gets that tag, and is reported as not
+// added.
 func (a *Assistant) ImportPlace(ctx context.Context, guide string, item applemaps.Item) (p store.Place, added bool, err error) {
 	all, err := a.Store.Places()
 	if err != nil {
 		return p, false, err
 	}
-	m := item.Match
+	m, tag := item.Match, strings.ReplaceAll(guide, ",", " ")
 	if item.ID != "" {
 		p.Link = applemaps.Page(item.ID)
 		if old, ok := keptAlready(all, p); ok {
-			return old, false, nil
+			return a.alsoIn(old, tag)
 		}
 		if m, err = a.Apple.Look(ctx, item.ID); err != nil {
 			return p, false, err
 		}
 	}
-	p.Name, p.Tags = m.Name, strings.ReplaceAll(guide, ",", " ")
+	p.Name, p.Tags = m.Name, tag
 	pin(&p, m)
 	if old, ok := keptAlready(all, p); ok {
-		return old, false, nil
+		return a.alsoIn(old, tag)
 	}
 	if p.Area == "" && pinned(p) {
 		// Without a town it is only harder to find, so a failure is no reason to stop.
