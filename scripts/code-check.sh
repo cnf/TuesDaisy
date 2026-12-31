@@ -8,16 +8,15 @@ log=$(mktemp) || exit 2
 trap 'rm -f "$log"' EXIT
 
 refresh() {
-  if [ -d .warlock/lexicon ]; then
-    lexicon scan --repo . >"$log" 2>&1 || return 1
+  if [ -d .warlock/arcana ]; then
+    arcana scan --repo . >"$log" 2>&1
   else
-    lexicon init --repo . >"$log" 2>&1 || return 1
+    arcana init --repo . >"$log" 2>&1
   fi
-  arcana sync --register >>"$log" 2>&1
 }
 
-# Arcana 0.7.0 can fail to update its graph after repeated edits of a new file.
-# The graph is derived, so rebuild it once.
+# Needs Warlock 0.8.0 or newer. The index is derived, so if it cannot be updated,
+# rebuild it once.
 if ! refresh; then
   rm -rf .warlock/arcana
   if ! refresh; then
