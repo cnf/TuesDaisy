@@ -116,6 +116,7 @@ type input struct {
 	Options      json.RawMessage `json:"options"`
 	Results      []chosenResult  `json:"results"`
 	Day          string          `json:"day"`
+	Look         string          `json:"look"`
 	Compare      []comparedRow   `json:"compare"`
 	Show         []string        `json:"show"`
 	Action       string          `json:"action"`

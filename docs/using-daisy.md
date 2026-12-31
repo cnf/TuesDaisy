@@ -34,8 +34,9 @@ The panel can show:
 - **List**: [results](connections.md#alexandria), such as restaurants or shops, with the details of one
   beside it.
 - **Comparison**: two to five things side by side, if you ask which is best.
+- **Menu**: places to eat, drawn as a printed menu. Tap one for its hours, address, map and phone.
 
-× closes the panel. A list or comparison then goes back to its place in the chat. If you forget what is
+× closes the panel. A list, comparison or menu then goes back to its place in the chat. If you forget what is
 what, ask Daisy.
 
 ## Memory

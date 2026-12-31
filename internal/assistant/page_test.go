@@ -33,7 +33,7 @@ func TestPageWords(t *testing.T) {
 	if err != nil && !missing {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"Card", "Ticket", "Approval", "Panel", "Trains", "List", "Comparison"} {
+	for _, name := range []string{"Card", "Ticket", "Approval", "Panel", "Trains", "List", "Comparison", "Menu"} {
 		if !strings.Contains(system, "- "+name+":") || (!missing && !strings.Contains(string(docs), "**"+name+"**")) {
 			t.Error(name)
 		}

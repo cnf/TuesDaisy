@@ -14,7 +14,7 @@ func TestShowResults(t *testing.T) {
 		say("I would take this one."))
 	f.send(t, "find me a lamp")
 	got := f.results()
-	if !strings.HasPrefix(got[1], "error: there is no result") || !strings.Contains(got[2], "do not repeat it") {
+	if !strings.HasPrefix(got[1], "error: there is no result") || !strings.Contains(got[2], "do not repeat it") || strings.Contains(got[2], "None is marked") {
 		t.Fatal(got)
 	}
 	all, err := f.Store.All()
@@ -48,6 +48,9 @@ func TestListStaysOnScreen(t *testing.T) {
 		f.send(t, "find me a lamp")
 	}
 	list()
+	if got := f.results(); !strings.Contains(got[len(got)-1], "None is marked as your pick") {
+		t.Fatal(got)
+	}
 	c, err := f.Choice()
 	if err != nil || c == nil || c.Kind != "results" || c.Title != "Lamps" || len(c.List) == 0 {
 		t.Fatal(c, err)

@@ -25,12 +25,13 @@ const (
 var resultsTool = tool("show_results", "Put results of data_run in the panel as a list, with their rating, price, address, map, opening hours, phone and links as far as known. The app copies these from the data. Use it whenever you offer the user several results, such as restaurants, shops, events or products. One per reply. With compare it is a comparison, side by side, with the best of each row marked: for 2 to 5 things, when the user asks which is best or what the difference is.",
 	`"title":{"type":"string"},"results":{"type":"array","description":"in the order to show, best first","items":{"type":"object","properties":{`+
 		`"ref":{"type":"string","description":"the ref of the result in the data"},"name":{"type":"string","description":"only with compare, for something that is not in the data"},"note":{"type":"string","description":"a few words of your own on why, if useful"},`+
-		`"pick":{"type":"boolean","description":"true for the one you would take"}}}},`+
+		`"pick":{"type":"boolean","description":"true for the one you recommend; always mark it if you have one, and take one that is open on the day"}}}},`+
 		`"compare":{"type":"array","description":"the rows that decide the matter, such as memory and power use for graphics cards; price and rating are there already","items":{"type":"object","properties":{`+
 		`"name":{"type":"string","description":"with the unit in the values, not here"},"field":{"type":"string","description":"the field in the data to copy it from, such as specs.memory"},`+
 		`"values":{"type":"array","items":{"type":"string"},"description":"without field: what you found elsewhere, one for each result in the same order, empty if you do not know. Marked as yours, so look it up first"},`+
 		`"better":{"type":"string","enum":["high","low"],"description":"which is best, if that is clear"}},"required":["name"]}},`+
-		`"day":{"type":"string","description":"yyyy-mm-dd, the day whose opening hours matter; today if omitted"},`+
+		`"look":{"type":"string","enum":["list","menu"],"description":"menu for restaurants, cafes and other places to eat or drink; list if omitted"},`+
+		`"day":{"type":"string","description":"yyyy-mm-dd, the day they would go, whose opening hours are shown; today if omitted. If they name no day and it is too late to still go today, give tomorrow, and say so in your reply"},`+
 		`"show":{"type":"array","items":{"type":"string"},"description":"names of other fields in the data worth showing"}`, `"title","results"`)
 
 // chosenResult is a result that the model wants shown.
@@ -102,6 +103,39 @@ func (a *Assistant) keepRecords(answer any, source string) {
 // dropRecords ends an exchange.
 func (a *Assistant) dropRecords() { a.records, a.list = nil, nil }
 
+// gather fills a list with the results that the model chose.
+func (a *Assistant) gather(list *results.List, in input, day time.Time) error {
+	seen, sources := map[string]bool{}, []string{}
+	for i, one := range in.Results {
+		record, err := a.result(one, len(in.Compare) > 0)
+		if err != nil {
+			return err
+		}
+		if key := one.Ref + one.Name; seen[key] {
+			continue
+		} else {
+			seen[key] = true
+		}
+		item := record.Item(day, in.Show)
+		item.Note, item.Pick = shorten(one.Note), one.Pick
+		item.Fields = append(item.Fields, rowsOf(record, in.Compare, i)...)
+		list.Items = append(list.Items, item)
+		if record.Source != "" && !slices.Contains(sources, record.Source) {
+			sources = append(sources, record.Source)
+		}
+	}
+	list.Source = strings.Join(sources, ", ")
+	return nil
+}
+
+// unmarked reminds the model of a pick, which it may only have named in its reply.
+func unmarked(list results.List) string {
+	if slices.ContainsFunc(list.Items, func(i results.Item) bool { return i.Pick }) {
+		return ""
+	}
+	return "\nNone is marked as your pick. If you recommend one, call this again with pick on it, so that the panel shows it."
+}
+
 func (a *Assistant) showResults(in input) (string, error) {
 	title := strings.Join(strings.Fields(in.Title), " ")
 	if title == "" || len(in.Results) == 0 || len(in.Results) > maxResults || len(in.Show) > maxExtra {
@@ -119,35 +153,19 @@ func (a *Assistant) showResults(in input) (string, error) {
 		return "", err
 	}
 	list := results.List{Title: shorten(title)}
-	seen, sources := map[string]bool{}, []string{}
-	for i, one := range in.Results {
-		record, err := a.result(one, len(in.Compare) > 0)
-		if err != nil {
-			return "", err
-		}
-		if key := one.Ref + one.Name; seen[key] {
-			continue
-		} else {
-			seen[key] = true
-		}
-		item := record.Item(day, in.Show)
-		item.Note, item.Pick = shorten(one.Note), one.Pick
-		item.Fields = append(item.Fields, rowsOf(record, in.Compare, i)...)
-		list.Items = append(list.Items, item)
-		if record.Source != "" && !slices.Contains(sources, record.Source) {
-			sources = append(sources, record.Source)
-		}
+	if err := a.gather(&list, in, day); err != nil {
+		return "", err
 	}
 	if list.Thin() {
 		return "", errors.New("too little is known of these for a list: get them from a source with more (address, hours, price), name useful fields in show, or put them in a markdown table instead")
 	}
-	list.Source = strings.Join(sources, ", ")
 	list.Arrange()
 	if len(in.Compare) > 0 {
 		list.Compare(better)
 	}
+	list.Dress(in.Look)
 	a.list = &list
-	return fromWeb(list.Text()) + "\nThe user sees this in the panel, so do not repeat it: say in a line or two which you would take and why, and what they should check.", nil
+	return fromWeb(list.Text()) + unmarked(list) + "\nThe user sees this in the panel, so do not repeat it: say in a line or two which you would take and why, and what they should check.", nil
 }
 
 // answer adds a reply to the log, with the list that goes with it. The text has

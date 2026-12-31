@@ -120,7 +120,7 @@ func (a *Assistant) pin(reply store.Message) error {
 	return a.Store.SetChoice(store.Choice{ID: store.NewID("o"), Source: reply.ID, Data: string(data), Created: reply.At})
 }
 
-var closeTool = tool("close_results", "Close the panel: put the list or comparison in it back in the chat, when the user asks, or once they have settled on something or have moved on to another subject. Not while they may still be comparing.", "", "")
+var closeTool = tool("close_results", "Close the panel: put the list, comparison or menu in it back in the chat, when the user asks, or once they have settled on something or have moved on to another subject. Not while they may still be comparing.", "", "")
 
 func (a *Assistant) closeResults() (string, error) {
 	c, err := a.Choice()
@@ -128,7 +128,7 @@ func (a *Assistant) closeResults() (string, error) {
 		return "", err
 	}
 	if c == nil || c.Kind != "results" {
-		return "", errors.New("there is no list or comparison in the panel")
+		return "", errors.New("there is no list, comparison or menu in the panel")
 	}
 	return "put back in the chat", a.closeChoice()
 }
