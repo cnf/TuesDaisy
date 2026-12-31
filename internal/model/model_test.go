@@ -124,3 +124,41 @@ func TestSecretsStayHere(t *testing.T) {
 		t.Fatal("the caller's copy was changed")
 	}
 }
+
+func TestWindow(t *testing.T) {
+	answer, status := "", http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, answer)
+	}))
+	defer srv.Close()
+	c := &Client{URL: srv.URL, Model: "m"}
+	for text, want := range map[string]int{
+		`{"data":[{"id":"x","context_length":5},{"id":"m","max_input_tokens":1000000}]}`: 1000000,
+		`{"data":[{"id":"m","context_length":200000,"max_input_tokens":9}]}`:             200000,
+		`{"data":[{"id":"m"}]}`: 0,
+		`{"data":[]}`:           0,
+	} {
+		answer = text
+		if got, err := c.Window(t.Context()); err != nil || got != want {
+			t.Error(text, got, err)
+		}
+	}
+	// A count that leaves out the cache is not believed.
+	for usage, want := range map[string]int{"2": 100, "300": 300} {
+		answer = `{"choices":[{"message":{"role":"assistant","content":"hi"}}],"usage":{"prompt_tokens":` + usage + `}}`
+		if m, err := c.Reply(t.Context(), Request{Messages: []Message{{Role: "user", Content: strings.Repeat("x", 400)}}}); err != nil || m.Tokens < want || m.Tokens > want+50 {
+			t.Error(usage, m.Tokens, err)
+		}
+	}
+	status = http.StatusBadRequest
+	for text, want := range map[string]bool{`{"error":"CONTEXT_WINDOW: no model fits"}`: true, `{"error":"prompt is too long: 9 tokens"}`: true, `{"error":"no"}`: false} {
+		answer = text
+		if _, err := c.Reply(t.Context(), Request{}); errors.Is(err, ErrWindow) != want {
+			t.Error(text, err)
+		}
+	}
+	if _, err := c.Window(t.Context()); err == nil {
+		t.Error("no list")
+	}
+}

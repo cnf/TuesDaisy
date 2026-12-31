@@ -308,6 +308,18 @@ func ownSecrets() (*secrets.Scanner, error) {
 	return secrets.New(out...), nil
 }
 
+// tidyAt reads when to tidy up: a number of tokens or a share of the window.
+func tidyAt(text string) (float64, error) {
+	if text == "" {
+		return assistant.UsualTidyAt, nil
+	}
+	at, err := strconv.ParseFloat(text, 64)
+	if err != nil || !(at > 0) || (at > assistant.MaxTidyAt && at < 10_000) || at > 1e9 {
+		return 0, fmt.Errorf("must be a share of the model's window up to %g, or at least 10000 tokens, not %q", assistant.MaxTidyAt, text)
+	}
+	return at, nil
+}
+
 // newAssistant sets the assistant up from the environment.
 func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant, *usage.Meter, error) {
 	client, tidy, err := models()
@@ -319,9 +331,9 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		return nil, nil, err
 	}
 	client.Secrets, tidy.Secrets = own, own
-	chars, err := strconv.Atoi(env("TUESDAISY_CONTEXT_CHARS", "60000"))
+	at, err := tidyAt(os.Getenv("TUESDAISY_TIDY_AT"))
 	if err != nil {
-		return nil, nil, fmt.Errorf("TUESDAISY_CONTEXT_CHARS: %w", err)
+		return nil, nil, fmt.Errorf("TUESDAISY_TIDY_AT: %w", err)
 	}
 	hass, err := home.New(os.Getenv("TUESDAISY_HOME_ASSISTANT_URL"), os.Getenv("TUESDAISY_HOME_ASSISTANT_TOKEN"),
 		os.Getenv("TUESDAISY_HOME_ASSISTANT_SLEEP"), os.Getenv("TUESDAISY_HOME_ASSISTANT_PERSON"))
@@ -344,7 +356,7 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_TRAINS: %w", err)
 	}
-	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: tidy, ContextChars: chars, Now: time.Now,
+	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: tidy, TidyAt: at, Window: client.Window, Now: time.Now,
 		Calendars: feeds,
 		Secrets:   own,
 		Web:       &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},

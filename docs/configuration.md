@@ -32,7 +32,7 @@ those by telling her.
 | `TUESDAISY_HOME_ASSISTANT_SLEEP` | none | `entity=state` that means asleep, comma separated |
 | `TUESDAISY_HOME_ASSISTANT_PERSON` | none | person entity, for home or away |
 | `TUESDAISY_PUSH_CONTACT` | a placeholder | your address, for push services |
-| `TUESDAISY_CONTEXT_CHARS` | `60000` | uncovered log that triggers a cleanup |
+| `TUESDAISY_TIDY_AT` | `200000` | when to [tidy up](using-daisy.md#memory) during the day: tokens in a request, or a share of what the model can take, such as `0.5`. Never above 0.8 of that. The model's size comes from the API; if that does not say, 128,000 is assumed |
 
 If the API or model does not take an effort, she leaves it out until the next start, and the log says so.
 

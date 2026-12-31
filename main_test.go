@@ -97,3 +97,16 @@ func TestOwnSecrets(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestTidyAt(t *testing.T) {
+	for text, want := range map[string]float64{"": 200000, "0.5": 0.5, "0.8": 0.8, "50000": 50000} {
+		if got, err := tidyAt(text); err != nil || got != want {
+			t.Error(text, got, err)
+		}
+	}
+	for _, bad := range []string{"0", "-1", "0.9", "1", "500", "80%", "nan", "inf"} {
+		if _, err := tidyAt(bad); err == nil {
+			t.Error(bad)
+		}
+	}
+}
