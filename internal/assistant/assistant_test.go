@@ -77,7 +77,7 @@ func setup(t *testing.T) *fixture {
 		Store:   db,
 		Archive: &archive.Archive{Store: db, Dir: filepath.Join(dir, "backups"), Journal: filepath.Join(dir, "forget.jsonl")},
 		Chat:    f.chat, Tidy: f.tidy, ContextChars: 10000,
-		Now: func() time.Time { return f.now },
+		Now: func() time.Time { return f.now.In(f.Zone()) },
 	}
 	// Tests that are not about the morning go by without a brief.
 	if err := db.SetSetting("brief_time", "off", "off", f.now, f.now); err != nil {

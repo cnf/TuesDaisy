@@ -267,7 +267,7 @@ func (a *Assistant) triage(ctx context.Context, box *mail.Account, found []mail.
 		text := []rune(m.Text)
 		mails = append(mails, one{i + 1, m.From, m.To, m.At.In(now.Location()).Format(stamp), m.Subject, string(text[:min(len(text), triageChars)]), m.Attachments})
 	}
-	data, err := json.Marshal(map[string]any{"now": now.Format(stamp), "pressing_means": current[pressingMail], "mailbox_for": box.For, "notes": renderNotes(notes), "mails": mails})
+	data, err := json.Marshal(map[string]any{"now": now.Format(stamp), "pressing_means": current[pressingMail], "mailbox_for": box.For, "notes": renderNotes(notes, now.Location()), "mails": mails})
 	if err != nil {
 		return nil, err
 	}

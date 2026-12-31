@@ -30,14 +30,14 @@ var scheduleTool = tool("schedule", "Do something later. remind: text is sent to
 
 var cancelTool = tool("cancel_timer", "Cancel a pending reminder or check.", `"id":{"type":"string"}`, `"id"`)
 
-func timerLines(waiting []store.Trigger) string {
+func timerLines(waiting []store.Trigger, loc *time.Location) string {
 	if len(waiting) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("Timers set:\n")
 	for _, t := range waiting {
-		fmt.Fprintf(&b, "- [%s] %s %s: %s\n", t.ID, t.Kind, t.At.Local().Format(stamp), t.Text)
+		fmt.Fprintf(&b, "- [%s] %s %s: %s\n", t.ID, t.Kind, t.At.In(loc).Format(stamp), t.Text)
 	}
 	return b.String()
 }
@@ -176,7 +176,7 @@ func (a *Assistant) runNext(ctx context.Context, ran map[string]bool) (*store.Me
 	t := waiting[i]
 	late := ""
 	if now.Sub(t.At) > lateAfter {
-		late = " (was due " + t.At.Local().Format(stamp) + ")"
+		late = " (was due " + t.At.In(now.Location()).Format(stamp) + ")"
 	}
 	var content, by string
 	status := store.Done

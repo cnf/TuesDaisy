@@ -51,7 +51,7 @@ func (c Copy) Problem(name string, now, from, to time.Time) string {
 	case c.Read.IsZero():
 		return which + " could not be read, so do not assume they are free."
 	case now.Sub(c.Read) > staleAfter:
-		return which + " was last read " + c.Read.Local().Format("2006-01-02 15:04") + " and may be out of date."
+		return which + " was last read " + c.Read.In(now.Location()).Format("2006-01-02 15:04") + " and may be out of date."
 	case from.Before(c.From) || to.After(c.To):
 		return which + " is only known from " + c.From.Format(time.DateOnly) + " to " + c.To.Format(time.DateOnly) + "."
 	}

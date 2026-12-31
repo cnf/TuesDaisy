@@ -30,7 +30,7 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 17
+	version     = 18
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"

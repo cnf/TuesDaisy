@@ -268,6 +268,7 @@ func migrate(db *sql.DB) error {
 		{"events", "skips", "TEXT NOT NULL DEFAULT ''"},
 		{"events", "remind", "INTEGER NOT NULL DEFAULT 0"},
 		{"events", "lead", "INTEGER NOT NULL DEFAULT 0"},
+		{"events", "zone", "TEXT NOT NULL DEFAULT ''"},
 		{"triggers", "event", "TEXT NOT NULL DEFAULT ''"},
 		{"cards", "sky", "TEXT NOT NULL DEFAULT ''"},
 		{"cards", "temp", "INTEGER NOT NULL DEFAULT 0"},

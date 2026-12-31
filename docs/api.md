@@ -23,6 +23,7 @@ The other addresses are in [Getting started](getting-started.md).
 | `GET /api/todos` | what is on the lists, and what was done or removed in the last 30 days |
 | `POST /api/todos` `{"text": "..."}` | put something on a list; `list` is `todo` if left out, `due` is a day |
 | `PATCH /api/todos/ID` | change its `text`, `list`, `due` or `status`: `open`, `done` or `removed` |
+| `POST /api/zone` `{"zone": "Europe/London"}` | the time zone the user is in; `POST /api/messages` takes a `zone` too |
 | `GET /api/places` | the places to see, and those seen |
 | `GET /api/places/find?q=WORDS` | look a place up on the map; asks Photon |
 | `POST /api/places` `{"name": "..."}` | keep a place; can have `kind`, `address`, `area`, `country`, `lat`, `lon`, `tags`, `notes`, `link` and `visited`, a day |

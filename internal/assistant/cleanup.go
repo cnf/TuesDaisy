@@ -186,12 +186,12 @@ func plan(v verdicts, notes []store.Note, events []store.Event, sources map[stri
 func cleanupInput(notes []store.Note, calendars, lists string, chunk []store.Message, now time.Time) (string, map[string]string) {
 	var b strings.Builder
 	sources := map[string]string{}
-	fmt.Fprintf(&b, "It is now %s.\n\nExisting notes:\n%s\nCalendar entries already there:\n%s\nOpen on the user's lists:\n%s\n\nNew messages:\n", now.Format(stamp), renderNotes(notes), calendars, lists)
+	fmt.Fprintf(&b, "It is now %s.\n\nExisting notes:\n%s\nCalendar entries already there:\n%s\nOpen on the user's lists:\n%s\n\nNew messages:\n", now.Format(stamp), renderNotes(notes, now.Location()), calendars, lists)
 	for _, m := range chunk {
 		if m.Role == "user" {
 			ref := fmt.Sprintf("m%d", len(sources)+1)
 			sources[ref] = m.ID
-			fmt.Fprintf(&b, "[%s | %s] user: %s\n", ref, m.At.Local().Format(stamp), m.Content)
+			fmt.Fprintf(&b, "[%s | %s] user: %s\n", ref, m.At.In(now.Location()).Format(stamp), m.Content)
 			continue
 		}
 		content := []rune(m.Content)

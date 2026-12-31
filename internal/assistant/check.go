@@ -133,7 +133,7 @@ func checkedMessages(recent []store.Message, current string, now time.Time) (out
 		if len(m.Content) > checkChars || now.Sub(m.At) > checkSpan {
 			break
 		}
-		out = append([]string{"[" + m.At.Local().Format(stamp) + "] " + m.Content}, out...)
+		out = append([]string{"[" + m.At.In(now.Location()).Format(stamp) + "] " + m.Content}, out...)
 	}
 	return out, len(out) > 0
 }

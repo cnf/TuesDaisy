@@ -47,7 +47,7 @@ Each release has an image for amd64 and arm64:
 
 - `docker logs daisy` shows the link to [join your Tailscale network](#use-it-from-your-phone).
   Without Tailscale the page cannot be reached from outside the container.
-- `TZ` is your time zone. Without it, times are in UTC.
+- `TZ` is your time zone, until a device tells her [where you are](using-daisy.md#time-zones). Without it that is UTC.
 - `127.0.0.1` in `TUESDAISY_MODEL_URL` would be the container itself, not your machine.
 - `/data` holds everything, backups and the Tailscale login too. If you mount a folder of
   your own there, user 1234 must be able to write to it.

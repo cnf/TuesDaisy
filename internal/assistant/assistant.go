@@ -85,8 +85,9 @@ type Assistant struct {
 	links atomic.Pointer[Connections] // see Connected
 	boxes sync.Mutex                  // guards what is kept of mail accounts
 
-	mu        sync.Mutex  // one exchange or cleanup at a time
-	answering atomic.Bool // a message of the user's
+	mu        sync.Mutex                    // one exchange or cleanup at a time
+	zone      atomic.Pointer[time.Location] // see Zone
+	answering atomic.Bool                   // a message of the user's
 	// one decision on a proposal at a time
 	deciding sync.Mutex
 	bg       sync.WaitGroup
@@ -218,21 +219,21 @@ func (a *Assistant) inView() ([]store.Message, error) {
 	return recent[start:], nil
 }
 
-func noteLine(b *strings.Builder, n store.Note) {
-	fmt.Fprintf(b, "- [%s] %s (noted %s", n.ID, n.Text, n.Created.Local().Format(time.DateOnly))
+func noteLine(b *strings.Builder, n store.Note, loc *time.Location) {
+	fmt.Fprintf(b, "- [%s] %s (noted %s", n.ID, n.Text, n.Created.In(loc).Format(time.DateOnly))
 	if n.Until != "" {
 		fmt.Fprintf(b, ", until %s", n.Until)
 	}
 	b.WriteString(")\n")
 }
 
-func renderNotes(notes []store.Note) string {
+func renderNotes(notes []store.Note, loc *time.Location) string {
 	var b strings.Builder
 	for _, kind := range []struct{ kind, title string }{{"fact", "Facts"}, {"open", "Open matters and dates"}} {
 		fmt.Fprintf(&b, "%s:\n", kind.title)
 		for _, n := range notes {
 			if n.Kind == kind.kind {
-				noteLine(&b, n)
+				noteLine(&b, n, loc)
 			}
 		}
 	}
@@ -272,12 +273,12 @@ func split(notes []store.Note, now time.Time) (morning, added []store.Note, gone
 }
 
 // since renders what changed during the day, or "" if nothing did.
-func since(added []store.Note, gone []string) string {
+func since(added []store.Note, gone []string, loc *time.Location) string {
 	var b strings.Builder
 	if len(added) > 0 {
 		b.WriteString("Notes added today:\n")
 		for _, n := range added {
-			noteLine(&b, n)
+			noteLine(&b, n, loc)
 		}
 	}
 	if len(gone) > 0 {
@@ -322,7 +323,7 @@ func (a *Assistant) standing(now time.Time, due *store.Trigger) (string, error) 
 		return "", err
 	}
 	proposals, err := a.proposalLines(now)
-	return agenda + todos + places + timerLines(waiting) + cardLines(cards) + choice + signals + proposals, err
+	return a.zoneLine() + agenda + todos + places + timerLines(waiting, now.Location()) + cardLines(cards, now.Location()) + choice + signals + proposals, err
 }
 
 // prompt builds the request for one exchange: answering the newest message, or
@@ -347,7 +348,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 		return nil, nil, err
 	}
 	system := fmt.Sprintf("%s\n\nAssume the user sleeps from about %s to %s. Their day ends then, not at midnight.\n\nYour notes as of this morning:\n%s",
-		core, clock(night.start), clock(night.start+night.length), renderNotes(morning))
+		core, clock(night.start), clock(night.start+night.length), renderNotes(morning, now.Location()))
 	settings, changed, err := a.settingLines(now)
 	if err != nil {
 		return nil, nil, err
@@ -359,11 +360,11 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 	}
 	out := []model.Message{{Role: "system", Content: system}}
 	t := &turn{refs: map[string]string{}, logged: size(recent)}
-	extra := since(added, gone) + standing + changed + aside
+	extra := since(added, gone, now.Location()) + standing + changed + aside
 	for i, m := range recent {
 		content := m.Content
 		if m.Role == "user" {
-			content = "[" + m.At.Local().Format(stamp) + " | " + t.ref(m.ID) + "] " + content
+			content = "[" + m.At.In(now.Location()).Format(stamp) + " | " + t.ref(m.ID) + "] " + content
 		}
 		// Only in what is sent, never in the log.
 		if due == nil && i == lastUser(recent) && extra != "" {

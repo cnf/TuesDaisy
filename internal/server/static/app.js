@@ -1068,7 +1068,8 @@ async function exchange(what, path, content) {
 
 // deliver sends a message, also one that may have arrived already: the server
 // knows it by its key.
-const deliver = (m) => exchange(m, "api/messages", m);
+const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const deliver = (m) => exchange(m, "api/messages", { ...m, zone: zoneHere() });
 const answerAgain = (id) => exchange(id, `api/messages/${encodeURIComponent(id)}/retry`, {});
 
 $("compose").addEventListener("submit", (event) => {
@@ -2027,6 +2028,14 @@ function poll() {
   if (pending === null && !document.hidden) refresh().catch(drift);
 }
 document.addEventListener("visibilitychange", poll);
+
+// tellZone says where this device's clock is when the page is opened or comes into
+// view. A page that is just left open somewhere says nothing.
+function tellZone() {
+  if (!document.hidden) sendJSON("api/zone", "POST", { zone: zoneHere() }).catch(() => {});
+}
+document.addEventListener("visibilitychange", tellZone);
+tellZone();
 setInterval(poll, 10000);
 
 refresh({ stick: true }).catch((err) => (statusLine.textContent = err.message));

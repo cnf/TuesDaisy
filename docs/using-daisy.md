@@ -144,6 +144,15 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
 - She always sees how many places you have in each country, and looks up the rest when she needs it.
 - After reading the web or mail, or on her own, a change to your places needs [your tap](#approvals).
 
+## Time zones
+
+Daisy goes by the clock of the device you use. When you open the page or send a message, it tells her the time zone, not
+your location. So after a flight the brief, your day and the times she gives are local, once you have opened the page there.
+
+- **Reminders and appointments** stay at the same moment, and show in local time.
+- **What repeats** keeps to the time zone it was made in: every day at 15:00 in Brussels is 14:00 in London.
+- A page that is just left open on another device changes nothing.
+
 ## Morning brief
 
 Every day at 10:00 she looks at your calendar, what is due on your [lists](#lists), open matters and the weather, sets

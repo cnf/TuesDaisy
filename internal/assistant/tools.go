@@ -289,7 +289,7 @@ func (a *Assistant) search(t *turn, query string) (string, error) {
 		if len(content) > searchChars {
 			content = append(content[:searchChars], '…')
 		}
-		fmt.Fprintf(&b, "[%s | %s | %s] %s\n", m.At.Local().Format(stamp), t.ref(m.ID), m.Role, string(content))
+		fmt.Fprintf(&b, "[%s | %s | %s] %s\n", m.At.In(a.Now().Location()).Format(stamp), t.ref(m.ID), m.Role, string(content))
 	}
 	if b.Len() == 0 {
 		return "nothing found", nil

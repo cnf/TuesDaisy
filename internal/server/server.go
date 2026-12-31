@@ -86,6 +86,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/services", s.services)
 	s.connectionRoutes(mux)
 	s.placeRoutes(mux)
+	mux.HandleFunc("POST /api/zone", s.setZone)
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /calendar.ics", s.calendar)
 	mux.HandleFunc("GET /api/cleanups", s.cleanups)
@@ -150,7 +151,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	notes, err := s.Store.Active(assistant.Today(time.Now()))
+	notes, err := s.Store.Active(assistant.Today(s.Assistant.Now()))
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
@@ -419,6 +420,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Content string `json:"content"`
 		Key     string `json:"key"` // the sender's own, the same if it sends this again
+		Zone    string `json:"zone"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody)).Decode(&in); err != nil {
 		fail(w, http.StatusBadRequest, err)
@@ -431,6 +433,11 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request) {
 	if len(in.Key) > 64 {
 		fail(w, http.StatusBadRequest, errors.New("key is too long"))
 		return
+	}
+	if in.Zone != "" {
+		if err := s.Assistant.SetZone(in.Zone); err != nil {
+			log.Printf("time zone: %v", err) // no reason not to answer
+		}
 	}
 	out, err := s.Assistant.SendOnce(r.Context(), in.Key, in.Content)
 	exchanged(w, out, err)
