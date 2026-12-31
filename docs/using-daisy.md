@@ -119,16 +119,22 @@ Tell her what to put on a list, or do it yourself under **☰ Lists**:
 
 ## Places
 
-Somewhere you want to go one day. Under **☰ Places**, type a name and the town and tap **Find**. Tap **Add** at the right
+Somewhere you want to go one day. Tell Daisy: "if I'm ever in Budapest again, I should visit Andrássy Avenue". She keeps it
+with the reason, and says where she pinned it on the map. Ask her "what did I want to see around Inverness?", or tell her
+that you have been.
+
+You can do it yourself too. Under **☰ Places**, type a name and the town and tap **Find**. Tap **Add** at the right
 one, and say why you want to go. If it is not on the map, enter it yourself.
 
 - **Map** opens it in Apple Maps on an iPhone, and on the web elsewhere.
 - **Filter** by a town, a tag or any word in it.
 - **Been there** moves it to the end, with the date.
 - **Remove** is under **Edit**, and is for good.
-- **Find** sends what you typed to [Photon](https://photon.komoot.io/), a free service with data from OpenStreetMap.
-  Nothing else about your places goes there.
-- Daisy herself cannot see your places yet.
+- **Find** sends what you typed to [Photon](https://photon.komoot.io/), a free service with data from OpenStreetMap. So does
+  Daisy, with the name and town, when she adds a place or looks near a town. Your notes do not go there, and after reading
+  mail she does not ask it anything.
+- She always sees how many places you have in each country, and looks up the rest when she needs it.
+- After reading the web or mail, or on her own, a change to your places needs [your tap](#approvals).
 
 ## Morning brief
 

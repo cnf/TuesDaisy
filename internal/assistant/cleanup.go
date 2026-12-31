@@ -44,7 +44,7 @@ For each thing in the new messages, and each existing note, ask: if this were go
 - A booked visit or appointment does not finish the matter it is meant to solve. Keep that matter open, updated, until the user says it is solved.
 - Something another note depends on lives at least as long.
 - Do not repeat a note that already exists.
-- What is on the user's lists is kept there. Do not note it too; note only what the list does not say and a later answer needs. You cannot change the lists.
+- What is on the user's lists or among their places is kept there. Do not note it too, and remove a note that says no more than that; note only what is missing there and a later answer needs. You cannot change the lists or places.
 - If the user asked to have something forgotten, note nothing about it or about the request.
 - Events go in the assistant's own calendar. Give an end only if one was stated. Cancel one of those that is off by removing its id.
 - Leave repeating calendar entries as they are.
@@ -290,7 +290,7 @@ func (a *Assistant) tidyChunk(ctx context.Context, cause string, chunk []store.M
 		listed[e.ID] = true
 		return again
 	})
-	lists, err := a.listTodos(input{})
+	lists, err := a.keptLines()
 	if err != nil {
 		return out, err
 	}

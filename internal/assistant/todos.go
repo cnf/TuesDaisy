@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -313,9 +314,12 @@ func (a *Assistant) todoLines(now time.Time) (string, error) {
 }
 
 // lookThrough runs the tools that list what the user has.
-func (a *Assistant) lookThrough(name string, in input) (string, error) {
-	if name == "todo_list" {
+func (a *Assistant) lookThrough(ctx context.Context, t *turn, name string, in input) (string, error) {
+	switch name {
+	case "todo_list":
 		return a.listTodos(in)
+	case "place_list":
+		return a.listPlaces(ctx, t, in)
 	}
 	return a.listEvents(in)
 }

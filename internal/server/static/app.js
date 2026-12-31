@@ -1035,7 +1035,7 @@ $("older").addEventListener("click", async () => {
   }
 });
 
-const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards + forgot.todos : 0);
+const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards + forgot.todos + forgot.places : 0);
 
 // exchange waits for a reply, and shows how it went.
 async function exchange(what, path, content) {
@@ -1050,7 +1050,7 @@ async function exchange(what, path, content) {
     const body = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(content) });
     if (erased(body.forgot)) {
       messages = []; // drop erased items from older pages too
-      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers, ${body.forgot.cards} cards and ${body.forgot.todos} list items.`;
+      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers, ${body.forgot.cards} cards, ${body.forgot.todos} list items and ${body.forgot.places} places.`;
     }
   } catch (err) {
     if (erased(err.body?.forgot)) messages = [];
@@ -1539,7 +1539,7 @@ let placeFilter = "";
 
 // mapLink opens in Apple Maps on an iPhone, and on the web elsewhere.
 function mapLink(p) {
-  const known = p.lat || p.lon, name = known ? p.name : [p.name, p.address].filter(Boolean).join(", ");
+  const known = p.lat || p.lon, name = known ? p.name : [p.name, ...(p.address ? [p.address] : [p.area, p.country])].filter(Boolean).join(", ");
   return `https://maps.apple.com/?q=${encodeURIComponent(name)}${known ? `&ll=${p.lat},${p.lon}` : ""}`;
 }
 

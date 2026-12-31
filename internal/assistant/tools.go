@@ -28,12 +28,12 @@ func tool(name, description, properties, required string) json.RawMessage {
 var tools = []json.RawMessage{
 	tool("search_log", "Search the whole conversation log. Every word must match (prefixes count), so use one or two words and try others if nothing turns up.",
 		`"query":{"type":"string"}`, `"query"`),
-	tool("remember", "Keep a note in view. One self-contained sentence with names and absolute dates. To correct a note, pass its id as replaces.",
+	tool("remember", "Keep a note in view. Not for a place they want to go to: that is place_add. One self-contained sentence with names and absolute dates. To correct a note, pass its id as replaces.",
 		`"text":{"type":"string"},"kind":{"type":"string","enum":["fact","open"],"description":"fact: lasting. open: a matter or date that will pass."},`+
 			`"until":{"type":"string","description":"last day it matters, yyyy-mm-dd; omit if no foreseeable end"},"replaces":{"type":"string","description":"note id"}`, `"text","kind"`),
 	tool("drop_note", "Take a note out of view because it is wrong, finished or cancelled. The log keeps the history.",
 		`"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
-	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event, timer, card and list item ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
+	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event, timer, card, list item and place ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
 		`"items":{"type":"array","items":{"type":"string"}}`, `"items"`),
 	tool("calendar_add", "Put a dated thing in a calendar. Times are local: yyyy-mm-dd for all day, else yyyy-mm-dd HH:MM.",
 		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day; omit if the user gave none"},`+
@@ -64,6 +64,7 @@ var tools = []json.RawMessage{
 	scheduleTool,
 	cancelTool,
 	todoAdd, todoChange, todoLook,
+	placeAdd, placeChange, placeLook,
 }
 
 // input holds the arguments of any tool.
@@ -123,6 +124,15 @@ type input struct {
 	Action       string          `json:"action"`
 	List         string          `json:"list"`
 	Due          string          `json:"due"`
+	Name         string          `json:"name"`
+	Town         string          `json:"town"`
+	Country      string          `json:"country"`
+	Notes        string          `json:"notes"`
+	Tags         string          `json:"tags"`
+	Visited      string          `json:"visited"`
+	Find         string          `json:"find"`
+	Near         string          `json:"near"`
+	Km           int             `json:"km"`
 }
 
 // turn is the state of one exchange.
@@ -150,6 +160,7 @@ type turn struct {
 	brief               bool   // the morning brief is part of this turn
 	proposed            int
 	flights             int // looked up
+	placeFinds          int // asked of the map
 	trains              int // searches
 	dataFinds, dataRuns int // lookups in the data library, and requests
 }
@@ -205,12 +216,12 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	switch name {
 	case "search_log":
 		return a.search(t, in.Query)
-	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel", "todo_add", "todo_change":
+	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel", "todo_add", "todo_change", "place_add", "place_change":
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list", "todo_list":
-		return a.lookThrough(name, in)
+	case "calendar_list", "todo_list", "place_list":
+		return a.lookThrough(ctx, t, name, in)
 	case "show_card":
 		return a.showCard(t, in)
 	case "remove_card":
@@ -334,6 +345,8 @@ func (f *Forgotten) count(id string) {
 		f.Cards++
 	case "i":
 		f.Todos++
+	case "l":
+		f.Places++
 	case "u", "w", "s", "p":
 		// Pages, wakings, signals and proposals are not worth a mention.
 	default:

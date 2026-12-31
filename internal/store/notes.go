@@ -48,8 +48,10 @@ type Change struct {
 	// AddEvents and RetireEvents do the same for calendar entries.
 	AddEvents    []Event
 	RetireEvents []Retirement
-	AddTodos     []Todo     `json:",omitempty"`
-	EditTodos    []TodoEdit `json:",omitempty"`
+	AddTodos     []Todo      `json:",omitempty"`
+	EditTodos    []TodoEdit  `json:",omitempty"`
+	AddPlaces    []Place     `json:",omitempty"`
+	EditPlaces   []PlaceEdit `json:",omitempty"`
 	Cleanup      *Cleanup
 	Remote       *Remote     `json:",omitempty"`
 	Mail         *MailChange `json:",omitempty"`
@@ -209,7 +211,7 @@ func apply(tx *sql.Tx, c Change, now time.Time) error {
 			return err
 		}
 	}
-	if err := applyTodos(tx, c); err != nil {
+	if err := errors.Join(applyTodos(tx, c), applyPlaces(tx, c)); err != nil {
 		return err
 	}
 	if c.Cleanup != nil {
