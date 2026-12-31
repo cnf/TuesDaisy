@@ -134,6 +134,14 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
 - **Find** sends what you typed to [Photon](https://photon.komoot.io/), a free service with data from OpenStreetMap. So does
   Daisy, with the name and town, when she adds a place or looks near a town. Your notes do not go there, and after reading
   mail she does not ask it anything.
+- **I'm here:** tap it and your device asks whether the page may see where you are. You get your places within 25 km, and
+  **Keep this spot** to add one. It takes one reading per tap and does not follow you.
+  - Daisy can then answer "what is near me?" and "keep this place". The model gets names and rough distances, and the town
+    if an answer needs it, never the position.
+  - The position is held in memory for 4 hours, or until you tap **Forget where I am** or she restarts. It is not in the
+    chat or in backups. A place you keep has its own position, like any other.
+  - Photon gets the position to about a kilometre to find the town, and the exact one only when you tap **Keep this spot**.
+  - Browsers allow it only over HTTPS, or on the machine Daisy runs on.
 - **Before a trip:** if your calendar takes you within about 25 km of a place you still want to see, today or in the next
   two days, she says so in the [morning brief](#morning-brief), once per trip. Tell her your home town ("I live in Ghent"),
   so that she knows what is a trip.

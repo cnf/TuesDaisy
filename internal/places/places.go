@@ -11,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -96,12 +98,40 @@ func (f feature) match() (Match, bool) {
 }
 
 // Find looks for places by name, best match first.
-func (c *Client) Find(ctx context.Context, text string) (out []Match, err error) {
+func (c *Client) Find(ctx context.Context, text string) ([]Match, error) {
+	return c.ask(ctx, "/api/", url.Values{"q": {text}, "limit": {most}})
+}
+
+func at(lat, lon float64) url.Values {
+	return url.Values{"lat": {strconv.FormatFloat(lat, 'f', -1, 64)}, "lon": {strconv.FormatFloat(lon, 'f', -1, 64)}}
+}
+
+// At looks for what is at a position, closest first.
+func (c *Client) At(ctx context.Context, lat, lon float64) ([]Match, error) {
+	q := at(lat, lon)
+	q.Set("limit", most)
+	found, err := c.ask(ctx, "/reverse", q)
+	return slices.DeleteFunc(found, func(m Match) bool { return m.Kind == "postcode" }), err
+}
+
+// Town finds the town at a position, if there is one.
+func (c *Client) Town(ctx context.Context, lat, lon float64) (Match, bool, error) {
+	q := at(lat, lon)
+	q.Set("limit", "1")
+	q.Set("layer", "city")
+	found, err := c.ask(ctx, "/reverse", q)
+	if err != nil || len(found) == 0 {
+		return Match{}, false, err
+	}
+	return found[0], true, nil
+}
+
+func (c *Client) ask(ctx context.Context, path string, q url.Values) (out []Match, err error) {
 	if c == nil {
 		return nil, errors.New("finding places is not set up")
 	}
-	q := url.Values{"q": {text}, "limit": {most}, "lang": {"en"}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/?"+q.Encode(), nil)
+	q.Set("lang", "en")
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path+"?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}

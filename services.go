@@ -155,7 +155,7 @@ func services(asst *assistant.Assistant) []server.Service {
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY", Guide: guides + "connections.md#flights", Website: "https://flightbyte.dev/"},
 		server.Service{ID: "transitous", Name: "Transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
 			Guide: guides + "connections.md#trains", Website: "https://transitous.org/"},
-		server.Service{ID: "photon", Name: "Photon", For: "finding places on the map, when you tap Find, she adds one or you have a trip", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
+		server.Service{ID: "photon", Name: "Photon", For: "finding places on the map, when you tap Find, she adds one, you have a trip or tell where you are", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
 		server.Service{ID: "home", Name: "Home Assistant", For: "whether you sleep and are at home", On: asst.Home != nil, Detail: homeHost,
 			Dashboard: homeRoot, Setting: "TUESDAISY_HOME_ASSISTANT_URL", Guide: guides + "connections.md#home-assistant", Website: "https://www.home-assistant.io/"},
 		server.Service{ID: server.PushService, Name: "Notifications", For: "messages to your devices", Guide: guides + "getting-started.md#turn-on-notifications"},
