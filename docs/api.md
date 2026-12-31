@@ -20,6 +20,9 @@ The other addresses are in [Getting started](getting-started.md).
 | `GET /api/events` | own and shared events, old versions included |
 | `GET /api/timers` | all timers, and the next reminder of each event |
 | `DELETE /api/timers/ID` | cancel a pending one |
+| `GET /api/todos` | what is on the lists, and what was done or removed in the last 30 days |
+| `POST /api/todos` `{"text": "..."}` | put something on a list; `list` is `todo` if left out, `due` is a day |
+| `PATCH /api/todos/ID` | change its `text`, `list`, `due` or `status`: `open`, `done` or `removed` |
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |
 | `GET /api/choice` | what is in the panel: trains to pick from, a list, comparison or menu, or null |

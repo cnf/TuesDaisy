@@ -12,6 +12,7 @@ The bar at the top has:
 In the menu:
 
 - **Approvals**: what she asked to change
+- **Lists**: [things to do](#lists), to add and tick off yourself
 - **Timers**: the next brief, reminders and checks
 - **Memory**: what she knows, her settings, and what each cleanup did
 - **Links**: every web page she opened, and the subject of every mail
@@ -33,7 +34,7 @@ In the menu:
 The panel can show:
 
 - **Trains** to [pick from](connections.md#trains). The one you pick becomes a ticket.
-- **List**: [results](connections.md#alexandria), such as restaurants or shops, with the details of one
+- **List**: not one of your [lists of things to do](#lists), but [results](connections.md#alexandria), such as restaurants or shops, with the details of one
   beside it.
 - **Comparison**: two to five things side by side, if you ask which is best.
 - **Menu**: places to eat, drawn as a printed menu. Tap one for its hours, address, map and phone.
@@ -78,8 +79,8 @@ last two weeks, and what each cleanup did and why.
 ### Forgetting
 
 Say "forget that" to erase something for good. A note goes together with the message it
-came from and the reply to it. The same goes for timers, cards and proposals made from
-it. If you later restore an old backup, it stays forgotten.
+came from and the reply to it. The same goes for timers, cards, list items and proposals
+made from it. If you later restore an old backup, it stays forgotten.
 
 It does not reach what is outside Tuesdaisy: events in Google Calendar, and whatever your
 model provider keeps.
@@ -97,6 +98,21 @@ model provider keeps.
 Things that repeat belong in a [calendar](calendars.md), which can remind you too. For
 "every 3 hours", ask for a daily entry that says so: the morning brief sets the timers for
 that day.
+
+## Lists
+
+Tell her what to put on a list, or do it yourself under **☰ Lists**:
+
+- "Put milk and bread on groceries", "call the plumber by Friday", "what is on my list?"
+- "Done with the plumber" ticks it off. She can also change, move and remove things.
+- **Several lists:** without a name it goes on `todo`. A new name makes a new list, and a list is gone when nothing is
+  left on it.
+- **A day** is optional. For a time, ask for a [reminder](#timers) instead.
+- **Done and removed** things fold away at the bottom for 30 days. Untick one to put it back. After that you can
+  still ask her when you did something.
+- She puts things on a list only when you ask. After reading the web or mail, or on her own, that needs
+  [your tap](#approvals).
+- To erase something for good, ask her to [forget it](#forgetting).
 
 ## Morning brief
 

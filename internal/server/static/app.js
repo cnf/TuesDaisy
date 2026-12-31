@@ -1035,7 +1035,7 @@ $("older").addEventListener("click", async () => {
   }
 });
 
-const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards : 0);
+const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards + forgot.todos : 0);
 
 // exchange waits for a reply, and shows how it went.
 async function exchange(what, path, content) {
@@ -1050,7 +1050,7 @@ async function exchange(what, path, content) {
     const body = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(content) });
     if (erased(body.forgot)) {
       messages = []; // drop erased items from older pages too
-      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers and ${body.forgot.cards} cards.`;
+      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers, ${body.forgot.cards} cards and ${body.forgot.todos} list items.`;
     }
   } catch (err) {
     if (erased(err.body?.forgot)) messages = [];
@@ -1398,6 +1398,118 @@ $("services").addEventListener("click", async () => {
     statusLine.textContent = err.message;
   }
 });
+
+// The user's lists of things to do.
+let addTo = "todo"; // the list that was added to last
+
+const sendTodo = (id, edit) => sendJSON(`api/todos${id ? `/${encodeURIComponent(id)}` : ""}`, id ? "PATCH" : "POST", edit);
+
+function lineField(value, hint) {
+  const box = textField(value);
+  box.placeholder = hint;
+  box.maxLength = 300;
+  box.spellcheck = true;
+  box.setAttribute("autocapitalize", "sentences");
+  return box;
+}
+
+function listField(value, names) {
+  const box = lineField(value, "todo"), known = make("datalist", "", ...names.map((name) => {
+    const option = make("option", "");
+    option.value = name;
+    return option;
+  }));
+  known.id = `names-${Math.random().toString(36).slice(2)}`;
+  box.maxLength = 40;
+  box.setAttribute("list", known.id);
+  return { box, row: field("List", box, known) };
+}
+
+// act does something to a list and shows how it is then.
+async function act(run) {
+  try {
+    await run();
+    statusLine.textContent = "";
+  } catch (err) {
+    statusLine.textContent = err.message;
+    return false;
+  }
+  await showTodos();
+  return true;
+}
+
+function todoAdder(names) {
+  const text = lineField("", "Something to do"), list = listField(addTo, names), due = textField("", "date");
+  text.setAttribute("aria-label", "Something to do");
+  const send = make("button", "approve", "Add");
+  const form = make("form", "connect", text, make("div", "pair", list.row, field("By, if there is a day", due)), make("div", "choice", send));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!text.value.trim()) return;
+    const added = await act(async () => {
+      const { todo } = await sendTodo("", { text: text.value, list: list.box.value, due: due.value });
+      addTo = todo.list;
+    });
+    if (added) $("hits").querySelector("input")?.focus();
+  });
+  return make("li", "fetched", form);
+}
+
+function todoEditor(t, names) {
+  const text = lineField(t.text, ""), list = listField(t.list, names), due = textField(t.due || "", "date");
+  const form = make("form", "connect", field("What", text), make("div", "pair", list.row, field("By", due)), make("div", "choice", make("button", "approve", "Save"),
+    button("Remove", () => act(() => sendTodo(t.id, { status: "removed" }))), button("Cancel", () => showTodos())));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    act(() => sendTodo(t.id, { text: text.value, list: list.box.value, due: due.value }));
+  });
+  return form;
+}
+
+function todoItem(t, names) {
+  const open = !t.done_at && !t.removed_at;
+  const box = make("input", ""), words = make("span", "", t.text);
+  box.type = "checkbox";
+  box.checked = !open;
+  box.addEventListener("change", () => act(() => sendTodo(t.id, { status: open ? "done" : "open" })));
+  const li = make("li", open ? "fetched todo" : "fetched past todo", make("label", "tick", box, words));
+  if (!open) {
+    words.append(" ", make("span", "address", t.removed_at ? `removed ${stampOf(t.removed_at)}` : `done ${stampOf(t.done_at)}`));
+    return li;
+  }
+  const late = t.due && t.due < day(new Date());
+  if (t.due) words.append(" ", make("span", late ? "state bad" : "address", `${late ? "overdue, " : ""}by ${t.due}`));
+  li.append(button("Edit", () => li.replaceChildren(todoEditor(t, names))));
+  return li;
+}
+
+async function showTodos() {
+  try {
+    const { todos } = await api("api/todos");
+    const names = [...new Set(["todo", ...todos.map((t) => t.list)])];
+    const open = todos.filter((t) => !t.done_at && !t.removed_at);
+    const closed = todos.filter((t) => t.done_at || t.removed_at).sort((a, b) => new Date(b.removed_at || b.done_at) - new Date(a.removed_at || a.done_at));
+    const lists = names.flatMap((name) => {
+      const items = open.filter((t) => t.list === name).map((t) => todoItem(t, names));
+      return items.length ? [heading(`${name} (${items.length})`), ...items] : [];
+    });
+    $("notify").hidden = true;
+    $("found").textContent = open.length ? `${open.length} to do` : "Nothing to do";
+    const old = make("details", "", make("summary", "", `Done or removed in the last 30 days (${closed.length})`),
+      make("ol", "closed", ...closed.map((t) => {
+        const li = todoItem(t, names);
+        li.append(make("span", "address", t.list));
+        return li;
+      })));
+    $("hits").replaceChildren(todoAdder(names), ...lists, ...(closed.length ? [make("li", "", old)] : []));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("todos").addEventListener("click", showTodos);
 
 // What the user connects: mail accounts and calendars. A password goes to the server and
 // never comes back.
