@@ -59,6 +59,11 @@ func serve(t *testing.T, sameUser bool, status int, want string) {
 	n := node(t, url)
 	stub := httptest.NewTLSServer(nil)
 	defer stub.Close()
+	joined := make(chan bool, 1)
+	n.Joined = func() { joined <- JoinedBefore(n.server.Dir) }
+	if JoinedBefore(n.server.Dir) {
+		t.Fatal("joined before it started")
+	}
 	n.cert = func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &stub.TLS.Certificates[0], nil }
 	srv := &http.Server{ReadHeaderTimeout: time.Second}
 	pick := func(c Caller) http.Handler {
@@ -95,6 +100,9 @@ func serve(t *testing.T, sameUser bool, status int, want string) {
 	}
 	if code != status || !strings.HasPrefix(got, want) {
 		t.Fatalf("%d %q", code, got)
+	}
+	if !<-joined {
+		t.Fatal("it is not kept that this has worked")
 	}
 	client.CloseIdleConnections()
 	if err := srv.Shutdown(ctx); err != nil {

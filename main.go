@@ -307,6 +307,98 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	return asst, meter, nil
 }
 
+// addresses are those without sign-in. Unless the user has chosen some there is
+// one on this machine, but not once Tailscale has worked: then that is the way in,
+// also while it is down.
+func addresses(chosen, tailscale string, joined bool) []string {
+	switch {
+	case chosen != "":
+		return strings.Split(chosen, ",")
+	case tailscale != "" && joined:
+		return nil
+	}
+	return []string{"127.0.0.1:8484"}
+}
+
+func listen(srv *http.Server, addresses []string, tailscale bool, failed chan<- error) error {
+	if len(addresses) == 0 {
+		log.Print("reachable over Tailscale only; set TUESDAISY_LISTEN for a local address")
+	}
+	for _, addr := range addresses {
+		l, err := net.Listen("tcp", strings.TrimSpace(addr))
+		if err != nil {
+			return err
+		}
+		log.Printf("listening on http://%s", l.Addr())
+		if at, ok := l.Addr().(*net.TCPAddr); ok && tailscale && !at.IP.IsLoopback() {
+			log.Printf("warning: anyone who can reach %s gets in without signing in", l.Addr())
+		}
+		go func() {
+			if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+				failed <- err
+			}
+		}()
+	}
+	return nil
+}
+
+// closeLocal takes away the address that was there to get started.
+func closeLocal(srv *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("closing the local address: %v", err)
+	}
+}
+
+const (
+	firstRetry = time.Minute
+	lastRetry  = 10 * time.Minute
+)
+
+// join serves on the tailnet and tries again if that fails, until ctx ends. Then
+// leave ends what is still going on there.
+func join(ctx context.Context, name, dir string, handler http.Handler, joined func()) (leave func(context.Context) error) {
+	signedIn := &http.Server{ReadHeaderTimeout: 10 * time.Second}
+	// Whose assistant a caller gets. There is one, the owner's.
+	pick := func(c tailnet.Caller) http.Handler {
+		if c.Owner {
+			return handler
+		}
+		return nil
+	}
+	var node *tailnet.Node
+	var done sync.WaitGroup
+	done.Go(func() {
+		for pause := firstRetry; ; pause = min(2*pause, lastRetry) {
+			node = tailnet.New(name, dir)
+			node.Joined = func() {
+				pause = firstRetry
+				joined()
+			}
+			err := node.Serve(ctx, signedIn, pick)
+			if err == nil {
+				return
+			}
+			log.Printf("tailscale: %v; trying again in %s", errors.Join(err, node.Close()), pause)
+			node = nil
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(pause):
+			}
+		}
+	})
+	return func(ctx context.Context) error {
+		err := signedIn.Shutdown(ctx)
+		done.Wait()
+		if node != nil {
+			err = errors.Join(err, node.Close())
+		}
+		return err
+	}
+}
+
 func serve(db *store.Store, arch *archive.Archive) error {
 	asst, meter, err := newAssistant(db, arch)
 	if err != nil {
@@ -330,52 +422,24 @@ func serve(db *store.Store, arch *archive.Archive) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	name := os.Getenv("TUESDAISY_TAILSCALE")
+	name, login := os.Getenv("TUESDAISY_TAILSCALE"), filepath.Join(filepath.Dir(arch.Journal), "tailscale")
 	open := handler
 	if name != "" {
 		open = server.LocalOnly(handler)
 	}
 	srv := &http.Server{Handler: open, ReadHeaderTimeout: 10 * time.Second}
 	failed := make(chan error, 1)
-	for addr := range strings.SplitSeq(env("TUESDAISY_LISTEN", "127.0.0.1:8484"), ",") {
-		l, err := net.Listen("tcp", strings.TrimSpace(addr))
-		if err != nil {
-			return errors.Join(err, srv.Close())
-		}
-		log.Printf("listening on http://%s", l.Addr())
-		if at, ok := l.Addr().(*net.TCPAddr); ok && name != "" && !at.IP.IsLoopback() {
-			log.Printf("warning: anyone who can reach %s gets in without signing in", l.Addr())
-		}
-		go func() {
-			if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
-				failed <- err
-			}
-		}()
+	chosen := os.Getenv("TUESDAISY_LISTEN")
+	if err := listen(srv, addresses(chosen, name, tailnet.JoinedBefore(login)), name != "", failed); err != nil {
+		return errors.Join(err, srv.Close())
 	}
-
 	leave := func(context.Context) error { return nil }
 	if name != "" {
-		node := tailnet.New(name, filepath.Join(filepath.Dir(arch.Journal), "tailscale"))
-		signedIn := &http.Server{ReadHeaderTimeout: 10 * time.Second}
-		// Whose assistant a caller gets. There is one, the owner's.
-		pick := func(c tailnet.Caller) http.Handler {
-			if c.Owner {
-				return handler
-			}
-			return nil
-		}
-		var joined sync.WaitGroup
-		joined.Go(func() {
-			// The other addresses keep working without it.
-			if err := node.Serve(ctx, signedIn, pick); err != nil {
-				log.Printf("tailscale: %v", err)
+		leave = join(ctx, name, login, handler, func() {
+			if chosen == "" {
+				go closeLocal(srv)
 			}
 		})
-		leave = func(ctx context.Context) error {
-			err := signedIn.Shutdown(ctx)
-			joined.Wait()
-			return errors.Join(err, node.Close())
-		}
 	}
 
 	asst.Timers(ctx)
