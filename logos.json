@@ -59,5 +59,23 @@
     "url": "https://raw.githubusercontent.com/komoot/photon/1b102def31a5d284da249ddc996fc652d2bb497c/website/photon/static/img/photon_logo.png",
     "sha256": "80567640a3949b5161be6e8cf901baaa8e7cc1137b5f85e0c55149ede536759a",
     "rules": "https://github.com/komoot/photon"
+  },
+  {
+    "name": "icloud.png",
+    "url": "https://developer.apple.com/assets/elements/icons/icloud/icloud-96x96_2x.png",
+    "sha256": "8e31784b02cd5a47716d9cf3ec470fd9c8dd89b7b776d45bb08c194599e1df84",
+    "rules": "https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html"
+  },
+  {
+    "name": "apple-maps.png",
+    "url": "https://developer.apple.com/assets/elements/icons/maps/maps-96x96_2x.png",
+    "sha256": "5a463f8fef5218d1fe3596b524ca470d9e8acca619aa855db64c224cbe0b2f43",
+    "rules": "https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html"
+  },
+  {
+    "name": "outlook",
+    "url": "https://res.cdn.office.net/files/fabric-cdn-prod_20251008.001/assets/brand-icons/product/svg/outlook_48x1.svg",
+    "sha256": "81bfb24bb128298a9ed0ea6fe8d9ba8cff703b26d6a7cbd18cc4314cecba8f1f",
+    "rules": "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks"
   }
 ]

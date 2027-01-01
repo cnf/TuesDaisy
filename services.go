@@ -38,8 +38,11 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 		if o.Name != google.Name {
 			each.Name = "Google Calendar " + o.Name
 		}
-		if _, ok := o.Writable.(*caldav.Client); ok {
+		if c, ok := o.Writable.(*caldav.Client); ok {
 			each.Name, each.Dashboard, each.Logo, each.Website = "CalDAV calendar "+o.Name, "", "", ""
+			if c.ICloud() {
+				each.Logo, each.Website = "icloud.png", "https://www.icloud.com/calendar"
+			}
 		}
 		if o.Direct {
 			each.Detail = "changes you ask for are made at once"
@@ -56,7 +59,7 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 }
 
 // mailSite is where the mail of those with a logo is read.
-var mailSite = map[string]string{"gmail": "https://mail.google.com/", "zoho": "https://mail.zoho.com/"}
+var mailSite = map[string]string{"icloud.png": "https://www.icloud.com/mail", "outlook": "https://outlook.live.com/", "gmail": "https://mail.google.com/", "zoho": "https://mail.zoho.com/"}
 
 // mailLogo is whose logo a mail server gets.
 func mailLogo(address string) string {
@@ -66,6 +69,10 @@ func mailLogo(address string) string {
 		return "gmail"
 	case strings.HasPrefix(host, "imap") && strings.Contains(host, ".zoho."):
 		return "zoho"
+	case host == "imap.mail.me.com":
+		return "icloud.png"
+	case host == "outlook.office365.com" || host == "imap-mail.outlook.com":
+		return "outlook"
 	}
 	return ""
 }
@@ -171,7 +178,7 @@ func services(asst *assistant.Assistant) []server.Service {
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY", Guide: guides + "connections.md#flights", Website: "https://flightbyte.dev/"},
 		server.Service{ID: "transitous", Name: "Transitous", Logo: "transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
 			Guide: guides + "connections.md#trains", Website: "https://transitous.org/"},
-		server.Service{ID: "applemaps", Name: "Apple Maps", For: "importing your guides, when you ask for it", On: true, Guide: guides + "using-daisy.md#import-from-apple-maps", Website: "https://maps.apple.com/"},
+		server.Service{ID: "applemaps", Name: "Apple Maps", Logo: "apple-maps.png", For: "importing your guides, when you ask for it", On: true, Guide: guides + "using-daisy.md#import-from-apple-maps", Website: "https://maps.apple.com/"},
 		server.Service{ID: "photon", Name: "Photon", Logo: "photon.png", For: "finding places on the map, when you tap Find, she adds one, you have a trip or tell where you are", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
 		server.Service{ID: "home", Name: "Home Assistant", Logo: "home-assistant", For: "whether you sleep and are at home", On: asst.Home != nil, Detail: homeHost,
 			Dashboard: homeRoot, Setting: "TUESDAISY_HOME_ASSISTANT_URL", Guide: guides + "connections.md#home-assistant", Website: "https://www.home-assistant.io/"},

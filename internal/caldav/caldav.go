@@ -359,3 +359,9 @@ func (c *Client) remove(ctx context.Context, r store.Remote) error {
 	}
 	return nil
 }
+
+// ICloud reports whether the calendar is one of Apple's.
+func (c *Client) ICloud() bool {
+	host := c.root.Hostname()
+	return host == "icloud.com" || strings.HasSuffix(host, ".icloud.com")
+}

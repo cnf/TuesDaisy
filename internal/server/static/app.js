@@ -1428,7 +1428,14 @@ function titled(kind, name, logo) {
 function mailLogo(server) {
   const host = server.toLowerCase().split(":")[0];
   if (host === "imap.gmail.com") return "gmail";
+  if (host === "imap.mail.me.com") return "icloud.png";
+  if (host === "outlook.office365.com" || host === "imap-mail.outlook.com") return "outlook";
   return host.startsWith("imap") && host.includes(".zoho.") ? "zoho" : "";
+}
+
+function calendarLogo(c) {
+  if (c.type === "google") return "google-calendar";
+  return c.type === "caldav" && /^https:\/\/([^/]+\.)?icloud\.com([:/]|$)/i.test(c.url) ? "icloud.png" : "";
 }
 
 const disclaimer = () => make("li", "address", "Names and logos belong to their owners. Daisy is not affiliated with or endorsed by any of them; they only show which outside service is meant.");
@@ -2187,7 +2194,7 @@ function showForm(form) {
 
 // connectionItem lists an account. The about lines say what it is.
 function connectionItem(m, kind, title, about, form) {
-  const logo = kind === "mail" ? mailLogo(m.server) : m.type === "google" ? "google-calendar" : "";
+  const logo = kind === "mail" ? mailLogo(m.server) : calendarLogo(m);
   const note = make("div", "address"), box = make("fieldset", "connect");
   const act = (text, run) => () => busy(box, note, text, run);
   const path = `api/connections/${kind}/${encodeURIComponent(m.name)}`;
