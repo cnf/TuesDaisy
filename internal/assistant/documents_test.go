@@ -288,3 +288,29 @@ func TestModelReads(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestReadFolder(t *testing.T) {
+	server, files := davtest.New(t)
+	files["notes.txt"] = "alpha"
+	folder, err := documents.New("papers", server.URL+"/docs", "u", "p", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := setup(t)
+	offered := func() bool {
+		sent, err := json.Marshal(f.toolset())
+		return err == nil && strings.Contains(string(sent), `"file_read"`)
+	}
+	if !offered() {
+		t.Fatal("no reading without a folder")
+	}
+	f.change(func(c *Connections) { c.Documents = []*documents.Folder{folder} })
+	read := `{"file":"file:papers/notes.txt"}`
+	if got := f.do(t, "file_read", read); !strings.Contains(got, "does not let") || strings.Contains(got, "alpha") {
+		t.Fatal(got)
+	}
+	folder.Read = true
+	if got := f.do(t, "file_read", read); !strings.Contains(got, "alpha") {
+		t.Fatal(got)
+	}
+}

@@ -136,7 +136,7 @@ at home. It reads the entities you name, once a minute, and never changes anythi
 
 ## Documents
 
-Daisy can find files by name in a folder you connect over WebDAV (Synology, Nextcloud and others). She cannot open files. The names, sizes and dates of what she finds go to the model.
+Daisy can find files by name in a folder you connect over WebDAV (Synology, Nextcloud and others). She only reads what is in them where you tick that. The names, sizes and dates of what she finds go to the model.
 
 1. Turn on WebDAV on the server, over HTTPS. On a Synology: the WebDAV Server package, port 5006.
 2. Best make a user for Daisy that only reaches the folder; read-only if she should not save there.
@@ -163,7 +163,8 @@ She can read the text of PDF and plain text files that you added, that she downl
 Tables may lose their columns, and scans and drawings are not read.
 
 For images, scans and other files she cannot read herself, you can say "send files you can't read to the model" (off
-unless you do). The whole file then goes to the model, with any secrets in it. Not every model takes every kind. She does not open files in folders yet.
+unless you do). The whole file then goes to the model, with any secrets in it. Not every model takes every kind. For files in a folder, tick "she may read
+what is in the files" on that folder (off unless you do).
 
 To share a folder in a household, each person connects it with their own login.
 

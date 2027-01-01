@@ -26,7 +26,7 @@ func documentTool(folders []*documents.Folder) json.RawMessage {
 	for _, f := range folders {
 		names = append(names, fmt.Sprintf("%q", f.Name))
 	}
-	return tool("file_find", "Find files in a connected folder, by their names and the folders they are in. Without a query it lists one folder. Files cannot be opened. The folder Trash holds deleted ones and is not searched.",
+	return tool("file_find", "Find files in a connected folder, by their names and the folders they are in. Without a query it lists one folder. The folder Trash holds deleted ones and is not searched.",
 		`"folder":{"type":"string","enum":[`+strings.Join(names, ",")+`]},"query":{"type":"string","description":"words that the path must all hold"},"path":{"type":"string","description":"a folder inside it; omit for all"}`, `"folder"`)
 }
 
@@ -37,7 +37,7 @@ func (a *Assistant) documentRights() string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\nYou can find files by name in these folders of the user's, but not open them:\n")
+	b.WriteString("\nYou can find files by name in these folders of the user's:\n")
 	for _, f := range folders {
 		fmt.Fprintf(&b, "- '%s'", f.Name)
 		if f.For != "" {
@@ -45,6 +45,9 @@ func (a *Assistant) documentRights() string {
 		}
 		if f.Writable {
 			b.WriteString(" (a mail attachment, or a file the user added to the chat, can be saved here with file_save, once they approve it)")
+		}
+		if f.Read {
+			b.WriteString(" (file_read can read what is in files here)")
 		}
 		if f.Manage {
 			b.WriteString(" (files can be moved, renamed and deleted with file_change)")
