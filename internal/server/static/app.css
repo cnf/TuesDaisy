@@ -201,6 +201,7 @@ li.card.next { border-left: 4px solid var(--orange); margin-left: -1.1rem; paddi
   li:hover .hide, #sky:hover .hide, #choice:hover .hide { opacity: .7; }
   .hide:focus-visible { opacity: 1; }
 }
+.icon { width: 1.1em; height: 1.1em; vertical-align: -.2em; margin-right: .4em; }
 .reactions { display: flex; gap: .25rem; }
 .reactions button { border: 0; background: none; color: inherit; padding: 0 .2rem; }
 .reactions button[aria-pressed="true"] { background: var(--panel); border-radius: .5rem; }

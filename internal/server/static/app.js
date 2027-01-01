@@ -1403,8 +1403,23 @@ function serviceCount(s) {
   return `${s.today} requests today, ${s.month} this month${failed}`;
 }
 
+// What kind of service an ID is. Names the user gave follow the first word, and
+// what is not listed here is a calendar of theirs.
+const kinds = { mail: "mail", brave: "search", pages: "page", firecrawl: "page", flightbyte: "flight", transitous: "train",
+  applemaps: "map", photon: "map", home: "home", push: "push", tailscale: "network", model: "model", alexandria: "data" };
+
+// titled is a name with the icon of its kind before it.
+function titled(kind, name) {
+  const svg = document.createElementNS(SVG, "svg"), use = document.createElementNS(SVG, "use");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", `#icon-${kind}`);
+  svg.append(use);
+  return make("b", "", svg, name);
+}
+
 function serviceItem(s) {
-  const li = make("li", s.on ? "fetched" : "fetched past", make("b", "", s.name));
+  const li = make("li", s.on ? "fetched" : "fetched past", titled(kinds[s.id.split(" ")[0]] || "calendar", s.name));
   if (s.on) {
     const [state, bad] = serviceState(s);
     li.firstChild.append(" ", make("span", bad ? "state bad" : "state good", state));
@@ -2165,7 +2180,7 @@ function connectionItem(m, kind, title, about, form) {
   const change = button("Change", () => showForm(form(m)));
   row.append(change, remove);
   box.append(row, note);
-  const li = make("li", "fetched", make("b", "", title), ...about.map((line) => make("span", "address", line)));
+  const li = make("li", "fetched", titled(kind === "mail" ? "mail" : "calendar", title), ...about.map((line) => make("span", "address", line)));
   if (m.problem) li.append(make("div", "", make("span", "state bad", m.problem)));
   li.append(box);
   return li;
