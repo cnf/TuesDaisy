@@ -58,6 +58,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.Handle("GET /", http.FileServerFS(files))
 	mux.HandleFunc("GET /api/messages", s.list)
 	mux.HandleFunc("POST /api/messages", s.send)
+	mux.HandleFunc("POST /api/files", s.upload)
 	mux.HandleFunc("DELETE /api/messages/{id}", s.forget)
 	mux.HandleFunc("POST /api/messages/{id}/retry", s.retry)
 	mux.HandleFunc("PUT /api/messages/{id}/reaction", s.react)

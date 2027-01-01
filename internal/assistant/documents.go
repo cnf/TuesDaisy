@@ -42,8 +42,11 @@ func (a *Assistant) documentRights() string {
 		if f.For != "" {
 			fmt.Fprintf(&b, ": %q", f.For)
 		}
-		if f.Writable && len(a.Connected().Mail) > 0 {
-			b.WriteString(" (a mail attachment can be saved here with file_save, once the user approves it)")
+		if f.Writable {
+			b.WriteString(" (a mail attachment, or a file the user added to the chat, can be saved here with file_save, once they approve it)")
+		}
+		if f.Own {
+			b.WriteString(" (your own folder: files added to the chat are held here)")
 		}
 		b.WriteString("\n")
 	}
@@ -102,8 +105,8 @@ func saveTool(folders []*documents.Folder) []json.RawMessage {
 	if len(names) == 0 {
 		return nil
 	}
-	return []json.RawMessage{tool("file_save", "Propose to save an attachment of a mail in a connected folder. The user has to approve it. It never overwrites. Use a folder inside that is there already; look with file_find.",
-		`"folder":{"type":"string","enum":[`+strings.Join(names, ",")+`]},"file":{"type":"string","description":"id of the attachment, as mail_read shows it"},"path":{"type":"string","description":"folder inside it; omit for the top"},"title":{"type":"string","description":"file name; omit to keep that of the attachment"}`, `"folder","file"`)}
+	return []json.RawMessage{tool("file_save", "Propose to save an attachment of a mail, or a file the user added to the chat, in a connected folder. The user has to approve it. It never overwrites. Use a folder inside that is there already; look with file_find.",
+		`"folder":{"type":"string","enum":[`+strings.Join(names, ",")+`]},"file":{"type":"string","description":"id of the attachment as mail_read shows it, or upload:... of a file added to the chat"},"path":{"type":"string","description":"folder inside it; omit for the top"},"title":{"type":"string","description":"file name; omit to keep that of the attachment"}`, `"folder","file"`)}
 }
 
 // files runs the tools for connected folders.
@@ -127,43 +130,54 @@ func (a *Assistant) saveFile(ctx context.Context, t *turn, in input) (string, er
 	if f := a.folder(in.Folder); f == nil || !f.Writable {
 		return "", fmt.Errorf("nothing can be saved in %q", in.Folder)
 	}
-	box, err := a.mailbox(t, mail.AccountOf(in.File))
-	if err != nil {
-		return "", err
-	}
 	if t.sorts++; t.sorts > maxSorts {
 		return "", fmt.Errorf("at most %d changes per message", maxSorts)
 	}
-	found, from, err := box.Files(ctx, []string{in.File})
-	if err != nil {
+	save := store.FileSave{Folder: in.Folder}
+	var title, origin string
+	var size int64
+	if strings.HasPrefix(in.File, uploadMark) {
+		file, err := a.upload(ctx, in.File)
+		if err != nil {
+			return "", err
+		}
+		save.Upload, title, size, origin = in.File, file.name, file.size, "Added to the chat: "+calendar.Plain(file.name)
+	} else {
+		box, err := a.mailbox(t, mail.AccountOf(in.File))
+		if err != nil {
+			return "", err
+		}
+		found, from, err := box.Files(ctx, []string{in.File})
+		if err != nil {
+			return "", err
+		}
+		t.sawMail()
+		save.Account, save.Source, title, size = box.Name, found[0], found[0].Name, mail.Bytes(found[0])
+		origin = "From the mail of " + calendar.Plain(from[0].From) + ": " + subject(from[0])
+	}
+	if in.Title != "" {
+		title = in.Title
+	}
+	var err error
+	if save.Path, err = documents.Place(in.Path, title); err != nil {
 		return "", err
 	}
-	title := in.Title
-	if title == "" {
-		title = found[0].Name
-	}
-	at, err := documents.Place(in.Path, title)
-	if err != nil {
-		return "", err
-	}
-	t.sawMail()
 	// The first line is all that the model is told again later.
-	text := fmt.Sprintf("Save a file in your folder '%s'\nAs: %s (%d kB)\nFrom the mail of %s: %s", in.Folder, calendar.Plain(at),
-		(mail.Bytes(found[0])+1023)/1024, calendar.Plain(from[0].From), subject(from[0]))
-	return a.propose(t, alteration{change: store.Change{File: &store.FileSave{Folder: in.Folder, Path: at, Account: box.Name, Source: found[0]}}, text: text})
+	text := fmt.Sprintf("Save a file in your folder '%s'\nAs: %s (%d kB)\n%s", in.Folder, calendar.Plain(save.Path), (size+1023)/1024, origin)
+	return a.propose(t, alteration{change: store.Change{File: &save}, text: text})
 }
 
 // approveFile saves what the user has approved.
 func (a *Assistant) approveFile(id string, save store.FileSave) error {
-	folder, box := a.folder(save.Folder), a.account(save.Account)
-	if folder == nil || box == nil {
-		return fmt.Errorf("%w: the folder or mail account is not connected", ErrNotReached)
+	folder := a.folder(save.Folder)
+	if folder == nil {
+		return fmt.Errorf("%w: the folder is not connected", ErrNotReached)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	data, err := box.Content(ctx, []store.MailFile{save.Source})
+	data, err := a.contents(ctx, save)
 	if err == nil {
-		err = folder.Put(ctx, save.Path, data[0])
+		err = folder.Put(ctx, save.Path, data)
 	}
 	if errors.Is(err, documents.ErrThere) || errors.Is(err, mail.ErrGone) {
 		return errors.Join(fmt.Errorf("%w: %w", ErrOutdated, err), a.Store.Outdate(id, a.Now()))
@@ -173,4 +187,24 @@ func (a *Assistant) approveFile(id string, save store.FileSave) error {
 	}
 	_, err = a.Store.Approve(id, store.Change{}, a.Now())
 	return err
+}
+
+// contents reads the file that is to be saved.
+func (a *Assistant) contents(ctx context.Context, save store.FileSave) ([]byte, error) {
+	if save.Upload != "" {
+		file, err := a.upload(ctx, save.Upload)
+		if err != nil {
+			return nil, err
+		}
+		return file.data(ctx)
+	}
+	box := a.account(save.Account)
+	if box == nil {
+		return nil, errors.New("the mail account is not connected")
+	}
+	data, err := box.Content(ctx, []store.MailFile{save.Source})
+	if err != nil {
+		return nil, err
+	}
+	return data[0], nil
 }

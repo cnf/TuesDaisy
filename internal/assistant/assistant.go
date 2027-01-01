@@ -78,6 +78,7 @@ type Assistant struct {
 	Now          func() time.Time
 	Web          *web.Client
 	Secrets      *secrets.Scanner                       // kept out of the log; nil still knows the usual forms
+	Uploads      string                                 // folder for files given in the chat
 	Data         *alexandria.Client                     // a library of data, for the user's questions
 	Flights      *flights.Client                        // knows of delays and gates
 	Trains       *trains.Client                         // finds journeys
