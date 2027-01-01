@@ -154,6 +154,10 @@ does not remove a saved file.
 She can also put a file from a folder, or one you added, into a mail draft ("attach the lease to that reply"), for a
 mail account where she may write drafts. You approve the draft and send it yourself. About 11 MB fits.
 
+She can download a file, such as a PDF, from an address you gave or that a search found ("download that and save it
+in papers"), up to 20 MB. Not after reading mail in the same message, and not from a link she only saw inside a mail or
+page: paste it yourself.
+
 To share a folder in a household, each person connects it with their own login.
 
 A search looks into at most 200 folders, and says when it did not look into all.

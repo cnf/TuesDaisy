@@ -33,7 +33,7 @@ type Client struct {
 	// These carry the requests to each, if set.
 	BraveTransport, FirecrawlTransport http.RoundTripper
 
-	check func(netip.Addr) error // what the built-in reader may connect to; only set by tests
+	Check func(netip.Addr) error // what the built-in reader may connect to; only set by tests
 }
 
 // Result is one search hit.

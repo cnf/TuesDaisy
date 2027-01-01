@@ -45,7 +45,7 @@ func TestReadChecksRedirects(t *testing.T) {
 	defer outside.Close()
 	// The first connection passes for a public one, the next gets the real check.
 	n := 0
-	c := &Client{check: func(ip netip.Addr) error {
+	c := &Client{Check: func(ip netip.Addr) error {
 		if n++; n == 1 {
 			return nil
 		}
@@ -79,7 +79,7 @@ func TestRead(t *testing.T) {
 		_, _ = io.WriteString(w, body)
 	}))
 	defer srv.Close()
-	c := &Client{check: func(netip.Addr) error { return nil }}
+	c := &Client{Check: func(netip.Addr) error { return nil }}
 	for path, want := range map[string]string{
 		"/page": "caf\u00e9 [more](" + srv.URL + "/x)", "/latin": "caf\u00e9", "/late": strings.Repeat("a", 2000) + " caf\u00e9", "/plain": "a <b>",
 	} {

@@ -97,7 +97,7 @@ func onlyPublic(ip netip.Addr) error {
 // direct makes connections itself, without a proxy. The check is on the address
 // really connected to, so that neither a redirect nor a name can get around it.
 func (c *Client) direct() *http.Transport {
-	check := c.check
+	check := c.Check
 	if check == nil {
 		check = onlyPublic
 	}

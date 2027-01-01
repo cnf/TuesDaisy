@@ -127,7 +127,7 @@ func draftText(account string, d store.MailDraft, from []mail.Message) string {
 		case f.Stored != "":
 			fmt.Fprintf(&b, "from your folder '%s': %s", f.Stored, calendar.Plain(f.At))
 		case f.Upload != "":
-			b.WriteString("added to the chat")
+			b.WriteString("held for you")
 		default:
 			fmt.Fprintf(&b, "from the mail of %s: %s", calendar.Plain(from[i].From), subject(from[i]))
 		}

@@ -134,6 +134,8 @@ func changeTool(folders []*documents.Folder) []json.RawMessage {
 // files runs the tools for connected folders.
 func (a *Assistant) files(ctx context.Context, t *turn, name string, in input) (string, error) {
 	switch name {
+	case "file_download":
+		return a.download(ctx, t, in)
 	case "file_save":
 		return a.saveFile(ctx, t, in)
 	case "file_change":
@@ -166,7 +168,10 @@ func (a *Assistant) saveFile(ctx context.Context, t *turn, in input) (string, er
 		if err != nil {
 			return "", err
 		}
-		save.Upload, title, size, origin = in.File, file.name, file.size, "Added to the chat: "+calendar.Plain(file.name)
+		save.Upload, title, size, origin = in.File, file.name, file.size, "Held for you: "+calendar.Plain(file.name)
+		if from := t.downloaded[in.File]; from != "" {
+			origin = "Downloaded from " + calendar.Plain(from)
+		}
 	} else {
 		box, err := a.mailbox(t, mail.AccountOf(in.File))
 		if err != nil {
