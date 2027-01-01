@@ -95,7 +95,7 @@ model provider keeps.
 with the program, so she does not have to guess. It covers what is kept, forgetting, removing, sharing, who can see
 what, and which services get what.
 
-New here? Ask "what can you do?". She goes by what is set up. She has this guide with her too, for "how do I add my
+New here? Ask "what can you do?", as the page suggests while the chat is empty. She goes by what is set up. She has this guide with her too, for "how do I add my
 calendar?" and the like.
 
 ## Timers

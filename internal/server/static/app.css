@@ -303,3 +303,4 @@ li.ticket.next { border: 2px solid var(--orange); }
   #leaf, #strip[aria-expanded="true"] + #leaf { display: flex; flex: 1; min-width: 0; max-height: none; }
   #today { display: block; }
 }
+#welcome { margin: 30vh 1rem 0; text-align: center; color: var(--muted); }
