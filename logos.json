@@ -35,5 +35,11 @@
     "sha256": "42a53fa131597d3d0c82fb8d8accf13e83c83810b8c1ec86bc55bd9c622a5af6",
     "rules": "https://tailscale.com/press",
     "member": "Tailscale Logo/svg/Blk/Tailscale_icon_blk_rgb.svg"
+  },
+  {
+    "name": "firecrawl",
+    "url": "https://www.firecrawl.dev/brand/firecrawl-logo.svg",
+    "sha256": "eaae76b7227c4b6a694c7575c0c665bd627e373b408b9d1806e0dc876e664289",
+    "rules": "https://www.firecrawl.dev/press-brand"
   }
 ]

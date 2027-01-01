@@ -89,7 +89,7 @@ func mailServices(all []*mail.Account) (out []server.Service) {
 }
 
 func dataService(c *alexandria.Client) server.Service {
-	out := server.Service{ID: "alexandria", Name: "Firecrawl Alexandria", For: "data for your questions", On: c != nil,
+	out := server.Service{ID: "alexandria", Name: "Firecrawl Alexandria", Logo: "firecrawl", For: "data for your questions", On: c != nil,
 		Dashboard: "https://www.firecrawl.dev/app", Setting: "TUESDAISY_CONFIG", Guide: guides + "connections.md#alexandria", Website: "https://www.firecrawl.dev/"}
 	if c != nil {
 		out.Detail = fmt.Sprintf("up to %d credits a day and %d a month, then she asks", c.Daily, c.Monthly)
@@ -161,7 +161,7 @@ func services(asst *assistant.Assistant) []server.Service {
 	return append(out,
 		server.Service{ID: "brave", Name: "Brave", Logo: "brave", For: "searching the web", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY", Guide: guides + "connections.md#web", Website: "https://brave.com/search/api/"},
-		server.Service{ID: "firecrawl", Name: "Firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL",
+		server.Service{ID: "firecrawl", Name: "Firecrawl", Logo: "firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL",
 			Guide: guides + "connections.md#web", Website: "https://docs.firecrawl.dev/contributing/self-host"},
 		dataService(asst.Data),
 		server.Service{ID: server.FlightService, Name: "FlightByte", For: "flight delays and gates", On: asst.Flights != nil,
