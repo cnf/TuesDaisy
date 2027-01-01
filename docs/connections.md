@@ -160,7 +160,10 @@ page: paste it yourself.
 
 She can read the text of PDF and plain text files that you added, that she downloaded or that are attached to mail
 ("what does page 6 say?"). The reading happens on the machine Daisy runs on; the pages she looks at go to the model.
-Tables may lose their columns, and scans and drawings are not read. She does not open files in folders yet.
+Tables may lose their columns, and scans and drawings are not read.
+
+For images, scans and other files she cannot read herself, you can say "send files you can't read to the model" (off
+unless you do). The whole file then goes to the model, with any secrets in it. Not every model takes every kind. She does not open files in folders yet.
 
 To share a folder in a household, each person connects it with their own login.
 

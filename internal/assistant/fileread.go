@@ -17,10 +17,10 @@ import (
 const (
 	readChars = 24000 // of a file in one answer
 	maxReads  = 4     // per message
-	readTime  = time.Minute
+	readTime  = 3 * time.Minute
 )
 
-var readTool = tool("file_read", "Read the text of a file added to the chat, downloaded, or attached to a mail. PDF and plain text. Ask for the pages you need, or give words to find the pages that hold them.",
+var readTool = tool("file_read", "Read the text of a file added to the chat, downloaded, or attached to a mail. PDF and plain text, and other files if the user lets the model read them. Ask for the pages you need, or give words to find the pages that hold them.",
 	`"file":{"type":"string","description":"upload:... or the id of an attachment as mail_read shows it"},"pages":{"type":"string","description":"such as 4 or 6-8,12; omit to start at the beginning"},"find":{"type":"string","description":"words a page must all hold"}`, `"file"`)
 
 // pageList reads "6-8,12".
@@ -86,7 +86,7 @@ func (a *Assistant) readFile(ctx context.Context, t *turn, in input) (string, er
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTime)
 	defer cancel()
-	doc, err := a.readers().Extract(ctx, name, data, pages)
+	doc, err := a.extract(ctx, name, data, pages)
 	if err != nil {
 		return "", err
 	}

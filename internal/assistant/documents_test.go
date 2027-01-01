@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"tuesdaisy/internal/documents/davtest"
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/mail/mailtest"
+	"tuesdaisy/internal/model"
 	"tuesdaisy/internal/web"
 )
 
@@ -258,5 +260,31 @@ func TestReadUpload(t *testing.T) {
 	}
 	if got := f.do(t, "file_read", `{"file":"`+id+`","find":"beta"}`); !strings.Contains(got, "no such page") {
 		t.Fatal(got)
+	}
+}
+
+func TestModelReads(t *testing.T) {
+	f := setup(t)
+	f.Uploads = t.TempDir()
+	id, err := f.Upload(t.Context(), "scan.png", []byte{0x89, 'P', 'N', 'G', 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := `{"file":"` + id + `"}`
+	if got := f.do(t, "file_read", read); !strings.Contains(got, "model_reads_files") {
+		t.Fatal(got)
+	}
+	if _, err := f.changeSetting(modelReads, "on"); err != nil {
+		t.Fatal(err)
+	}
+	f.chat.then(func(r model.Request) (model.Message, error) {
+		sent, err := json.Marshal(r.Messages[0])
+		if err != nil || len(r.Tools) != 0 || !strings.Contains(string(sent), "data:image/png;base64,") {
+			t.Error(string(sent), err)
+		}
+		return model.Message{Role: "assistant", Content: "a receipt"}, nil
+	})
+	if got, err := f.extract(t.Context(), "scan.png", []byte{0}, nil); err != nil || got.Pages[1] != "a receipt" {
+		t.Fatal(got, err)
 	}
 }

@@ -26,6 +26,8 @@ const (
 	// pressingMail and mailSummary are for accounts that are watched.
 	pressingMail = "pressing_mail"
 	mailSummary  = "mail_summary"
+	// modelReads lets files that cannot be read here go to the model.
+	modelReads = "model_reads_files"
 
 	maxTimes    = 6
 	maxPressing = 600
@@ -53,6 +55,7 @@ type option struct {
 // known are all settings there are. The code relies on their values, so each
 // is checked before it is stored.
 var known = []option{
+	{modelReads, "Send unreadable files to the model", "off", "on sends a file that cannot be read here, such as an image or a scan, to the model; off or on", cleanSwitch},
 	{briefTime, "Morning brief", "10:00", "time of the morning brief, HH:MM, or off", cleanBriefTime},
 	{wakeDelay, "Minutes from getting up to the brief", "15", "minutes between the user getting up, if their home reports that, and the brief; brief_time is then the latest it comes", cleanWakeDelay},
 	{attitude, "Attitude", usualAttitude, "your tone of voice in a sentence or two, the whole of it and not just what changes; default for the usual one", cleanAttitude},
@@ -67,6 +70,13 @@ func settingsHelp() string {
 		out = append(out, k.key+": "+k.about)
 	}
 	return "Known: " + strings.Join(out, "; ") + "."
+}
+
+func cleanSwitch(value string) (string, error) {
+	if value = strings.ToLower(value); value != "on" && value != "off" {
+		return "", fmt.Errorf("%s is on or off, not %q", modelReads, value)
+	}
+	return value, nil
 }
 
 func cleanAttitude(value string) (string, error) {
