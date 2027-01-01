@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"tuesdaisy/internal/documents"
+	"tuesdaisy/internal/documents/davtest"
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/mail/mailtest"
 )
@@ -102,5 +103,41 @@ func TestSaveUpload(t *testing.T) {
 	f.sweepUploads()
 	if _, err := f.upload(t.Context(), id); err == nil {
 		t.Fatal("still held")
+	}
+}
+
+func TestFullAccess(t *testing.T) {
+	server, files := davtest.New(t)
+	files["a.txt"] = "A"
+	folder, err := documents.New("papers", server.URL+"/docs", "u", "p", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder.Writable, folder.Manage = true, true
+	f := setup(t)
+	f.change(func(c *Connections) { c.Documents = []*documents.Folder{folder} })
+	rename := `{"folder":"papers","path":"a.txt","action":"move","title":"b.txt"}`
+	if got := f.do(t, "file_change", rename); !strings.Contains(got, "not done yet") || files["a.txt"] != "A" {
+		t.Fatal("changed without a tap", got, files)
+	}
+	if err := f.Decide(f.proposals(t)[0].ID, true); err != nil || files["b.txt"] != "A" {
+		t.Fatal(err, files)
+	}
+	folder.Full = true
+	afterMail := &turn{}
+	afterMail.sawMail()
+	if afterMail.freely(folder) {
+		t.Fatal("no tap after mail")
+	}
+	if got := f.do(t, "file_change", `{"folder":"papers","path":"b.txt","action":"delete"}`); !strings.Contains(got, "done in") || len(files) != 1 {
+		t.Fatal(got, files)
+	}
+	if _, there := files["b.txt"]; there {
+		t.Fatal(files)
+	}
+	for _, seen := range []turn{{foreign: true}, {unattended: true}} {
+		if seen.freely(folder) {
+			t.Fatalf("no tap after %+v", seen)
+		}
 	}
 }

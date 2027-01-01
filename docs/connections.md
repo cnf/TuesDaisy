@@ -136,15 +136,18 @@ at home. It reads the entities you name, once a minute, and never changes anythi
 
 ## Documents
 
-Daisy can find files by name in a folder you connect over WebDAV (Synology, Nextcloud and others). She cannot open,
-change or remove files. The names, sizes and dates of what she finds go to the model.
+Daisy can find files by name in a folder you connect over WebDAV (Synology, Nextcloud and others). She cannot open files. The names, sizes and dates of what she finds go to the model.
 
 1. Turn on WebDAV on the server, over HTTPS. On a Synology: the WebDAV Server package, port 5006.
 2. Best make a user for Daisy that only reaches the folder; read-only if she should not save there.
 3. Under ☰ Connections, "Add a folder": the address of the folder (such as `https://nas.example:5006/documents`),
    the user and the password.
 
-With the tick for saving, she can propose to save a mail attachment or a file you added there ("save that invoice in papers"). Nothing
+Say per folder what she may do: find only; also save new files; also move, rename and delete; or full access. Deleted
+and replaced files go to a folder `Trash` in the connected folder, which Daisy never empties. With full access, changes
+are made at once, except after she read mail or the web in that message, and in checks: those wait for your tap.
+
+With saving, she can propose to save a mail attachment or a file you added there ("save that invoice in papers"). Nothing
 is written until you approve the full path. She saves only into folders that exist, never overwrites, and forgetting
 does not remove a saved file.
 

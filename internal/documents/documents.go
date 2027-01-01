@@ -42,6 +42,8 @@ type Folder struct {
 	Name, For string
 	Writable  bool // new files may be put in it
 	Own       bool // it is for the assistant's own use
+	Manage    bool // files may be moved and deleted
+	Full      bool // and that without a tap, and replaced
 
 	root           *url.URL
 	user, password string
@@ -178,7 +180,7 @@ func (f *Folder) Find(ctx context.Context, below, query string) (out []Entry, pa
 		}
 		todo = todo[1:]
 		for _, e := range all {
-			if e.Folder {
+			if e.Folder && e.Path != Trash {
 				todo = append(todo, e.Path)
 			}
 			if holds(strings.ToLower(e.Path), words) {

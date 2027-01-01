@@ -73,6 +73,7 @@ type input struct {
 	Query        string          `json:"query"`
 	Path         string          `json:"path"`
 	File         string          `json:"file"`
+	Replace      bool            `json:"replace"`
 	Topic        string          `json:"topic"`
 	Section      string          `json:"section"`
 	Text         string          `json:"text"`
@@ -152,9 +153,10 @@ type turn struct {
 	readWeb bool // outside text has been shown to the model
 	// readMail says that some of it was mail, which must not get out.
 	readMail         bool
-	mails, mailLists int // opened and asked for
-	sorts            int // changes to mail
-	searches         int // through folders
+	mails, mailLists int  // opened and asked for
+	sorts            int  // changes to mail
+	searches         int  // through folders
+	foreign          bool // something from mail or the web was read, not only file names
 	// listed says when all new mail of an account was looked at.
 	listed map[string]time.Time
 	web    []string // addresses that text came from
@@ -228,7 +230,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self", "read_guide", "file_find", "file_save":
+	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self", "read_guide", "file_find", "file_save", "file_change":
 		return a.lookThrough(ctx, t, name, in)
 	case "show_card":
 		return a.showCard(t, in)

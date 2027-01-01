@@ -54,6 +54,7 @@ func (a *Assistant) toolset() []json.RawMessage {
 	if len(links.Documents) > 0 {
 		out = append(out, documentTool(links.Documents))
 		out = append(out, saveTool(links.Documents)...)
+		out = append(out, changeTool(links.Documents)...)
 	}
 	if a.Flights != nil {
 		out = append(out, flightTool)
@@ -137,7 +138,7 @@ func (a *Assistant) webSearch(ctx context.Context, t *turn, query string) (strin
 	if err != nil {
 		return "", err
 	}
-	t.readWeb = true
+	t.readWeb, t.foreign = true, true
 	if a.found == nil {
 		a.found = map[string]bool{}
 	}
@@ -190,7 +191,7 @@ func (a *Assistant) fetch(ctx context.Context, t *turn, raw string) (string, err
 	if failed != nil {
 		return "", failed
 	}
-	t.readWeb, t.web = true, append(t.web, key)
+	t.readWeb, t.foreign, t.web = true, true, append(t.web, key)
 	text := []rune(page.Text)
 	if len(text) > pageChars {
 		text = append(text[:pageChars], []rune("\n… (cut off)")...)

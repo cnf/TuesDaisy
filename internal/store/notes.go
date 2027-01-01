@@ -60,6 +60,15 @@ type Change struct {
 	Mail         *MailChange `json:",omitempty"`
 	Data         *DataCall   `json:",omitempty"`
 	File         *FileSave   `json:",omitempty"`
+	Move         *FileMove   `json:",omitempty"`
+}
+
+// FileMove moves or deletes a file in a connected folder.
+type FileMove struct {
+	Folder, From, To string
+	Delete           bool
+	Size             int64 // as it was, so that another file is not taken for it
+	Modified         time.Time
 }
 
 // FileSave copies an attachment of a mail, or a file given in the chat, to a
@@ -70,6 +79,7 @@ type FileSave struct {
 	Account      string // of the mail
 	Source       MailFile
 	Upload       string `json:",omitempty"` // instead of Account and Source
+	Replace      bool   `json:",omitempty"` // a file of that name goes to the trash
 }
 
 // DataCall is a request for data that costs something. Like Remote it is only

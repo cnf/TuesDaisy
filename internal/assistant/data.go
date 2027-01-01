@@ -68,7 +68,7 @@ func (a *Assistant) findData(ctx context.Context, t *turn, query string) (string
 		return "", errors.New("say in query what data is needed")
 	}
 	// Providers write these texts themselves.
-	t.readWeb = true
+	t.readWeb, t.foreign = true, true
 	found, err := a.Data.Find(ctx, query)
 	if err != nil {
 		return "", err
@@ -149,7 +149,7 @@ func (a *Assistant) runData(ctx context.Context, t *turn, in input) (string, err
 	if err != nil {
 		return "", err
 	}
-	t.readWeb = true // an error can hold text from outside as well
+	t.readWeb, t.foreign = true, true // an error can hold text from outside as well
 	source, err := a.Data.Tool(ctx, in.Provider, in.Capability)
 	if err != nil {
 		return "", err
