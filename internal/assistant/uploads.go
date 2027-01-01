@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"tuesdaisy/internal/documents"
+	"tuesdaisy/internal/store"
 )
 
 const (
@@ -117,5 +118,60 @@ func (a *Assistant) sweepUploads() {
 				log.Printf("uploads: %v", err)
 			}
 		}
+	}
+}
+
+// heldAt is where a held file is: a path in her own folder, or else a file in
+// internal storage. Both are "" if it is in neither.
+func (a *Assistant) heldAt(ctx context.Context, id string) (own, local string) {
+	if !uploadID.MatchString(id) {
+		return "", ""
+	}
+	prefix := strings.TrimPrefix(id, uploadMark) + "-"
+	if all, err := os.ReadDir(a.Uploads); err == nil {
+		for _, e := range all {
+			if strings.HasPrefix(e.Name(), prefix) {
+				return "", filepath.Join(a.Uploads, e.Name())
+			}
+		}
+	}
+	if f := a.ownFolder(); f != nil {
+		if all, err := f.List(ctx, ""); err == nil {
+			for _, e := range all {
+				if strings.HasPrefix(e.Path, prefix) {
+					return e.Path, ""
+				}
+			}
+		}
+	}
+	return "", ""
+}
+
+// moveHeld saves a file held in her own folder elsewhere in that folder by
+// moving it, so that there is one of it. moved is false if it is not such a case.
+func (a *Assistant) moveHeld(ctx context.Context, to *documents.Folder, save store.FileSave) (moved bool, err error) {
+	if !to.Own || save.Upload == "" || save.Replace {
+		return false, nil
+	}
+	at, _ := a.heldAt(ctx, save.Upload)
+	if at == "" {
+		return false, nil
+	}
+	return true, to.Move(ctx, at, save.Path)
+}
+
+// dropHeld clears away what was held of a file that is saved now. In her own
+// folder it goes to the trash. Failing to is no reason to report the save as failed.
+func (a *Assistant) dropHeld(ctx context.Context, id string) {
+	own, local := a.heldAt(ctx, id)
+	var err error
+	switch {
+	case local != "":
+		err = os.Remove(local)
+	case own != "":
+		_, err = a.ownFolder().Remove(ctx, own, a.Now())
+	}
+	if err != nil {
+		log.Printf("uploads: %v", err)
 	}
 }

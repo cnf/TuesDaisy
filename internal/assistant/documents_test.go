@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"os"
 	"strings"
 	"testing"
 
@@ -11,6 +13,7 @@ import (
 	"tuesdaisy/internal/documents/davtest"
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/mail/mailtest"
+	"tuesdaisy/internal/web"
 )
 
 func TestSaveAttachment(t *testing.T) {
@@ -101,7 +104,7 @@ func TestSaveUpload(t *testing.T) {
 	}
 	f.now = f.now.Add(1000 * uploadsLast)
 	f.sweepUploads()
-	if _, err := f.upload(t.Context(), id); err == nil {
+	if _, err := f.upload(t.Context(), id); err == nil { // saved, so not held
 		t.Fatal("still held")
 	}
 }
@@ -163,7 +166,7 @@ func TestDraftWithStoredFile(t *testing.T) {
 		t.Fatal(got)
 	}
 	p := f.proposals(t)[0]
-	if !strings.Contains(p.Text, "from your folder 'papers': lease.pdf") || !strings.Contains(p.Text, "added to the chat") {
+	if !strings.Contains(p.Text, "from your folder 'papers': lease.pdf") || !strings.Contains(p.Text, "held for you") {
 		t.Fatal(p.Text)
 	}
 	if err := f.Decide(p.ID, true); err != nil {
@@ -172,5 +175,72 @@ func TestDraftWithStoredFile(t *testing.T) {
 	// Both, as base64.
 	if draft := fake.Raw("Drafts"); !strings.Contains(draft, "UERG") || !strings.Contains(draft, "UE5H") {
 		t.Fatal(draft)
+	}
+}
+
+func TestDownload(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/page" {
+			w.Header().Set("Content-Type", "text/html")
+		} else {
+			w.Header().Set("Content-Type", "application/pdf")
+		}
+		_, _ = io.WriteString(w, "PDF")
+	}))
+	defer site.Close()
+	f := setup(t)
+	f.Uploads = t.TempDir()
+	f.Web = &web.Client{Check: func(netip.Addr) error { return nil }}
+	if _, err := f.Store.Append("user", "get "+site.URL+"/lease and "+site.URL+"/page", f.now); err != nil {
+		t.Fatal(err)
+	}
+	got := f.do(t, "file_download", `{"url":"`+site.URL+`/lease"}`)
+	at := strings.Index(got, uploadMark)
+	if at < 0 || !strings.Contains(got, "lease.pdf") {
+		t.Fatal(got)
+	}
+	file, err := f.upload(t.Context(), got[at:at+len(uploadMark)+12])
+	if err != nil || file.name != "lease.pdf" {
+		t.Fatal(file.name, err)
+	}
+	for url, want := range map[string]string{"/page": "not a file", "/other": "only addresses"} {
+		if got := f.do(t, "file_download", `{"url":"`+site.URL+url+`"}`); !strings.Contains(got, want) {
+			t.Error(url, got)
+		}
+	}
+	seen := &turn{}
+	seen.sawMail()
+	if seen.refuses("file_download", input{}) == nil {
+		t.Error("downloads after reading mail")
+	}
+}
+
+func TestSavedOnce(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		server, files := davtest.New(t)
+		folder, err := documents.New("mine", server.URL+"/docs", "u", "p", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		folder.Own, folder.Full, folder.Manage, folder.Writable = own, own, own, true
+		f := setup(t)
+		f.Uploads = t.TempDir()
+		f.change(func(c *Connections) { c.Documents = []*documents.Folder{folder} })
+		id, err := f.Upload(t.Context(), "sheet.pdf", []byte("PDF"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := f.do(t, "file_save", `{"folder":"mine","file":"`+id+`"}`)
+		if !own {
+			if err := f.Decide(f.proposals(t)[0].ID, true); err != nil {
+				t.Fatal(got, err)
+			}
+		}
+		if len(files) != 1 || files["sheet.pdf"] != "PDF" {
+			t.Fatal(own, got, files)
+		}
+		if left, _ := os.ReadDir(f.Uploads); len(left) != 0 {
+			t.Fatal(own, "still held", left)
+		}
 	}
 }

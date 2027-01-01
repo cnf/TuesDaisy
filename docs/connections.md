@@ -154,6 +154,10 @@ does not remove a saved file.
 She can also put a file from a folder, or one you added, into a mail draft ("attach the lease to that reply"), for a
 mail account where she may write drafts. You approve the draft and send it yourself. About 11 MB fits.
 
+She can download a file, such as a PDF, from an address you gave or that a search found ("download that and save it
+in papers"), up to 20 MB. Not after reading mail in the same message, and not from a link she only saw inside a mail or
+page: paste it yourself.
+
 To share a folder in a household, each person connects it with their own login.
 
 A search looks into at most 200 folders, and says when it did not look into all.
@@ -163,5 +167,6 @@ A search looks into at most 200 folders, and says when it did not look into all.
 The + beside the message box takes a file, up to 20 MB, and puts a line naming it in your message. Ask her to save it
 in a folder; she cannot read it yet.
 
-Tick "for her own use" on one folder and added files are put there, without a tap. She does not remove them. Without
+Tick "for her own use" on one folder and added or downloaded files are held there, without a tap. Once saved, only
+the saved file is left (what was held goes to `Trash` if it was saved to another folder). Without
 such a folder they are kept by Daisy for a day, and are not in backups. Forgetting the message does not remove a file.
