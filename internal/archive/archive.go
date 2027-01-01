@@ -40,6 +40,10 @@ const (
 	keepAll                            = 48 * time.Hour
 )
 
+// Kept says in words which backups there are, for the user. See prune.
+var Kept = fmt.Sprintf("Backups are kept of the last %d hours, and the newest of each of %d days, %d weeks and %d months, so some for about a year.",
+	int(keepAll.Hours()), keepDaily, keepWeekly, keepMonthly)
+
 // ErrForgotten is returned when asked to restore a forgotten message.
 var ErrForgotten = errors.New("that item was forgotten")
 

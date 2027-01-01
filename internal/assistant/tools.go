@@ -65,11 +65,13 @@ var tools = []json.RawMessage{
 	cancelTool,
 	todoAdd, todoChange, todoLook,
 	placeAdd, placeChange, placeLook, townTool,
+	explainTool,
 }
 
 // input holds the arguments of any tool.
 type input struct {
 	Query        string          `json:"query"`
+	Topic        string          `json:"topic"`
 	Text         string          `json:"text"`
 	Kind         string          `json:"kind"`
 	Until        string          `json:"until"`
@@ -222,7 +224,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list", "todo_list", "place_list", "town_here":
+	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self":
 		return a.lookThrough(ctx, t, name, in)
 	case "show_card":
 		return a.showCard(t, in)

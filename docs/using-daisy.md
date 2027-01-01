@@ -83,8 +83,17 @@ Say "forget that" to erase something for good. A note goes together with the mes
 came from and the reply to it. The same goes for timers, cards, list items and proposals
 made from it. If you later restore an old backup, it stays forgotten.
 
+**Backup files made before still have the text in them,** until they are [replaced](configuration.md#backups). For some
+that takes about a year. To be rid of it sooner, delete the old files from the backup folder.
+
 It does not reach what is outside Tuesdaisy: events in Google Calendar, and whatever your
 model provider keeps.
+
+### Ask her how she works
+
+"What do you keep about me?", "who can see this?", "what happens if I remove this?": she looks it up in a text that comes
+with the program, so she does not have to guess. It covers what is kept, forgetting, removing, sharing, who can see
+what, and which services get what.
 
 ## Timers
 
