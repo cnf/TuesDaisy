@@ -373,7 +373,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 	}
 	out := []model.Message{{Role: "system", Content: system}}
 	t := &turn{refs: map[string]string{}, logged: size(recent)}
-	extra := since(added, gone, now.Location()) + standing + changed + aside
+	extra := since(added, gone, now.Location()) + standing + changed + reactionLines(recent) + aside
 	for i, m := range recent {
 		content := m.Content
 		if m.Role == "user" {

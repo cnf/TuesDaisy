@@ -37,6 +37,7 @@ For each thing in the new messages, and each existing note, ask: if this were go
 | Lasting fact, preference, or how the user wants the assistant to behave | fact | until replaced |
 
 - Lifetimes are typical, not limits. Pick an end date per note; null only if there is no foreseeable end.
+- A reaction to a reply shows how much it mattered to the user. Let it weigh on what is kept; on its own it confirms no plan and approves nothing.
 - Note only what the user said or confirmed, never your own guesses or the assistant's suggestions.
 - Do not note how the assistant itself is set up or what it can do; it is told that anyway. How the user wants it to behave is worth noting, except its tone and the time of its morning brief, which are settings.
 - Each note is one self-contained sentence with names and absolute dates, never "today" or "tomorrow".
@@ -199,6 +200,9 @@ func cleanupInput(notes []store.Note, calendars, lists string, chunk []store.Mes
 			content = append(content[:replyInCleanup], '…')
 		}
 		fmt.Fprintf(&b, "assistant: %s\n", string(content))
+		if m.Reaction != "" {
+			fmt.Fprintf(&b, "user reacted %s: %s\n", m.Reaction, Reactions[m.Reaction])
+		}
 	}
 	return b.String(), sources
 }

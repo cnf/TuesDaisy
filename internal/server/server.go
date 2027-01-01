@@ -60,6 +60,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /api/messages", s.send)
 	mux.HandleFunc("DELETE /api/messages/{id}", s.forget)
 	mux.HandleFunc("POST /api/messages/{id}/retry", s.retry)
+	mux.HandleFunc("PUT /api/messages/{id}/reaction", s.react)
 	mux.HandleFunc("POST /api/seen", s.see)
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("POST /api/backup", s.backup)

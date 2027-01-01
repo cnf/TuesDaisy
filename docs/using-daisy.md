@@ -52,6 +52,14 @@ and it is all there. It changes nothing in what Daisy remembers.
 - **It holds still** while you scroll back or have text in the message box.
 - **What you have not seen yet** stays in view, and so does a message that failed.
 
+## Reactions
+
+You can put one emoji on a reply: ❤️ liked, 👍 agree, 👎 did not like, 😂 funny, 👌 seen. Tap ☺ under the reply
+(with a mouse it shows on hover), and tap the same emoji again to take it off.
+
+Nothing is sent when you react. She sees it with your next message, and the tidy-up gives it some weight if the
+reply has not been tidied yet. A reaction never approves anything.
+
 ## If a message fails
 
 - **Not sent:** there was no connection. The message stays on that device, also if you close the page.

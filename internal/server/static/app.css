@@ -195,6 +195,13 @@ li.card.next { border-left: 4px solid var(--orange); margin-left: -1.1rem; paddi
 .card .title:first-child { font-weight: 600; }
 .card a, #sky a { color: inherit; }
 .hide { border: 0; background: none; color: inherit; opacity: .7; padding: 0 .3rem; align-self: start; }
+.reactions { display: flex; gap: .25rem; }
+.reactions button { border: 0; background: none; color: inherit; padding: 0 .2rem; }
+.reactions button[aria-pressed="true"] { background: var(--panel); border-radius: .5rem; }
+@media (hover: hover) {
+  .reactions.none { opacity: 0; }
+  li:hover .reactions.none, .reactions.none:focus-within { opacity: .7; }
+}
 li.now { flex: none; display: flex; align-items: center; font-size: .82rem; font-weight: 700; }
 li.now span { background: var(--orange); color: var(--ink); border-radius: .5rem; padding: .05rem .5rem; }
 li.now::after { content: ""; flex: 1; border-top: 2px solid var(--orange); }

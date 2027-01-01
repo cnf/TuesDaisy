@@ -18,12 +18,13 @@ import (
 
 // Message is one entry in the log. At has millisecond precision, in UTC.
 type Message struct {
-	ID      string    `json:"id"`
-	Role    string    `json:"role"`
-	Content string    `json:"content"`
-	At      time.Time `json:"at"`
-	Model   string    `json:"model,omitempty"` // who wrote a reply, as reported
-	List    string    `json:"list,omitempty"`  // results shown with a reply, as JSON
+	ID       string    `json:"id"`
+	Role     string    `json:"role"`
+	Content  string    `json:"content"`
+	At       time.Time `json:"at"`
+	Model    string    `json:"model,omitempty"`    // who wrote a reply, as reported
+	List     string    `json:"list,omitempty"`     // results shown with a reply, as JSON
+	Reaction string    `json:"reaction,omitempty"` // the user's emoji on a reply
 }
 
 const schema = `
@@ -34,7 +35,8 @@ CREATE TABLE IF NOT EXISTS messages (
 	content TEXT NOT NULL,
 	at      INTEGER NOT NULL,
 	model   TEXT NOT NULL DEFAULT '',
-	list    TEXT NOT NULL DEFAULT ''
+	list    TEXT NOT NULL DEFAULT '',
+	reaction TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS messages_at ON messages (at, id);
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5 (
@@ -231,7 +233,7 @@ CREATE TABLE IF NOT EXISTS cleanups (
 );
 `
 
-const columns = "m.id, m.role, m.content, m.at, m.model, m.list"
+const columns = "m.id, m.role, m.content, m.at, m.model, m.list, m.reaction"
 
 // Store is the log database.
 type Store struct {
@@ -270,6 +272,7 @@ func migrate(db *sql.DB) error {
 	for _, c := range []struct{ table, column, definition string }{
 		{"messages", "model", "TEXT NOT NULL DEFAULT ''"},
 		{"messages", "list", "TEXT NOT NULL DEFAULT ''"},
+		{"messages", "reaction", "TEXT NOT NULL DEFAULT ''"},
 		{"events", "repeats", "TEXT NOT NULL DEFAULT ''"},
 		{"events", "skips", "TEXT NOT NULL DEFAULT ''"},
 		{"events", "remind", "INTEGER NOT NULL DEFAULT 0"},
@@ -295,7 +298,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 13")
+	_, err := db.Exec("PRAGMA user_version = 14")
 	return err
 }
 
@@ -374,8 +377,14 @@ func inserted(res sql.Result, err error) (bool, error) {
 }
 
 func putMessage(x execer, m Message) (bool, error) {
-	return inserted(x.Exec("INSERT INTO messages (id, role, content, at, model, list) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		m.ID, m.Role, m.Content, m.At.UnixMilli(), m.Model, m.List))
+	return inserted(x.Exec("INSERT INTO messages (id, role, content, at, model, list, reaction) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		m.ID, m.Role, m.Content, m.At.UnixMilli(), m.Model, m.List, m.Reaction))
+}
+
+// React sets the user's reaction on a reply, or takes it off with "". It reports
+// false if there is no reply with that ID.
+func (s *Store) React(id, emoji string) (bool, error) {
+	return inserted(s.db.Exec("UPDATE messages SET reaction = ? WHERE id = ? AND role = 'assistant'", emoji, id))
 }
 
 // Recent returns up to limit messages, oldest first: the newest ones, or those
@@ -439,7 +448,7 @@ func (s *Store) query(q string, args ...any) (out []Message, err error) {
 	for rows.Next() {
 		var m Message
 		var ms int64
-		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &ms, &m.Model, &m.List); err != nil {
+		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &ms, &m.Model, &m.List, &m.Reaction); err != nil {
 			return nil, err
 		}
 		m.At = time.UnixMilli(ms).UTC()
