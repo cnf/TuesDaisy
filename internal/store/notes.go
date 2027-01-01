@@ -59,6 +59,15 @@ type Change struct {
 	Remote       *Remote     `json:",omitempty"`
 	Mail         *MailChange `json:",omitempty"`
 	Data         *DataCall   `json:",omitempty"`
+	File         *FileSave   `json:",omitempty"`
+}
+
+// FileSave copies an attachment of a mail to a connected folder. Like Remote it
+// is only kept here, in a proposal.
+type FileSave struct {
+	Folder, Path string // the connected folder, and where in it
+	Account      string // of the mail
+	Source       MailFile
 }
 
 // DataCall is a request for data that costs something. Like Remote it is only

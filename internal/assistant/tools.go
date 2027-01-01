@@ -72,6 +72,7 @@ var tools = []json.RawMessage{
 type input struct {
 	Query        string          `json:"query"`
 	Path         string          `json:"path"`
+	File         string          `json:"file"`
 	Topic        string          `json:"topic"`
 	Section      string          `json:"section"`
 	Text         string          `json:"text"`
@@ -227,7 +228,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self", "read_guide", "file_find":
+	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self", "read_guide", "file_find", "file_save":
 		return a.lookThrough(ctx, t, name, in)
 	case "show_card":
 		return a.showCard(t, in)

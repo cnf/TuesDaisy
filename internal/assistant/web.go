@@ -53,6 +53,9 @@ func (a *Assistant) toolset() []json.RawMessage {
 	}
 	if len(links.Documents) > 0 {
 		out = append(out, documentTool(links.Documents))
+		if len(links.Mail) > 0 {
+			out = append(out, saveTool(links.Documents)...)
+		}
 	}
 	if a.Flights != nil {
 		out = append(out, flightTool)

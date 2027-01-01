@@ -1,8 +1,10 @@
 // Package documents reads the names of the files in a folder that the user
-// connected, over WebDAV. It opens no file and changes nothing.
+// connected, over WebDAV, and can put a new file there. It opens, changes and
+// removes none.
 package documents
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -15,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -35,6 +38,7 @@ type Entry struct {
 // Folder is a connected folder.
 type Folder struct {
 	Name, For string
+	Writable  bool // new files may be put in it
 
 	root           *url.URL
 	user, password string
@@ -185,4 +189,63 @@ func (f *Folder) Find(ctx context.Context, below, query string) (out []Entry, pa
 
 func holds(text string, words []string) bool {
 	return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) })
+}
+
+// ErrThere is returned when there is a file of that name already.
+var ErrThere = errors.New("there is a file of that name already; nothing was overwritten")
+
+// Place is the full path of a file in a folder below the connected one, or an
+// error if the names will not do.
+func Place(below, name string) (string, error) {
+	below = strings.TrimPrefix(path.Clean("/"+below), "/")
+	name = strings.TrimSpace(name)
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") || strings.ContainsFunc(below+name, unicode.IsControl) {
+		return "", errors.New("that is not a file name")
+	}
+	return path.Join(below, name), nil
+}
+
+// Put writes a new file. Its folder has to be there.
+func (f *Folder) Put(ctx context.Context, at string, data []byte) (err error) {
+	if !f.Writable {
+		return errors.New("the user does not let files be saved in that folder")
+	}
+	dir, name := path.Split(at)
+	if at, err = Place(dir, name); err != nil {
+		return err
+	}
+	// Not every server heeds If-None-Match, so look first.
+	all, err := f.List(ctx, dir)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(all, func(e Entry) bool { return strings.EqualFold(e.Path, at) }) {
+		return ErrThere
+	}
+	to := *f.root
+	to.Path += at
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, to.String(), bytes.NewReader(data))
+	if err != nil {
+		return errors.New("that file name makes no sense")
+	}
+	req.SetBasicAuth(f.user, f.password)
+	req.Header.Set("If-None-Match", "*")
+	res, err := f.http.Do(req)
+	if err != nil {
+		var withURL *url.Error
+		if errors.As(err, &withURL) {
+			err = withURL.Err
+		}
+		return err
+	}
+	defer func() { err = errors.Join(err, res.Body.Close()) }()
+	switch res.StatusCode {
+	case http.StatusCreated, http.StatusNoContent, http.StatusOK:
+		return nil
+	case http.StatusPreconditionFailed:
+		return ErrThere
+	case http.StatusForbidden, http.StatusUnauthorized:
+		return errors.New("the server does not allow saving there")
+	}
+	return fmt.Errorf("the server answered %s", res.Status)
 }

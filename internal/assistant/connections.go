@@ -25,10 +25,13 @@ func (a *Assistant) Connect(c Connections) { a.links.Store(&c) }
 
 // Gone names what is no longer connected, or now stands for another mailbox or
 // calendar.
-type Gone struct{ Mail, Calendars []string }
+type Gone struct{ Mail, Calendars, Folders []string }
 
 // concerns reports whether a change is for something that is gone.
 func (g Gone) concerns(c store.Change) bool {
+	if f := c.File; f != nil {
+		return slices.Contains(g.Folders, f.Folder) || slices.Contains(g.Mail, f.Account)
+	}
 	return (c.Mail != nil && slices.Contains(g.Mail, c.Mail.Account)) || (c.Remote != nil && slices.Contains(g.Calendars, remoteName(*c.Remote)))
 }
 
@@ -39,7 +42,7 @@ func (a *Assistant) Replace(c Connections, gone Gone) error {
 	a.deciding.Lock()
 	defer a.deciding.Unlock()
 	a.Connect(c)
-	if len(gone.Mail)+len(gone.Calendars) == 0 {
+	if len(gone.Mail)+len(gone.Calendars)+len(gone.Folders) == 0 {
 		return nil
 	}
 	stored, err := a.Store.Proposals()

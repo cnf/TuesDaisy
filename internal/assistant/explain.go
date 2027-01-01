@@ -120,7 +120,7 @@ func (a *Assistant) explainLeaves() []string {
 		{a.Apple != nil, "Apple Maps is asked about the places in a guide, when the user imports one."},
 		{a.Home != nil, "Home Assistant is only read."},
 		{len(links.Outside) > 0 || links.Calendars != nil, "The user's calendar services are read, and get the changes made there."},
-		{len(links.Documents) > 0, "Connected folders are listed over WebDAV. Names, sizes and dates of files go to the model when looked for; their contents are not read."},
+		{len(links.Documents) > 0, "Connected folders are listed over WebDAV. Names, sizes and dates of files go to the model when looked for; their contents are not read. Where the user allows it, a mail attachment can be saved there after their tap; nothing is overwritten or removed, and forgetting does not remove a saved file."},
 		{len(links.Mail) > 0, "The mail servers are read, and get drafts and sorting that were approved or allowed. You cannot send mail."},
 		{a.Notify != nil, "Notifications go through the push service of the phone or browser, encrypted."},
 	} {

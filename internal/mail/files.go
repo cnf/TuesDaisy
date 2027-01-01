@@ -193,3 +193,12 @@ func unpack(raw []byte, encoding string) ([]byte, error) {
 	}
 	return io.ReadAll(e.Body)
 }
+
+// Content downloads attachments that Files found.
+func (a *Account) Content(ctx context.Context, files []store.MailFile) (out [][]byte, err error) {
+	err = a.visit(ctx, func(c *imapclient.Client) error {
+		out, err = a.load(c, files)
+		return err
+	})
+	return out, err
+}

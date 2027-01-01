@@ -50,7 +50,7 @@ type alteration struct {
 // harmless reports whether a change may be made without the user, even if a web
 // page may have led to it: new plain entries in the own and shared calendars.
 func harmless(c store.Change) bool {
-	return c.Remote == nil && c.Mail == nil && c.Data == nil && c.Shared == nil && len(c.DropTodos) == 0 && len(c.Add)+len(c.Retire)+len(c.RetireEvents)+len(c.AddTodos)+len(c.EditTodos)+len(c.AddPlaces)+len(c.EditPlaces) == 0 &&
+	return c.Remote == nil && c.Mail == nil && c.Data == nil && c.File == nil && c.Shared == nil && len(c.DropTodos) == 0 && len(c.Add)+len(c.Retire)+len(c.RetireEvents)+len(c.AddTodos)+len(c.EditTodos)+len(c.AddPlaces)+len(c.EditPlaces) == 0 &&
 		!slices.ContainsFunc(c.AddEvents, func(e store.Event) bool { return e.Repeat != "" || e.Remind })
 }
 
@@ -238,7 +238,7 @@ func (a *Assistant) Proposals() ([]Proposal, error) {
 			one.Status = expired
 		}
 		one.forModel = p.Text
-		if c, err := p.Content(); err == nil && c.Mail != nil {
+		if c, err := p.Content(); err == nil && (c.Mail != nil || c.File != nil) {
 			one.forModel, _, _ = strings.Cut(p.Text, "\n")
 		}
 		out = append(out, one)
@@ -282,6 +282,9 @@ func (a *Assistant) carryOut(p store.Proposal, now time.Time) error {
 	}
 	if change.Mail != nil {
 		return a.approveMail(p.ID, *change.Mail)
+	}
+	if change.File != nil {
+		return a.approveFile(p.ID, *change.File)
 	}
 	if change.Data != nil {
 		return a.approveData(p, *change.Data)

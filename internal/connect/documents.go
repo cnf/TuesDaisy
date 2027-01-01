@@ -17,10 +17,11 @@ var folderName = regexp.MustCompile(`^[a-z0-9_-]{1,30}$`)
 
 // FolderSettings are what the page may show of a folder.
 type FolderSettings struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
-	User string `json:"user"`
-	For  string `json:"for"`
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	User   string `json:"user"`
+	For    string `json:"for"`
+	Access string `json:"access,omitempty"` // "write" to save new files
 }
 
 // Folder is a folder with its password, as it is sent here and kept in the file.
@@ -46,6 +47,10 @@ func (f Folder) build() (*documents.Folder, error) {
 	if err != nil {
 		return nil, refuse(ErrInput, "%v", err)
 	}
+	if f.Access != "" && f.Access != "read" && f.Access != "write" {
+		return nil, refuse(ErrInput, "access is read or write")
+	}
+	out.Writable = f.Access == "write"
 	return out, nil
 }
 
@@ -104,12 +109,22 @@ func (m *Manager) SaveFolder(ctx context.Context, in Folder, change bool) error 
 	if _, err := f.List(ctx, ""); err != nil {
 		return refuse(ErrConnect, "%s", m.Secrets.Censor(err.Error()))
 	}
+	var gone assistant.Gone
+	if i >= 0 && moved(all.Folders[i], in) {
+		gone.Folders = []string{in.Name}
+	}
 	if i < 0 {
 		all.Folders = append(all.Folders, in)
 	} else {
 		all.Folders[i] = in
 	}
-	return m.worked(DocumentService+in.Name, m.save(all, assistant.Gone{}))
+	return m.worked(DocumentService+in.Name, m.save(all, gone))
+}
+
+// moved reports whether what waits for a tap could now end up somewhere else, or
+// may not be done at all.
+func moved(was, now Folder) bool {
+	return was.URL != now.URL || was.User != now.User || now.Access != "write"
 }
 
 // RemoveFolder disconnects a folder and forgets its password.
@@ -125,5 +140,5 @@ func (m *Manager) RemoveFolder(name string) error {
 	if len(all.Folders) == n {
 		return ErrNone
 	}
-	return m.save(all, assistant.Gone{})
+	return m.save(all, assistant.Gone{Folders: []string{name}})
 }
