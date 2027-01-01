@@ -56,7 +56,9 @@ func TestDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Folders = []string{"Drafts"}
-	if list, _, err = a.List(t.Context(), mail.Query{Text: "Hi"}); err != nil || len(list) != 1 || strings.Contains(list[0].To, "all@") {
+	// Not by "Hi": the search covers the headers, and the random ID of the other
+	// draft can have that in it.
+	if list, _, err = a.List(t.Context(), mail.Query{Text: "all@x.test"}); err != nil || len(list) != 1 || strings.Contains(list[0].To, "all@") {
 		t.Fatal(list, err)
 	}
 	if _, err := mail.People("Lena"); err == nil {

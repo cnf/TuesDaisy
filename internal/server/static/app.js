@@ -1491,30 +1491,61 @@ function todoItem(t, names) {
   box.addEventListener("change", () => act(() => sendTodo(t.id, { status: open ? "done" : "open" })));
   const li = make("li", open ? "fetched todo" : "fetched past todo", make("label", "tick", box, words));
   if (!open) {
-    words.append(" ", make("span", "address", t.removed_at ? `removed ${stampOf(t.removed_at)}` : `done ${stampOf(t.done_at)}`));
+    const by = t.closed_by ? ` by ${t.closed_by}` : "";
+    words.append(" ", make("span", "address", t.removed_at ? `removed ${stampOf(t.removed_at)}${by}` : `done ${stampOf(t.done_at)}${by}`));
     return li;
   }
   const late = t.due && t.due < day(new Date(dayStart(new Date())));
   if (t.due) words.append(" ", make("span", late ? "state bad" : "address", `${late ? "overdue, " : ""}by ${t.due}`));
+  if (t.by) words.append(" ", make("span", "address", `from ${t.by}`));
   li.append(button("Edit", () => li.replaceChildren(todoEditor(t, names))));
   return li;
+}
+
+// listHead names a list, and has the button to share it or to take a shared one away.
+function listHead(list, count, canShare) {
+  const li = make("li", "listname", `${list.name}${count ? ` (${count})` : ""}${list.shared ? " \u00b7 shared" : ""}`);
+  const ask = (text, question, run) => {
+    const start = button(text, () => start.replaceWith(make("div", "choice", make("span", "", question), button(text, () => act(run)), button("Cancel", () => showTodos()))));
+    li.append(" ", start);
+  };
+  if (list.shared && !count) ask("Delete list", "Delete it for everyone?", () => api(`api/lists/${encodeURIComponent(list.name)}`, { method: "DELETE" }));
+  if (!list.shared && canShare && list.name !== "todo" && !list.twin) {
+    ask("Share", "Everyone in the household will see it and can change it.", async () => {
+      await sendJSON("api/lists", "POST", { name: list.name });
+      newList = "";
+    });
+  }
+  return li;
+}
+
+// listsOf puts the user's own lists first, then the shared ones. The two can have
+// the same name.
+function listsOf(todos, shared) {
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const own = [...new Set(["todo", ...todos.filter((t) => !t.shared).map((t) => t.list), ...(newList && !shared.some((s) => same(s.name, newList)) ? [newList] : [])])];
+  const theirs = [...new Set([...shared.map((s) => s.name), ...todos.filter((t) => t.shared && !t.done_at && !t.removed_at).map((t) => t.list)])];
+  return [...own.map((name) => ({ name, shared: false, twin: theirs.some((s) => same(s, name)) })), ...theirs.map((name) => ({ name, shared: true }))];
 }
 
 // showTodos shows every list with a line to add to it, and puts the cursor in that
 // of the list named.
 async function showTodos(name) {
   try {
-    const { todos } = await api("api/todos");
-    const names = [...new Set(["todo", ...todos.map((t) => t.list), ...(newList ? [newList] : [])])];
+    const { todos, shared = [], can_share: canShare } = await api("api/todos");
+    const all = listsOf(todos, shared), names = [...new Set(all.map((l) => l.name))];
     const open = todos.filter((t) => !t.done_at && !t.removed_at);
     const closed = todos.filter((t) => t.done_at || t.removed_at).sort((a, b) => new Date(b.removed_at || b.done_at) - new Date(a.removed_at || a.done_at));
     let cursor;
-    const lists = names.flatMap((list) => {
-      const items = open.filter((t) => t.list === list).map((t) => todoItem(t, names));
-      if (!items.length && list !== "todo" && list !== newList) return [];
-      const adder = todoAdder(list);
-      if (list === name) cursor = adder.text;
-      return [make("li", "listname", items.length ? `${list} (${items.length})` : list), ...items, adder.row];
+    const lists = all.flatMap((list) => {
+      const items = open.filter((t) => t.list === list.name && Boolean(t.shared) === list.shared).map((t) => todoItem(t, names));
+      if (!items.length && !list.shared && list.name !== "todo" && list.name !== newList) return [];
+      const head = listHead(list, items.length, canShare);
+      // What is added by that name goes on the shared one.
+      if (list.twin) return [head, ...items, make("li", "address", "Yours only. There is a shared list with this name too, so move these to another list to add more.")];
+      const adder = todoAdder(list.name);
+      if (list.name === name) cursor = adder.text;
+      return [head, ...items, adder.row];
     });
     $("notify").hidden = true;
     $("found").textContent = open.length ? `${open.length} to do` : "Nothing to do";

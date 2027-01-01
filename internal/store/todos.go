@@ -18,6 +18,10 @@ type Todo struct {
 	Source  string    `json:"source,omitempty"` // message ID it came from; none if added on the page
 	Done    time.Time `json:"done_at,omitzero"`
 	Removed time.Time `json:"removed_at,omitzero"`
+
+	// On a shared list: who added it, and who ticked it off or removed it.
+	By       string `json:"by,omitempty"`
+	ClosedBy string `json:"closed_by,omitempty"`
 }
 
 // Open reports whether it is still to be done.
@@ -29,11 +33,11 @@ type TodoEdit struct{ Was, Now Todo }
 // ErrTodoChanged is returned for an edit of an item that is no longer as it was.
 var ErrTodoChanged = errors.New("that item has changed since")
 
-const todoColumns = "id, list, text, due, created, source, done, removed"
+const todoColumns = "id, list, text, due, created, source, done, removed, author, closer"
 
 func putTodo(x execer, t Todo) (bool, error) {
-	return inserted(x.Exec("INSERT INTO todos ("+todoColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		t.ID, t.List, t.Text, t.Due, millis(t.Created), t.Source, millis(t.Done), millis(t.Removed)))
+	return inserted(x.Exec("INSERT INTO todos ("+todoColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		t.ID, t.List, t.Text, t.Due, millis(t.Created), t.Source, millis(t.Done), millis(t.Removed), t.By, t.ClosedBy))
 }
 
 // PutTodo inserts an existing item (restore). It reports false if present.
@@ -52,7 +56,7 @@ func readTodos(q queryer, where string, args ...any) (out []Todo, err error) {
 	for rows.Next() {
 		var t Todo
 		var created, done, removed int64
-		if err := rows.Scan(&t.ID, &t.List, &t.Text, &t.Due, &created, &t.Source, &done, &removed); err != nil {
+		if err := rows.Scan(&t.ID, &t.List, &t.Text, &t.Due, &created, &t.Source, &done, &removed, &t.By, &t.ClosedBy); err != nil {
 			return nil, err
 		}
 		t.Created, t.Done, t.Removed = fromMillis(created), fromMillis(done), fromMillis(removed)
@@ -71,6 +75,21 @@ func asItWas(tx *sql.Tx, was Todo) (bool, error) {
 }
 
 func applyTodos(tx *sql.Tx, c Change) error {
+	for _, l := range c.AddLists {
+		if _, err := putList(tx, l); err != nil {
+			return err
+		}
+	}
+	for _, t := range c.DropTodos {
+		if ok, err := asItWas(tx, t); err != nil {
+			return err
+		} else if !ok {
+			return ErrTodoChanged
+		}
+		if _, err := tx.Exec("DELETE FROM todos WHERE id = ?", t.ID); err != nil {
+			return err
+		}
+	}
 	for _, t := range c.AddTodos {
 		if _, err := putTodo(tx, t); err != nil {
 			return err
@@ -82,8 +101,8 @@ func applyTodos(tx *sql.Tx, c Change) error {
 		} else if !ok {
 			return ErrTodoChanged
 		}
-		if _, err := tx.Exec("UPDATE todos SET list = ?, text = ?, due = ?, done = ?, removed = ? WHERE id = ?",
-			e.Now.List, e.Now.Text, e.Now.Due, millis(e.Now.Done), millis(e.Now.Removed), e.Was.ID); err != nil {
+		if _, err := tx.Exec("UPDATE todos SET list = ?, text = ?, due = ?, done = ?, removed = ?, closer = ? WHERE id = ?",
+			e.Now.List, e.Now.Text, e.Now.Due, millis(e.Now.Done), millis(e.Now.Removed), e.Now.ClosedBy, e.Was.ID); err != nil {
 			return err
 		}
 	}

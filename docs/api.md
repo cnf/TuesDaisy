@@ -20,9 +20,11 @@ The other addresses are in [Getting started](getting-started.md).
 | `GET /api/events` | own and shared events, old versions included |
 | `GET /api/timers` | all timers, and the next reminder of each event |
 | `DELETE /api/timers/ID` | cancel a pending one |
-| `GET /api/todos` | what is on the lists, and what was done or removed in the last 30 days |
+| `GET /api/todos` | what is on the lists, and what was done or removed in the last 30 days; `shared` has the shared lists |
 | `POST /api/todos` `{"text": "..."}` | put something on a list; `list` is `todo` if left out, `due` is a day |
 | `PATCH /api/todos/ID` | change its `text`, `list`, `due` or `status`: `open`, `done` or `removed` |
+| `POST /api/lists` `{"name": "..."}` | share a list with the household, or start a shared one |
+| `DELETE /api/lists/ID` | take a shared list away, by its name, if nothing is open on it |
 | `POST /api/places/guide` `{"link": "https://maps.apple.com/guides?user=..."}` | the name of an Apple Maps guide and its `items`; keeps nothing |
 | `POST /api/places/import` `{"guide": "...", "item": {...}}` | keep one of those items; `added` is false if it was there already |
 | `POST /api/here` `{"lat": 57.48, "lon": -4.23}` | where the user is, kept in memory for 4 hours; answers with their places within 25 km |

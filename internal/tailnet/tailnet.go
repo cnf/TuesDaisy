@@ -24,7 +24,8 @@ import (
 // Caller is the person whose device makes a request.
 type Caller struct {
 	Login string
-	Owner bool // the account this machine was added with
+	Name  string // as they have it at Tailscale
+	Owner bool   // the account this machine was added with
 }
 
 // Node is the assistant's place on the tailnet.
@@ -112,7 +113,7 @@ func signIn(client *local.Client, owner tailcfg.UserID, pick func(Caller) http.H
 			http.Error(w, "This device is not signed in to Tailscale as a person.", http.StatusForbidden)
 			return
 		}
-		caller := Caller{Login: who.UserProfile.LoginName, Owner: who.Node.User == owner}
+		caller := Caller{Login: who.UserProfile.LoginName, Name: who.UserProfile.DisplayName, Owner: who.Node.User == owner}
 		h := pick(caller)
 		if h == nil {
 			http.Error(w, "This Daisy is not yours. You are signed in to Tailscale as "+caller.Login+".", http.StatusForbidden)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,6 +55,46 @@ type folders struct {
 
 func (f folders) of(id string) (dir, backups string) {
 	return filepath.Join(f.dir, "people", id), filepath.Join(f.backups, "people", id)
+}
+
+// shared is where the things are that the household has together.
+func (f folders) shared() (dir, backups string) {
+	return filepath.Join(f.dir, "household"), filepath.Join(f.backups, "household")
+}
+
+// ownerKey is where the owner's name is kept, for the others.
+const ownerKey = "owner_name"
+
+// ownerName is the owner's first name at Tailscale, once they came in that way.
+func ownerName(db *store.Store) string {
+	name, err := db.State(ownerKey)
+	if err != nil {
+		log.Printf("the owner's name: %v", err)
+	}
+	return cmp.Or(name, "the owner")
+}
+
+// learnName keeps the owner's name when it is new.
+func (h *household) learnName(full string) {
+	words := strings.Fields(full)
+	if len(words) == 0 || strings.Contains(words[0], "@") {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.owner == words[0] {
+		return
+	}
+	if err := h.purse.Store.SetState(ownerKey, words[0]); err != nil {
+		log.Printf("the owner's name: %v", err)
+		return
+	}
+	h.owner = words[0]
+}
+
+// company reports whether anyone but the owner is let in.
+func company(list *people.List) func() bool {
+	return func() bool { return slices.ContainsFunc(list.All(), people.Person.In) }
 }
 
 // member is the running assistant of someone other than the owner.
@@ -106,16 +149,18 @@ type household struct {
 	at    folders
 	list  *people.List
 	purse *assistant.Purse // what paid services have cost all of them
+	both  *assistant.Shared
 
 	changing sync.Mutex // one change at a time
 
 	mu       sync.Mutex // guards what follows
 	running  map[string]*member
 	problems map[string]string // why someone's is not running
+	owner    string            // their name, as last seen
 }
 
-func newHousehold(ctx context.Context, at folders, list *people.List, purse *assistant.Purse) *household {
-	h := &household{ctx: ctx, at: at, list: list, purse: purse, running: map[string]*member{}, problems: map[string]string{}}
+func newHousehold(ctx context.Context, at folders, list *people.List, purse *assistant.Purse, both *assistant.Shared) *household {
+	h := &household{ctx: ctx, at: at, list: list, purse: purse, both: both, running: map[string]*member{}, problems: map[string]string{}}
 	for _, p := range list.All() {
 		if p.In() {
 			h.start(p)
@@ -148,7 +193,8 @@ func (h *household) open(p people.Person) (*member, error) {
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	asst.Purse = h.purse
+	asst.Purse, asst.Shared = h.purse, h.both
+	asst.Me = func() string { return p.Name }
 	handler, err := s.Handler()
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
@@ -163,6 +209,7 @@ func (h *household) open(p people.Person) (*member, error) {
 func (h *household) pick(owner http.Handler) func(tailnet.Caller) http.Handler {
 	return func(c tailnet.Caller) http.Handler {
 		if c.Owner {
+			h.learnName(c.Name)
 			return owner
 		}
 		p, ok := h.list.Find(c.Login)

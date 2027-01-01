@@ -50,6 +50,9 @@ type Change struct {
 	RetireEvents []Retirement
 	AddTodos     []Todo      `json:",omitempty"`
 	EditTodos    []TodoEdit  `json:",omitempty"`
+	DropTodos    []Todo      `json:",omitempty"` // go elsewhere, if still as they were
+	AddLists     []List      `json:",omitempty"`
+	Shared       *Change     `json:",omitempty"` // to the household's store, not this one
 	AddPlaces    []Place     `json:",omitempty"`
 	EditPlaces   []PlaceEdit `json:",omitempty"`
 	Cleanup      *Cleanup
@@ -128,6 +131,7 @@ type Snapshot struct {
 	Wakings  []Waking
 	Signals  []Signal
 	Todos    []Todo
+	Lists    []List
 	Places   []Place
 	// Proposals and what became of them.
 	Proposals []Proposal
@@ -186,7 +190,7 @@ func (s *Store) Apply(c Change, now time.Time) error {
 }
 
 func apply(tx *sql.Tx, c Change, now time.Time) error {
-	if c.Remote != nil || c.Mail != nil || c.Data != nil {
+	if c.Remote != nil || c.Mail != nil || c.Data != nil || c.Shared != nil {
 		return errors.New("that change is not one to the database")
 	}
 	for _, n := range c.Add {
@@ -307,6 +311,9 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Todos, err = s.Todos(); err != nil {
 		return out, err
 	}
+	if out.Lists, err = s.Lists(); err != nil {
+		return out, err
+	}
 	if out.Places, err = s.Places(); err != nil {
 		return out, err
 	}
@@ -335,7 +342,7 @@ func (s *Store) Load(snap Snapshot) error {
 // fill writes a snapshot into an empty database.
 func fill(tx *sql.Tx, snap Snapshot) error {
 	var n int
-	if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers) + (SELECT COUNT(*) FROM todos) + (SELECT COUNT(*) FROM places)").Scan(&n); err != nil {
+	if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers) + (SELECT COUNT(*) FROM todos) + (SELECT COUNT(*) FROM places) + (SELECT COUNT(*) FROM lists)").Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
@@ -409,7 +416,7 @@ func fillHabits(tx *sql.Tx, snap Snapshot) error {
 			return fmt.Errorf("proposal %s: %w", p.ID, err)
 		}
 	}
-	return errors.Join(fillTodos(tx, snap), fillPlaces(tx, snap))
+	return errors.Join(fillLists(tx, snap), fillTodos(tx, snap), fillPlaces(tx, snap))
 }
 
 // Related expands IDs to everything that forgetting them must remove. A message

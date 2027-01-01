@@ -70,6 +70,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/todos", s.todos)
 	mux.HandleFunc("POST /api/todos", s.addTodo)
 	mux.HandleFunc("PATCH /api/todos/{id}", s.changeTodo)
+	mux.HandleFunc("POST /api/lists", s.shareList)
+	mux.HandleFunc("DELETE /api/lists/{name}", s.dropList)
 	mux.HandleFunc("GET /api/cards", s.cards)
 	mux.HandleFunc("GET /api/signals", s.signals)
 	mux.HandleFunc("GET /api/proposals", s.proposals)

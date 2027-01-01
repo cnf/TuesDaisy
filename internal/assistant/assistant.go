@@ -107,6 +107,11 @@ type Assistant struct {
 	window, overhead atomic.Int64 // tokens the model can take, and of a request without the log
 	windowNext       time.Time    // when to ask again
 
+	// Shared is what the household has together, if there is one, and Me gives the
+	// user's name in it.
+	Shared *Shared
+	Me     func() string
+
 	// Purse is set if others share the limits of paid services. See purse.
 	Purse     *Purse
 	purseOnce sync.Once
@@ -169,7 +174,7 @@ func (a *Assistant) Fill() (float64, error) {
 func (a *Assistant) Forget(id string) (warn, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	_, warn, err = a.Archive.Forget([]string{id}, a.Now())
+	_, warn, err = a.erase([]string{id}, a.Now())
 	return warn, err
 }
 

@@ -230,6 +230,9 @@ func (a *Assistant) check(ctx context.Context, due store.Trigger, now time.Time)
 // offeredIn is what the model may call in this turn.
 func (a *Assistant) offeredIn(t *turn) []json.RawMessage {
 	offered := a.toolset()
+	if a.CanShare() {
+		offered = append(offered, listShare)
+	}
 	if a.Data != nil && !t.unattended {
 		offered = append(offered, dataTools...)
 	}

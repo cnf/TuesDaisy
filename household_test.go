@@ -43,7 +43,14 @@ func testHousehold(t *testing.T) (*household, func(login string) http.Handler) {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	h := newHousehold(ctx, at, list, &assistant.Purse{Store: db, Now: asst.Now})
+	sharedDB, sharedArch, err := openData(at.shared())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sharedDB.Close() })
+	asst.Shared = &assistant.Shared{Store: sharedDB, Archive: sharedArch, Company: company(list)}
+	asst.Me = func() string { return ownerName(db) }
+	h := newHousehold(ctx, at, list, &assistant.Purse{Store: db, Now: asst.Now}, asst.Shared)
 	t.Cleanup(func() { stop(); h.wait() })
 	own.Household = h
 	owner, err := own.Handler()
@@ -52,7 +59,7 @@ func testHousehold(t *testing.T) (*household, func(login string) http.Handler) {
 	}
 	pick := h.pick(owner)
 	return h, func(login string) http.Handler {
-		return pick(tailnet.Caller{Login: login, Owner: login == "me@x.test"})
+		return pick(tailnet.Caller{Login: login, Name: "Frank R", Owner: login == "me@x.test"})
 	}
 }
 
@@ -146,5 +153,40 @@ func TestHouseholdRemoveAndErase(t *testing.T) {
 	eventually(t, func() error { return h.Erase(id) })
 	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) || len(h.People()) != 0 {
 		t.Fatal("not erased:", err)
+	}
+}
+
+func TestHouseholdSharesLists(t *testing.T) {
+	h, as := testHousehold(t)
+	me := as("me@x.test")
+	if w := ask(me, "POST", "/api/lists", `{"name":"Groceries"}`); w.Code != http.StatusBadRequest {
+		t.Fatal("shared with nobody:", w.Code)
+	}
+	if err := h.Add("anna@x.test", "Anna"); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{`{"text":"milk","list":"Groceries"}`, `{"text":"gift","list":"mine"}`} {
+		if w := ask(me, "POST", "/api/todos", body); w.Code != http.StatusOK {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	if w := ask(me, "POST", "/api/lists", `{"name":"Groceries"}`); w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body)
+	}
+	got := ask(as("anna@x.test"), "GET", "/api/todos", "").Body.String()
+	if !strings.Contains(got, "milk") || !strings.Contains(got, `"by":"Frank"`) || strings.Contains(got, "gift") {
+		t.Fatal(got)
+	}
+	if w := ask(me, "DELETE", "/api/lists/Groceries", ""); w.Code != http.StatusBadRequest {
+		t.Fatal("dropped with something on it:", w.Code)
+	}
+	// It stays with the household when she goes.
+	id := h.People()[0].ID
+	if err := h.Remove(id); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() error { return h.Erase(id) })
+	if got := ask(me, "GET", "/api/todos", "").Body.String(); !strings.Contains(got, "milk") {
+		t.Fatal(got)
 	}
 }

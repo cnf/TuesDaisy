@@ -83,6 +83,7 @@ Kept: everything from the last two days, then the newest of 7 days, 4 weeks and
     tuesdaisy restore -for LOGIN FILE   # into the log of someone you let in
 
 Backups of [other people](getting-started.md#let-someone-else-in) are in `people` in the backup folder, one folder each.
+What is shared is in `household` there; `tuesdaisy restore -shared FILE` restores it.
 Who is let in is kept in `people.json` in the data folder, which is not in backups.
 
 Stop Tuesdaisy before restoring a whole log. Newer versions read older backups, not the

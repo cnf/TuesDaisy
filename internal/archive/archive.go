@@ -30,7 +30,7 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 18
+	version     = 19
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"
@@ -62,6 +62,7 @@ type line struct {
 	Waking    *store.Waking   `json:"waking,omitempty"`
 	Signal    *store.Signal   `json:"signal,omitempty"`
 	Todo      *store.Todo     `json:"todo,omitempty"`
+	List      *store.List     `json:"list,omitempty"`
 	Place     *store.Place    `json:"place,omitempty"`
 	Proposal  *store.Proposal `json:"proposal,omitempty"`
 	Cleanup   *store.Cleanup  `json:"cleanup,omitempty"`
@@ -179,7 +180,7 @@ func (a *Archive) Backup(now time.Time) (path string, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	snap, err := a.Store.Snapshot()
-	if err != nil || len(snap.Messages)+len(snap.Notes)+len(snap.Events)+len(snap.Triggers)+len(snap.Todos)+len(snap.Places) == 0 {
+	if err != nil || len(snap.Messages)+len(snap.Notes)+len(snap.Events)+len(snap.Triggers)+len(snap.Todos)+len(snap.Lists)+len(snap.Places) == 0 {
 		return "", err
 	}
 	data, err := encode(snap, now)
@@ -311,8 +312,11 @@ func (a *Archive) load(path string) (store.Snapshot, map[string]time.Time, error
 	return snap, entries, err
 }
 
-// kept has the lines for list items and places.
+// kept has the lines for shared lists, list items and places.
 func kept(snap store.Snapshot) (lines []line) {
+	for i := range snap.Lists {
+		lines = append(lines, line{Type: "list", List: &snap.Lists[i]})
+	}
 	for i := range snap.Todos {
 		lines = append(lines, line{Type: "todo", Todo: &snap.Todos[i]})
 	}
@@ -462,6 +466,8 @@ func listed(l line, snap *store.Snapshot) bool {
 	switch {
 	case l.Type == "todo" && l.Todo != nil && l.Todo.ID != "":
 		snap.Todos = append(snap.Todos, *l.Todo)
+	case l.Type == "list" && l.List != nil && l.List.Name != "":
+		snap.Lists = append(snap.Lists, *l.List)
 	case l.Type == "place" && l.Place != nil && l.Place.ID != "":
 		snap.Places = append(snap.Places, *l.Place)
 	default:
@@ -474,7 +480,7 @@ func same(a, b store.Snapshot) bool {
 	return slices.Equal(a.Messages, b.Messages) && slices.Equal(a.Notes, b.Notes) && slices.Equal(a.Events, b.Events) &&
 		slices.Equal(a.Fetches, b.Fetches) && slices.Equal(a.Triggers, b.Triggers) && slices.Equal(a.Cards, b.Cards) &&
 		slices.Equal(a.Settings, b.Settings) && slices.Equal(a.Wakings, b.Wakings) && slices.Equal(a.Signals, b.Signals) &&
-		slices.Equal(a.Proposals, b.Proposals) && slices.Equal(a.Todos, b.Todos) && slices.Equal(a.Places, b.Places) &&
+		slices.Equal(a.Proposals, b.Proposals) && slices.Equal(a.Todos, b.Todos) && slices.Equal(a.Lists, b.Lists) && slices.Equal(a.Places, b.Places) &&
 		slices.Equal(a.Cleanups, b.Cleanups)
 }
 
