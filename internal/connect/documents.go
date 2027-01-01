@@ -23,6 +23,7 @@ type FolderSettings struct {
 	For    string `json:"for"`
 	Access string `json:"access,omitempty"` // "write" to save new files, "manage" or "full"
 	Own    bool   `json:"own,omitempty"`    // for the assistant's own use
+	Read   bool   `json:"read,omitempty"`   // she may read what is in the files
 }
 
 // Folder is a folder with its password, as it is sent here and kept in the file.
@@ -52,6 +53,7 @@ func (f Folder) build() (*documents.Folder, error) {
 		return nil, refuse(ErrInput, "access is read, write, manage or full")
 	}
 	out.Own = f.Own
+	out.Read = f.Read || f.Own
 	out.Full = f.Own || f.Access == "full"
 	out.Manage = out.Full || f.Access == "manage"
 	out.Writable = out.Manage || f.Access == "write"

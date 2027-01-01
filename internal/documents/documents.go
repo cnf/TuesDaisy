@@ -1,5 +1,5 @@
 // Package documents reads the names of the files in a folder that the user
-// connected, over WebDAV, and can put a new file there. It opens, changes and
+// connected, over WebDAV, reads them and puts new ones there. It opens, changes and
 // removes none.
 package documents
 
@@ -43,6 +43,7 @@ type Folder struct {
 	Writable  bool // new files may be put in it
 	Own       bool // it is for the assistant's own use
 	Manage    bool // files may be moved and deleted
+	Read      bool // what is in them may be read
 	Full      bool // and that without a tap, and replaced
 
 	root           *url.URL
