@@ -128,6 +128,9 @@ func countConnections(meter *usage.Meter, c assistant.Connections) {
 		// An event can be gone or have changed.
 		o.Use(meter.Transport(connect.OutsideService(o.Name), http.StatusNotFound, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed))
 	}
+	for _, f := range c.Documents {
+		f.Use(meter.Transport(connect.DocumentService+f.Name, http.StatusNotFound))
+	}
 	for _, m := range c.Mail {
 		m.Count = func(problem string) { meter.Note(connect.MailService+m.Name, problem) }
 	}
@@ -168,6 +171,9 @@ func services(asst *assistant.Assistant) []server.Service {
 		out = append(out, server.Service{ID: "pages", Name: "Built-in page reader", For: "reading web pages", On: true, Uncounted: true})
 	}
 	out = append(append(out, outsideServices(links.Outside)...), mailServices(links.Mail)...)
+	for _, f := range links.Documents {
+		out = append(out, server.Service{ID: connect.DocumentService + f.Name, Name: "Folder " + f.Name, For: "finding your files", On: true, Guide: guides + "connections.md#documents"})
+	}
 	return append(out,
 		server.Service{ID: "brave", Name: "Brave", Logo: "brave", For: "searching the web", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY", Guide: guides + "connections.md#web", Website: "https://brave.com/search/api/"},

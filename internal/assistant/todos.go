@@ -358,6 +358,8 @@ func (a *Assistant) lookThrough(ctx context.Context, t *turn, name string, in in
 		return a.explain(in.Topic)
 	case "read_guide":
 		return a.readGuide(in.Section)
+	case "file_find":
+		return a.findFiles(ctx, t, in)
 	}
 	return a.listEvents(in)
 }
