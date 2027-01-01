@@ -18,6 +18,7 @@ import (
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/parse"
 	"tuesdaisy/internal/places"
 	"tuesdaisy/internal/results"
 	"tuesdaisy/internal/secrets"
@@ -77,8 +78,10 @@ type Assistant struct {
 	ContextChars int // if set, the characters of log to clean up at instead; for tests
 	Now          func() time.Time
 	Web          *web.Client
-	Secrets      *secrets.Scanner                       // kept out of the log; nil still knows the usual forms
-	Uploads      string                                 // folder for files given in the chat
+	Secrets      *secrets.Scanner // kept out of the log; nil still knows the usual forms
+	Uploads      string           // folder for files given in the chat
+	parsing      sync.Once
+	parsers      parse.Extractors
 	Data         *alexandria.Client                     // a library of data, for the user's questions
 	Flights      *flights.Client                        // knows of delays and gates
 	Trains       *trains.Client                         // finds journeys

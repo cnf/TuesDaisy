@@ -23,7 +23,7 @@ const (
 	maxShown    = 20 // attachments and the like
 )
 
-var mailRead = tool("mail_read", "Read one mail, by its id from mail_list. It stays unread for the user. Attachments are only named.", `"id":{"type":"string"}`, `"id"`)
+var mailRead = tool("mail_read", "Read one mail, by its id from mail_list. It stays unread for the user. Attachments are only named; file_read opens one.", `"id":{"type":"string"}`, `"id"`)
 
 // mailTools are the tools for some accounts.
 func mailTools(boxes []*mail.Account) []json.RawMessage {

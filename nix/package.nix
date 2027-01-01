@@ -48,7 +48,7 @@ buildGoModule {
   };
 
   # Changes with go.mod: empty it, run nix build, and paste the hash that is reported.
-  vendorHash = "sha256-W5p9lZrfOUBIJZo2Lke3r5ELIi0rXXy+OvQlOOUrUqY=";
+  vendorHash = "sha256-RKPUG5rHPapbb77E67KAMIvReq69w8cLGznzQ+zXpAQ=";
 
   # Not in preBuild, which the fetching of the Go modules runs too.
   nativeBuildInputs = [ unzip ];

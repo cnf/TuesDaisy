@@ -25,6 +25,8 @@ type Message struct {
 	Content    string     `json:"content"`
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
+	// Files go along with Content, for a model that can take them.
+	Files []File `json:"-"`
 	// Raw is the reply as received. It is sent back unchanged, because some
 	// providers need their own extra fields returned with tool calls.
 	Raw json.RawMessage `json:"-"`
@@ -41,7 +43,14 @@ func (m Message) MarshalJSON() ([]byte, error) {
 		return m.Raw, nil
 	}
 	type plain Message
-	return json.Marshal(plain(m))
+	if len(m.Files) == 0 {
+		return json.Marshal(plain(m))
+	}
+	parts := []any{map[string]any{"type": "text", "text": m.Content}}
+	for _, f := range m.Files {
+		parts = append(parts, f.part())
+	}
+	return json.Marshal(map[string]any{"role": m.Role, "content": parts})
 }
 
 // ToolCall is a function the model wants run.
