@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -50,5 +53,32 @@ func TestExtract(t *testing.T) {
 	}
 	if _, err := all.Extract(ctx, "a.pdf", []byte("%PDF-nonsense"), nil); err == nil {
 		t.Fatal("read a damaged file")
+	}
+}
+
+func TestLiteParse(t *testing.T) {
+	up := true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, header, err := r.FormFile("file")
+		if !up || err != nil || r.URL.Path != "/lp/parse" || header.Filename != "file.pdf" {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		_, _ = io.WriteString(w, `{"pages":[{"pageNum":1,"text":"one"},{"pageNum":2,"text":"two"}]}`)
+	}))
+	defer server.Close()
+	service, err := NewLiteParse(server.URL + "/lp/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := append(Extractors{service}, Local()...)
+	got, err := all.Extract(context.Background(), "Private Name.PDF", small(), []int{2})
+	if err != nil || got.Total != 2 || got.Pages[2] != "two" || len(got.Pages) != 1 {
+		t.Fatal(got, err)
+	}
+	up = false
+	got, err = all.Extract(context.Background(), "a.pdf", small(), []int{2})
+	if err != nil || !strings.Contains(got.Pages[2], "second") || !strings.Contains(got.Note, "service failed") {
+		t.Fatal(got, err)
 	}
 }

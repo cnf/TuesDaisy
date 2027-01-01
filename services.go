@@ -98,6 +98,12 @@ func mailServices(all []*mail.Account) (out []server.Service) {
 	return out
 }
 
+func parseService(on bool) server.Service {
+	_, host := place(os.Getenv("TUESDAISY_LITEPARSE_URL"))
+	return server.Service{ID: "liteparse", Name: "LiteParse", For: "reading documents and pictures", On: on, Detail: host,
+		Setting: "TUESDAISY_LITEPARSE_URL", Guide: guides + "connections.md#liteparse", Website: "https://github.com/run-llama/liteparse-server"}
+}
+
 func dataService(c *alexandria.Client) server.Service {
 	out := server.Service{ID: "alexandria", Name: "Firecrawl Alexandria", Logo: "firecrawl", For: "data for your questions", On: c != nil,
 		Dashboard: "https://www.firecrawl.dev/app", Setting: "TUESDAISY_CONFIG", Guide: guides + "connections.md#alexandria", Website: "https://www.firecrawl.dev/"}
@@ -111,6 +117,9 @@ func dataService(c *alexandria.Client) server.Service {
 func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 	meter := &usage.Meter{Store: db, Now: time.Now}
 	// A flight that is not known yet is no problem.
+	if asst.Parser != nil {
+		asst.Parser.Transport = meter.Transport("liteparse")
+	}
 	asst.Flights.Use(meter.Transport(server.FlightService, http.StatusNotFound))
 	asst.Trains.Use(meter.Transport("transitous"))
 	asst.Places.Use(meter.Transport("photon"))
@@ -179,6 +188,7 @@ func services(asst *assistant.Assistant) []server.Service {
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY", Guide: guides + "connections.md#web", Website: "https://brave.com/search/api/"},
 		server.Service{ID: "firecrawl", Name: "Firecrawl", Logo: "firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL",
 			Guide: guides + "connections.md#web", Website: "https://docs.firecrawl.dev/contributing/self-host"},
+		parseService(asst.Parser != nil),
 		dataService(asst.Data),
 		server.Service{ID: server.FlightService, Name: "FlightByte", Logo: "flightbyte", For: "flight delays and gates", On: asst.Flights != nil,
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY", Guide: guides + "connections.md#flights", Website: "https://flightbyte.dev/"},

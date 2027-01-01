@@ -23,6 +23,7 @@ those by telling her.
 | `TUESDAISY_CONFIG` | none | path of the [configuration file](#configuration-file) |
 | `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
 | `TUESDAISY_FIRECRAWL_URL` | none | reads pages through [Firecrawl](connections.md#web) instead of the built-in reader |
+| `TUESDAISY_LITEPARSE_URL` | none | reads documents and pictures through a [LiteParse](connections.md#liteparse) server |
 | `TUESDAISY_FLIGHTBYTE_KEY` | none | enables [flight tracking](connections.md#flights) |
 | `TUESDAISY_TRAINS` | none | `transitous` enables [finding trains](connections.md#trains) |
 | `TUESDAISY_HOME_ASSISTANT_URL` | none | see [Home Assistant](connections.md#home-assistant) |
