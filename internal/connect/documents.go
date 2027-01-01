@@ -21,7 +21,7 @@ type FolderSettings struct {
 	URL    string `json:"url"`
 	User   string `json:"user"`
 	For    string `json:"for"`
-	Access string `json:"access,omitempty"` // "write" to save new files
+	Access string `json:"access,omitempty"` // "write" to save new files, "manage" or "full"
 	Own    bool   `json:"own,omitempty"`    // for the assistant's own use
 }
 
@@ -48,11 +48,13 @@ func (f Folder) build() (*documents.Folder, error) {
 	if err != nil {
 		return nil, refuse(ErrInput, "%v", err)
 	}
-	if f.Access != "" && f.Access != "read" && f.Access != "write" {
-		return nil, refuse(ErrInput, "access is read or write")
+	if !slices.Contains([]string{"", "read", "write", "manage", "full"}, f.Access) {
+		return nil, refuse(ErrInput, "access is read, write, manage or full")
 	}
 	out.Own = f.Own
-	out.Writable = f.Own || f.Access == "write"
+	out.Full = f.Own || f.Access == "full"
+	out.Manage = out.Full || f.Access == "manage"
+	out.Writable = out.Manage || f.Access == "write"
 	return out, nil
 }
 
@@ -147,7 +149,7 @@ func oneOwn(all []Folder, in Folder) error {
 // moved reports whether what waits for a tap could now end up somewhere else, or
 // may not be done at all.
 func moved(was, now Folder) bool {
-	return was.URL != now.URL || was.User != now.User || now.Access != "write" && !now.Own
+	return was.URL != now.URL || was.User != now.User || (was.Access != now.Access || was.Own != now.Own)
 }
 
 // RemoveFolder disconnects a folder and forgets its password.

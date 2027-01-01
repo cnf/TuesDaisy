@@ -2203,31 +2203,38 @@ function calendarForm(old) {
   return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a calendar"), form);
 }
 
+const ACCESS = {
+  read: "Find files only",
+  write: "Also save new files, each after my tap",
+  manage: "Also move, rename and delete, each after my tap",
+  full: "Full access: without a tap, and replace files",
+};
+
 // folderForm adds a folder of documents, or changes one.
 function folderForm(old) {
   const form = make("fieldset", "connect"), note = make("div", "address");
   note.setAttribute("role", "status");
   const name = textField(old?.name || ""), url = textField(old?.url || "", "url");
   const user = textField(old?.user || ""), password = textField("", "password"), use = textField(old?.for || "");
-  const write = tick("She may save files here, each after your tap. She never overwrites or removes.", old?.access === "write");
-  const own = tick("This folder is for her own use: files you add to the chat are put here without a tap, and stay.", Boolean(old?.own));
+  const access = pickOne(ACCESS, old?.access || "read");
+  const own = tick("This folder is for her own use, with full access: files you add to the chat are put here.", Boolean(old?.own));
   name.placeholder = "such as: papers";
   url.placeholder = "https://nas.example:5006/documents";
   if (old) password.placeholder = "unchanged";
   const save = () => busy(form, note, "Connecting\u2026", async () => {
-    const body = { name: name.value.trim(), url: url.value.trim(), user: user.value.trim(), password: password.value, for: use.value.trim(), access: write.box.checked ? "write" : "read", own: own.box.checked };
+    const body = { name: name.value.trim(), url: url.value.trim(), user: user.value.trim(), password: password.value, for: use.value.trim(), access: access.value, own: own.box.checked };
     await sendJSON(`api/connections/documents${old ? `/${encodeURIComponent(old.name)}` : ""}`, old ? "PUT" : "POST", body);
     await showConnections(old ? `${old.name} is changed.` : `${body.name} is connected.`);
   });
   form.append(...(old ? [] : [field("Name, in small letters", name)]), field("WebDAV address of the folder", url), field("User", user),
-    field("Password", password), field("What is in it (optional)", use), write.row, own.row,
+    field("Password", password), field("What is in it (optional)", use), field("What she may do", access), own.row,
     make("div", "address", "She can find files by name, and cannot open them. A user that only reaches this folder is safest."),
     make("div", "choice", button("Save", save, "approve"), button("Cancel", () => showConnections())), note);
   return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a folder"), form);
 }
 
 function folderItem(f) {
-  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.own ? "for her own use" : f.access === "write" ? "she can find files and save new ones" : "she can find files by name"], folderForm);
+  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.own ? "for her own use" : ACCESS[f.access || "read"]], folderForm);
 }
 
 function showForm(form) {

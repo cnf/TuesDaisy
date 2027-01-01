@@ -32,6 +32,9 @@ func (g Gone) concerns(c store.Change) bool {
 	if f := c.File; f != nil {
 		return slices.Contains(g.Folders, f.Folder) || slices.Contains(g.Mail, f.Account)
 	}
+	if m := c.Move; m != nil {
+		return slices.Contains(g.Folders, m.Folder)
+	}
 	return (c.Mail != nil && slices.Contains(g.Mail, c.Mail.Account)) || (c.Remote != nil && slices.Contains(g.Calendars, remoteName(*c.Remote)))
 }
 
