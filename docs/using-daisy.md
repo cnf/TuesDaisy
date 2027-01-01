@@ -110,6 +110,11 @@ Tell her what to put on a list, or do it yourself under **☰ Lists**:
   Each list there has its own line to add to it. A list is gone when nothing is left on it.
 - **A day** is optional. What is overdue or due today is in the [morning brief](#morning-brief); things without a day
   are not brought up. For a time, ask for a [reminder](#timers) instead.
+- **Share a list** with everyone who [has a Daisy here](getting-started.md#let-someone-else-in): "share groceries", or **Share**
+  on the page. All that is on it goes along, and each can add, change and tick off. The page shows who did.
+  - Your other lists stay yours, and so does `todo`. Move a thing to a shared list, or off it, under **Edit**.
+  - Forgetting the message that put something there leaves it. Removing or forgetting the thing itself does so for everyone.
+  - A shared list stays when it is empty, until someone taps **Delete list**, and when a person is removed.
 - **Done and removed** things fold away at the bottom for 30 days. Untick one to put it back. After that you can
   still ask her when you did something.
 - She puts things on a list only when you ask. After reading the web or mail, or on her own, that needs

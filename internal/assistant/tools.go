@@ -218,7 +218,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	switch name {
 	case "search_log":
 		return a.search(t, in.Query)
-	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel", "todo_add", "todo_change", "place_add", "place_change":
+	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel", "todo_add", "todo_change", "list_share", "place_add", "place_change":
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
@@ -321,7 +321,7 @@ func (a *Assistant) forget(t *turn, items []string, forgot *Forgotten) (string, 
 			ids = append(ids, next[0].ID)
 		}
 	}
-	gone, warn, err := a.Archive.Forget(ids, a.Now())
+	gone, warn, err := a.erase(ids, a.Now())
 	if err != nil {
 		return "", err
 	}

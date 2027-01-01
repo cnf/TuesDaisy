@@ -115,6 +115,12 @@ CREATE TABLE IF NOT EXISTS todos (
 	done    INTEGER NOT NULL,
 	removed INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS lists (
+	n       INTEGER PRIMARY KEY,
+	name    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+	author  TEXT NOT NULL,
+	created INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS places (
 	n       INTEGER PRIMARY KEY,
 	id      TEXT NOT NULL UNIQUE,
@@ -270,6 +276,8 @@ func migrate(db *sql.DB) error {
 		{"events", "lead", "INTEGER NOT NULL DEFAULT 0"},
 		{"events", "zone", "TEXT NOT NULL DEFAULT ''"},
 		{"triggers", "event", "TEXT NOT NULL DEFAULT ''"},
+		{"todos", "author", "TEXT NOT NULL DEFAULT ''"},
+		{"todos", "closer", "TEXT NOT NULL DEFAULT ''"},
 		{"cards", "sky", "TEXT NOT NULL DEFAULT ''"},
 		{"cards", "temp", "INTEGER NOT NULL DEFAULT 0"},
 		{"cards", "high", "INTEGER NOT NULL DEFAULT 0"},

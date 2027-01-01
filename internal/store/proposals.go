@@ -60,6 +60,12 @@ func (c Change) touches() (ids []string) {
 	for _, e := range c.EditPlaces {
 		ids = append(ids, e.Was.ID)
 	}
+	for _, t := range c.DropTodos {
+		ids = append(ids, t.ID)
+	}
+	if c.Shared != nil {
+		ids = append(ids, c.Shared.touches()...)
+	}
 	return ids
 }
 

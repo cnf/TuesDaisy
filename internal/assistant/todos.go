@@ -44,6 +44,8 @@ var (
 			`"due":{"type":"string","description":"yyyy-mm-dd, or none"}`, `"items"`)
 	todoLook = tool("todo_list", "Look at the user's lists: what is open, or what was done lately and when.",
 		`"list":{"type":"string","description":"omit for all"},"status":{"type":"string","enum":["open","done"],"description":"open if omitted"}`, ``)
+	listShare = tool("list_share", "Share one of the user's lists with everyone in the household, with all that is on it, or start a shared one under a new name. Only when they ask for it.",
+		`"list":{"type":"string"}`, `"list"`)
 )
 
 // TodoEdit is a change to an item. What is nil or empty stays as it is.
@@ -56,14 +58,21 @@ type TodoEdit struct {
 
 func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
-// cleanTodo checks and normalises an item. A list that is there already keeps the
+// cleanTodo checks and normalises an item. With place it also settles which list
+// the name means: a shared one goes first, and one that is there already keeps the
 // way its name was first written.
-func (a *Assistant) cleanTodo(all []store.Todo, t *store.Todo) error {
-	t.Text, t.List = oneLine(a.Secrets.Censor(t.Text)), cmp.Or(oneLine(a.Secrets.Censor(t.List)), usualList)
-	if i := slices.IndexFunc(all, func(o store.Todo) bool { return strings.EqualFold(o.List, t.List) }); i >= 0 {
-		t.List = all[i].List
-	} else if strings.EqualFold(t.List, usualList) {
-		t.List = usualList
+func (a *Assistant) cleanTodo(l listed, t *TodoItem, place bool) error {
+	t.Text = oneLine(a.Secrets.Censor(t.Text))
+	if place {
+		t.List = cmp.Or(oneLine(a.Secrets.Censor(t.List)), usualList)
+		name, shared := l.sharedName(t.List)
+		if t.Shared = shared; shared {
+			t.List = name
+		} else if i := slices.IndexFunc(l.items, func(o TodoItem) bool { return !o.Shared && strings.EqualFold(o.List, t.List) }); i >= 0 {
+			t.List = l.items[i].List
+		} else if strings.EqualFold(t.List, usualList) {
+			t.List = usualList
+		}
 	}
 	switch {
 	case t.Text == "" || len([]rune(t.Text)) > maxTodoRunes:
@@ -79,13 +88,13 @@ func (a *Assistant) cleanTodo(all []store.Todo, t *store.Todo) error {
 	return nil
 }
 
-func (a *Assistant) newTodo(all []store.Todo, list, text, due, source string) (store.Todo, error) {
-	t := store.Todo{ID: store.NewID("i"), List: list, Text: text, Due: due, Created: a.Now().UTC().Truncate(time.Millisecond), Source: source}
-	return t, a.cleanTodo(all, &t)
+func (a *Assistant) newTodo(l listed, list, text, due, source string) (TodoItem, error) {
+	t := TodoItem{Todo: store.Todo{ID: store.NewID("i"), List: list, Text: text, Due: due, Created: a.Now().UTC().Truncate(time.Millisecond), Source: source}}
+	return t, a.cleanTodo(l, &t, true)
 }
 
 // editTodo works out what an item becomes.
-func (a *Assistant) editTodo(all []store.Todo, was store.Todo, e TodoEdit) (store.Todo, error) {
+func (a *Assistant) editTodo(l listed, was TodoItem, e TodoEdit) (TodoItem, error) {
 	t, now := was, a.Now().UTC().Truncate(time.Millisecond)
 	for _, one := range []struct {
 		to   *string
@@ -98,35 +107,39 @@ func (a *Assistant) editTodo(all []store.Todo, was store.Todo, e TodoEdit) (stor
 	switch e.Status {
 	case "":
 	case todoOpen:
-		t.Done, t.Removed = time.Time{}, time.Time{}
+		t.Done, t.Removed, t.ClosedBy = time.Time{}, time.Time{}, ""
 	case todoDone:
 		t.Removed = time.Time{}
 		if t.Done.IsZero() {
-			t.Done = now
+			t.Done, t.ClosedBy = now, a.me()
 		}
 	case todoRemoved:
 		if t.Removed.IsZero() {
-			t.Removed = now
+			t.Removed, t.ClosedBy = now, a.me()
 		}
 	default:
 		return t, fmt.Errorf("%w: the status is open, done or removed", ErrTodo)
 	}
-	return t, a.cleanTodo(all, &t)
+	if !t.Shared {
+		t.ClosedBy = ""
+	}
+	// The page sends the list along with every change, and that must not move it.
+	return t, a.cleanTodo(l, &t, t.List != was.List)
 }
 
-func findTodo(all []store.Todo, id string) (store.Todo, error) {
-	if i := slices.IndexFunc(all, func(t store.Todo) bool { return t.ID == id }); i >= 0 {
+func findTodo(all []TodoItem, id string) (TodoItem, error) {
+	if i := slices.IndexFunc(all, func(t TodoItem) bool { return t.ID == id }); i >= 0 {
 		return all[i], nil
 	}
-	return store.Todo{}, fmt.Errorf("%w: %q", ErrNoTodo, id)
+	return TodoItem{}, fmt.Errorf("%w: %q", ErrNoTodo, id)
 }
 
 // Todos returns what is on the lists, and what was done or removed lately.
-func (a *Assistant) Todos() ([]store.Todo, error) {
-	all, err := a.Store.Todos()
+func (a *Assistant) Todos() ([]TodoItem, error) {
+	all, err := a.listed()
 	since := a.Now().Add(-closedLasts)
-	out := []store.Todo{}
-	for _, t := range all {
+	out := []TodoItem{}
+	for _, t := range all.items {
 		if t.Open() || t.Done.After(since) || t.Removed.After(since) {
 			out = append(out, t)
 		}
@@ -135,33 +148,37 @@ func (a *Assistant) Todos() ([]store.Todo, error) {
 }
 
 // AddTodo puts something on a list for the user, on the page.
-func (a *Assistant) AddTodo(list, text, due string) (store.Todo, error) {
-	all, err := a.Store.Todos()
+func (a *Assistant) AddTodo(list, text, due string) (TodoItem, error) {
+	l, err := a.listed()
 	if err != nil {
-		return store.Todo{}, err
+		return TodoItem{}, err
 	}
-	t, err := a.newTodo(all, list, text, due, "")
+	t, err := a.newTodo(l, list, text, due, "")
 	if err != nil {
 		return t, err
 	}
-	return t, a.Store.Apply(store.Change{AddTodos: []store.Todo{t}}, a.Now())
+	var c store.Change
+	t = a.addItem(&c, t)
+	return t, a.apply(c, a.Now())
 }
 
 // ChangeTodo changes an item for the user, on the page.
-func (a *Assistant) ChangeTodo(id string, e TodoEdit) (store.Todo, error) {
-	all, err := a.Store.Todos()
+func (a *Assistant) ChangeTodo(id string, e TodoEdit) (TodoItem, error) {
+	l, err := a.listed()
 	if err != nil {
-		return store.Todo{}, err
+		return TodoItem{}, err
 	}
-	was, err := findTodo(all, id)
+	was, err := findTodo(l.items, id)
 	if err != nil {
 		return was, err
 	}
-	now, err := a.editTodo(all, was, e)
+	now, err := a.editTodo(l, was, e)
 	if err != nil || now == was {
 		return now, err
 	}
-	return now, a.Store.Apply(store.Change{EditTodos: []store.TodoEdit{{Was: was, Now: now}}}, a.Now())
+	var c store.Change
+	now = a.editItem(&c, was, now)
+	return now, a.apply(c, a.Now())
 }
 
 func todoText(t store.Todo) string {
@@ -173,39 +190,43 @@ func todoText(t store.Todo) string {
 
 // planTodos works out what a tool call does to the lists.
 func (a *Assistant) planTodos(t *turn, name string, in input) (alteration, error) {
+	if name == "list_share" {
+		return a.planShare(in.List)
+	}
 	if len(in.Items) == 0 || len(in.Items) > maxTodos {
 		return alteration{}, fmt.Errorf("give 1 to %d items", maxTodos)
 	}
-	all, err := a.Store.Todos()
+	l, err := a.listed()
 	if err != nil {
 		return alteration{}, err
 	}
 	if name == "todo_add" {
-		return a.addTodos(t, all, in)
+		return a.addTodos(t, l, in)
 	}
-	return a.changeTodos(all, in)
+	return a.changeTodos(l, in)
 }
 
-func (a *Assistant) addTodos(t *turn, all []store.Todo, in input) (out alteration, err error) {
+func (a *Assistant) addTodos(t *turn, l listed, in input) (out alteration, err error) {
 	if in.Due == noDue {
 		in.Due = ""
 	}
 	var ids, texts []string
 	list := ""
 	for _, text := range in.Items {
-		one, err := a.newTodo(all, in.List, text, in.Due, t.current)
+		one, err := a.newTodo(l, in.List, text, in.Due, t.current)
 		if err != nil {
 			return out, err
 		}
-		out.change.AddTodos = append(out.change.AddTodos, one)
-		ids, texts, list = append(ids, one.ID+" "+todoText(one)), append(texts, todoText(one)), one.List
+		one = a.addItem(&out.change, one)
+		l.items = append(l.items, one)
+		ids, texts, list = append(ids, one.ID+" "+todoText(one.Todo)), append(texts, todoText(one.Todo)), one.listName()
 	}
-	out.done = fmt.Sprintf("added to the list '%s': %s. %s", list, strings.Join(ids, "; "), listNames(append(all, out.change.AddTodos...)))
-	out.text = "Add to the list '" + list + "': " + strings.Join(texts, "\n")
+	out.done = fmt.Sprintf("added to the list %s: %s. %s", list, strings.Join(ids, "; "), listNames(l))
+	out.text = "Add to the list " + list + ": " + strings.Join(texts, "\n")
 	return out, nil
 }
 
-func (a *Assistant) changeTodos(all []store.Todo, in input) (out alteration, err error) {
+func (a *Assistant) changeTodos(l listed, in input) (out alteration, err error) {
 	edit := TodoEdit{Status: in.Status}
 	if in.Text != "" {
 		if len(in.Items) > 1 {
@@ -222,16 +243,16 @@ func (a *Assistant) changeTodos(all []store.Todo, in input) (out alteration, err
 	}
 	var lines []string
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(in.Items))) {
-		was, err := findTodo(all, id)
+		was, err := findTodo(l.items, id)
 		if err != nil {
 			return out, err
 		}
-		now, err := a.editTodo(all, was, edit)
+		now, err := a.editTodo(l, was, edit)
 		if err != nil {
 			return out, err
 		}
 		if now != was {
-			out.change.EditTodos = append(out.change.EditTodos, store.TodoEdit{Was: was, Now: now})
+			a.editItem(&out.change, was, now)
 			lines = append(lines, editText(was, now))
 		}
 	}
@@ -243,8 +264,8 @@ func (a *Assistant) changeTodos(all []store.Todo, in input) (out alteration, err
 }
 
 // editText says what an edit does, for the user to agree to.
-func editText(was, now store.Todo) string {
-	text := "'" + todoText(was) + "' on '" + was.List + "'"
+func editText(was, now TodoItem) string {
+	text := "'" + todoText(was.Todo) + "' on " + was.listName()
 	var what []string
 	switch {
 	case !now.Removed.IsZero() && was.Removed.IsZero():
@@ -254,21 +275,32 @@ func editText(was, now store.Todo) string {
 	case now.Open() && !was.Open():
 		what = append(what, "put back")
 	}
-	if todoText(now) != todoText(was) {
-		what = append(what, "becomes '"+todoText(now)+"'")
+	if todoText(now.Todo) != todoText(was.Todo) {
+		what = append(what, "becomes '"+todoText(now.Todo)+"'")
 	}
-	if now.List != was.List {
-		what = append(what, "moves to '"+now.List+"'")
+	if now.listName() != was.listName() {
+		what = append(what, "moves to "+now.listName())
 	}
 	return text + ": " + strings.Join(what, ", ")
 }
 
-// listNames says which lists have something open.
-func listNames(all []store.Todo) string {
+// listName is the list of an item, for the model and the user.
+func (t TodoItem) listName() string {
+	if t.Shared {
+		return "'" + t.List + "' (shared)"
+	}
+	return "'" + t.List + "'"
+}
+
+// listNames says which lists have something open, and which are shared.
+func listNames(l listed) string {
 	count := map[string]int{}
-	for _, t := range all {
+	for _, s := range l.shared {
+		count[TodoItem{store.Todo{List: s.Name}, true}.listName()] = 0
+	}
+	for _, t := range l.items {
 		if t.Open() {
-			count[t.List]++
+			count[t.listName()]++
 		}
 	}
 	if len(count) == 0 {
@@ -276,7 +308,7 @@ func listNames(all []store.Todo) string {
 	}
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(count)) {
-		out = append(out, fmt.Sprintf("'%s' (%d open)", name, count[name]))
+		out = append(out, fmt.Sprintf("%s (%d open)", name, count[name]))
 	}
 	return "Lists: " + strings.Join(out, ", ") + "."
 }
@@ -284,19 +316,19 @@ func listNames(all []store.Todo) string {
 // todoLines is what the model always sees of the lists: what is due by tomorrow,
 // and which lists there are.
 func (a *Assistant) todoLines(now time.Time) (string, error) {
-	all, err := a.Store.Todos()
+	all, err := a.listed()
 	if err != nil {
 		return "", err
 	}
-	open := slices.DeleteFunc(all, func(t store.Todo) bool { return !t.Open() })
-	if len(open) == 0 {
+	open := slices.DeleteFunc(slices.Clone(all.items), func(t TodoItem) bool { return !t.Open() })
+	if len(open)+len(all.shared) == 0 {
 		return "", nil
 	}
 	today, tomorrow := Today(now), dayStart(now).AddDate(0, 0, 1).Format(time.DateOnly)
-	due := slices.DeleteFunc(slices.Clone(open), func(t store.Todo) bool { return t.Due == "" || t.Due > tomorrow })
-	slices.SortStableFunc(due, func(x, y store.Todo) int { return strings.Compare(x.Due, y.Due) })
+	due := slices.DeleteFunc(slices.Clone(open), func(t TodoItem) bool { return t.Due == "" || t.Due > tomorrow })
+	slices.SortStableFunc(due, func(x, y TodoItem) int { return strings.Compare(x.Due, y.Due) })
 	var b strings.Builder
-	b.WriteString("The user's lists. " + listNames(open) + "\n")
+	b.WriteString("The user's lists. " + listNames(all) + "\n")
 	for _, t := range due[:min(len(due), dueShown)] {
 		when := "due tomorrow"
 		switch {
@@ -327,12 +359,12 @@ func (a *Assistant) lookThrough(ctx context.Context, t *turn, name string, in in
 }
 
 func (a *Assistant) listTodos(in input) (string, error) {
-	all, err := a.Store.Todos()
+	all, err := a.listed()
 	if err != nil {
 		return "", err
 	}
 	done := in.Status == todoDone
-	found := slices.DeleteFunc(slices.Clone(all), func(t store.Todo) bool {
+	found := slices.DeleteFunc(slices.Clone(all.items), func(t TodoItem) bool {
 		wanted := t.Open()
 		if done {
 			wanted = !t.Done.IsZero() && t.Removed.IsZero()
@@ -340,13 +372,19 @@ func (a *Assistant) listTodos(in input) (string, error) {
 		return !wanted || (in.List != "" && !strings.EqualFold(oneLine(in.List), t.List))
 	})
 	if done {
-		slices.SortStableFunc(found, func(x, y store.Todo) int { return y.Done.Compare(x.Done) })
+		slices.SortStableFunc(found, func(x, y TodoItem) int { return y.Done.Compare(x.Done) })
 	}
 	var b strings.Builder
 	for _, t := range found[:min(len(found), todosShown)] {
-		fmt.Fprintf(&b, "- [%s, %s] %s", t.ID, t.List, todoText(t))
+		fmt.Fprintf(&b, "- [%s, %s] %s", t.ID, t.List, todoText(t.Todo))
+		if t.By != "" {
+			b.WriteString(", added by " + t.By)
+		}
 		if done {
 			b.WriteString(", done " + t.Done.In(a.Now().Location()).Format(stamp))
+			if t.ClosedBy != "" {
+				b.WriteString(" by " + t.ClosedBy)
+			}
 		}
 		b.WriteString("\n")
 	}

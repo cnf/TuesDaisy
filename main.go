@@ -47,7 +47,8 @@ const usageText = `usage:
   tuesdaisy backup                   make a backup now, of everyone here
   tuesdaisy restore FILE             restore a backup into an empty log
   tuesdaisy restore -id ID FILE      restore one message or note from a backup
-  tuesdaisy restore -for LOGIN ...   restore into the log of someone else here`
+  tuesdaisy restore -for LOGIN ...   restore into the log of someone else here
+  tuesdaisy restore -shared ...      restore the lists that are shared`
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -108,6 +109,7 @@ func run(args []string) (err error) {
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	id := flags.String("id", "", "restore only this message or note")
+	both := flags.Bool("shared", false, "restore into what the household shares")
 	login := flags.String("for", "", "restore into the log of this person, by their Tailscale login")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -135,14 +137,14 @@ func run(args []string) (err error) {
 	case "backup":
 		return backupAll(at, everyone)
 	case "restore":
-		return restore(at, everyone, *login, *id, flags.Arg(0))
+		return restore(at, everyone, *login, *both, *id, flags.Arg(0))
 	}
 	return serve(at, everyone)
 }
 
 // backupAll backs up everyone who is let in, each to their own folder.
 func backupAll(at folders, everyone *people.List) error {
-	failed := backupOne(at.dir, at.backups)
+	failed := errors.Join(backupOne(at.dir, at.backups), backupOne(at.shared()))
 	for _, p := range everyone.All() {
 		if !p.In() {
 			continue
@@ -170,9 +172,11 @@ func backupOne(dir, backups string) (err error) {
 
 // restore reads a backup, or one item of it, into the log of the owner or of the
 // person with that login.
-func restore(at folders, everyone *people.List, login, id, file string) (err error) {
+func restore(at folders, everyone *people.List, login string, both bool, id, file string) (err error) {
 	dir, backups := at.dir, at.backups
-	if login != "" {
+	if both {
+		dir, backups = at.shared()
+	} else if login != "" {
 		p, ok := everyone.Find(login)
 		if !ok {
 			return fmt.Errorf("%s is not let in here; add them under People first", login)
@@ -506,9 +510,16 @@ func serve(at folders, everyone *people.List) (err error) {
 		return err
 	}
 	asst.Purse = &assistant.Purse{Store: db, Now: asst.Now}
+	sharedDB, sharedArch, err := openData(at.shared())
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, sharedDB.Close()) }()
+	asst.Shared = &assistant.Shared{Store: sharedDB, Archive: sharedArch, Company: company(everyone)}
+	asst.Me = func() string { return ownerName(db) }
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	others := newHousehold(ctx, at, everyone, asst.Purse)
+	others := newHousehold(ctx, at, everyone, asst.Purse, asst.Shared)
 	// Their databases are closed before the owner's, which has the counts.
 	defer func() {
 		stop()
@@ -529,6 +540,9 @@ func serve(at folders, everyone *people.List) (err error) {
 	defer tick.Stop()
 	for {
 		asst.Tick(ctx)
+		if _, err := sharedArch.Daily(asst.Now()); err != nil {
+			log.Printf("backup of what is shared: %v", err)
+		}
 		select {
 		case <-tick.C:
 		case err := <-failed:

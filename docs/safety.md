@@ -8,6 +8,7 @@
 | Change or cancel events, add ones that repeat or remind | done | needs your tap |
 | Save, change or drop a note | done | needs your tap |
 | Add, tick off, change or remove something on a [list](using-daisy.md#lists) | done | needs your tap |
+| [Share a list](using-daisy.md#lists) with the household | done | needs your tap |
 | Add or change a [place](using-daisy.md#places) | done | needs your tap |
 | Anything in a calendar of yours | needs your tap, unless you [set otherwise](calendars.md#when-a-change-needs-your-tap) | needs your tap |
 | Search the web, open a page | done | done; after mail, not possible |
@@ -70,5 +71,5 @@ backups. The number of requests to each service is kept per day for 400
 days, without what was asked, and is not in backups.
 
 **Other people** whom the owner lets in have a folder each under `people`, with a database, accounts and keys of their own.
-Daisy never shows one person's things to another. Whoever runs the machine can still read all of it, and
+Daisy never shows one person's things to another, but for the lists they share. Those are in a folder `household`. Whoever runs the machine can still read all of it, and
 the accounts of everyone open with the same key file.
