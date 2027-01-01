@@ -22,6 +22,8 @@ func New(t *testing.T) (*httptest.Server, map[string]string) {
 		switch r.Method {
 		case "PROPFIND":
 			list(w, at, files, folders)
+		case http.MethodGet:
+			_, _ = io.WriteString(w, files[at])
 		case "MKCOL":
 			folders[at] = true
 			w.WriteHeader(http.StatusCreated)

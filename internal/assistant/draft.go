@@ -22,7 +22,7 @@ var mailDraft = tool("mail_draft", "Write a draft of a mail or of a reply, for t
 		`"reply_to":{"type":"string","description":"for a reply: the id of the mail, from mail_list"},`+
 		`"reply_all":{"type":"boolean","description":"also to everyone else the mail went to; to and cc then add people"},`+
 		`"quote_below":{"type":"boolean","description":"put the whole mail it answers below the reply; the app does that"},`+
-		`"files":{"type":"array","items":{"type":"string"},"description":"attachments of mails in the same account to put in, by the ids that mail_read shows"},`+
+		`"files":{"type":"array","items":{"type":"string"},"description":"files to put in: attachments of mails in the same account by the ids that mail_read shows, files in a connected folder as file:FOLDER/PATH with the path file_find shows, or upload:... of a file added to the chat"},`+
 		`"account":{"type":"string","description":"for a new mail: the account to write from"},`+
 		`"to":{"type":"string","description":"addresses, with commas; leave it out if you do not know them, never guess"},"cc":{"type":"string"},`+
 		`"subject":{"type":"string","description":"a reply has one already"}`, `"text"`)
@@ -57,7 +57,7 @@ func (a *Assistant) draftMail(ctx context.Context, t *turn, in input) (string, e
 	if in.QuoteBelow {
 		draft.Text += "\n\n" + quoted(original, a.Now().Location())
 	}
-	files, from, err := box.Files(ctx, in.Files)
+	files, from, err := a.draftFiles(ctx, box, in.Files)
 	if err != nil {
 		return "", err
 	}
@@ -122,7 +122,15 @@ func draftText(account string, d store.MailDraft, from []mail.Message) string {
 	}
 	b.WriteString("\nSubject: " + strings.Join(strings.Fields(d.Subject), " "))
 	for i, f := range d.Files {
-		fmt.Fprintf(&b, "\nFile: %s (%s), from the mail of %s: %s", f.Name, fileSize(mail.Bytes(f)), calendar.Plain(from[i].From), subject(from[i]))
+		fmt.Fprintf(&b, "\nFile: %s (%s), ", calendar.Plain(f.Name), fileSize(mail.Bytes(f)))
+		switch {
+		case f.Stored != "":
+			fmt.Fprintf(&b, "from your folder '%s': %s", f.Stored, calendar.Plain(f.At))
+		case f.Upload != "":
+			b.WriteString("added to the chat")
+		default:
+			fmt.Fprintf(&b, "from the mail of %s: %s", calendar.Plain(from[i].From), subject(from[i]))
+		}
 	}
 	b.WriteString("\n\n" + d.Text)
 	return b.String()

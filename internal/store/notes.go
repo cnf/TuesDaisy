@@ -111,7 +111,8 @@ type MailDraft struct {
 	Files         []MailFile `json:",omitempty"`
 }
 
-// MailFile is an attachment of a mail that is there, to be copied.
+// MailFile is a file for a draft: an attachment of a mail that is there, to be
+// copied, or else one in a connected folder or added to the chat.
 type MailFile struct {
 	Folder     string
 	Validity   uint32 // as in MailChange
@@ -119,7 +120,12 @@ type MailFile struct {
 	Path       []int // of the part in that mail
 	Name, Kind string
 	Encoding   string
-	Size       uint32 // as sent
+	Size       uint32 // as sent; of a file that is not in the mail, as it is
+
+	Stored, At string    `json:",omitempty"` // the connected folder, and where in it
+	Modified   time.Time `json:",omitzero"`  // of that file, as it was
+	Upload     string    `json:",omitempty"` // or a file added to the chat
+	Data       []byte    `json:"-"`          // what is in it, once read to be saved
 }
 
 // Person is someone with a mail address.
