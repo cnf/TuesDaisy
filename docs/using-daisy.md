@@ -144,7 +144,7 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
   - Browsers allow it only over HTTPS, or on the machine Daisy runs on.
 - **Before a trip:** if your calendar takes you within about 25 km of a place you still want to see, today or in the next
   two days, she says so in the [morning brief](#morning-brief), once per trip. Tell her your home town ("I live in Ghent"),
-  so that she knows what is a trip.
+  so that she knows what is a trip. If you live in several by turns, tell her all of them, up to three.
   - It goes by the location of an event, the destination of a TripIt flight, or a town in the title.
   - For the distance the program asks Photon where that town is. It sends the town and country as far as it can tell
     them from the rest, and your home town. An event with your home town in it is skipped. Without a home town only the

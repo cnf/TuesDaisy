@@ -22,6 +22,7 @@ const (
 	homeTown  = "home_town"
 	notSet    = "not set"
 	maxHome   = 100
+	maxHomes  = 3
 	// pressingMail and mailSummary are for accounts that are watched.
 	pressingMail = "pressing_mail"
 	mailSummary  = "mail_summary"
@@ -55,7 +56,7 @@ var known = []option{
 	{briefTime, "Morning brief", "10:00", "time of the morning brief, HH:MM, or off", cleanBriefTime},
 	{wakeDelay, "Minutes from getting up to the brief", "15", "minutes between the user getting up, if their home reports that, and the brief; brief_time is then the latest it comes", cleanWakeDelay},
 	{attitude, "Attitude", usualAttitude, "your tone of voice in a sentence or two, the whole of it and not just what changes; default for the usual one", cleanAttitude},
-	{homeTown, "Home town", notSet, "town the user lives in, with its country, or none; it tells a trip from an everyday appointment, and is where the weather is for unless they are elsewhere", cleanHome},
+	{homeTown, "Home town", notSet, "town the user lives in, with its country, or none; if they live in several by turns, all of them with a semicolon between, such as Ghent, Belgium; Nairobi, Kenya. It tells a trip from an everyday appointment, and is where the weather is for unless they are elsewhere; of several, the one that fits their time zone", cleanHome},
 	{pressingMail, "Pressing mail", usualPressing, "which new mail the user wants to hear of at once, in their words, the whole of it and not just what changes; default for the usual", cleanPressing},
 	{mailSummary, "Mail summary", "14:00, 19:00", "times at which the other new mail is summed up, as HH:MM with commas, or off", cleanTimes},
 }
@@ -118,8 +119,17 @@ func cleanHome(value string) (string, error) {
 	if value == "" || strings.EqualFold(value, "none") || strings.EqualFold(value, notSet) {
 		return notSet, nil
 	}
-	if len([]rune(value)) > maxHome {
-		return "", fmt.Errorf("%s takes at most %d characters", homeTown, maxHome)
+	var homes []string
+	for one := range strings.SplitSeq(value, ";") {
+		if one = strings.TrimSpace(one); one != "" {
+			homes = append(homes, one)
+		}
+	}
+	if value = strings.Join(homes, "; "); len(homes) > maxHomes || len([]rune(value)) > maxHome {
+		return "", fmt.Errorf("%s takes at most %d towns and %d characters", homeTown, maxHomes, maxHome)
+	}
+	if value == "" {
+		return notSet, nil
 	}
 	return value, nil
 }
