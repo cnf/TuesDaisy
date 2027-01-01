@@ -207,7 +207,8 @@ func (a *Assistant) proposeData(t *turn, call store.DataCall, source alexandria.
 }
 
 func (a *Assistant) dataSpending() (s spending, err error) {
-	text, err := a.Store.State(dataSpent)
+	p := a.purse()
+	text, err := p.Store.State(dataSpent)
 	if err != nil {
 		return s, err
 	}
@@ -216,7 +217,7 @@ func (a *Assistant) dataSpending() (s spending, err error) {
 			return s, err
 		}
 	}
-	now := a.Now()
+	now := p.Now()
 	if day := now.Format(time.DateOnly); s.Day != day {
 		s.Day, s.Today = day, 0
 	}
@@ -227,8 +228,9 @@ func (a *Assistant) dataSpending() (s spending, err error) {
 }
 
 func (a *Assistant) countCredits(credits int) error {
-	a.dataMu.Lock()
-	defer a.dataMu.Unlock()
+	p := a.purse()
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	s, err := a.dataSpending()
 	if err != nil {
 		return err
@@ -238,7 +240,7 @@ func (a *Assistant) countCredits(credits int) error {
 	if err != nil {
 		return err
 	}
-	return a.Store.SetState(dataSpent, string(data))
+	return p.Store.SetState(dataSpent, string(data))
 }
 
 // callData gets the data, counts what it cost and lists it under Links.

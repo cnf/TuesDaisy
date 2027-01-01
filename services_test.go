@@ -50,7 +50,7 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	arch := &archive.Archive{Store: db, Dir: dir, Journal: filepath.Join(dir, "forget.jsonl")}
-	asst, meter, err := newAssistant(db, arch)
+	asst, meter, err := newAssistant(db, arch, "")
 	if err != nil {
 		t.Fatal(err)
 	}

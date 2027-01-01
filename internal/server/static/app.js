@@ -2137,6 +2137,58 @@ async function showConnections(news = "") {
 
 $("connections").addEventListener("click", () => showConnections());
 
+// personItem is someone the owner has let in, or had.
+function personItem(p) {
+  const note = make("div", "address"), box = make("fieldset", "connect"), row = make("div", "choice");
+  const path = `api/people/${encodeURIComponent(p.id)}`;
+  const act = (text, run) => () => busy(box, note, text, run);
+  const sure = (question, yes, run) => () => row.replaceChildren(make("span", "", question), button(yes, act("\u2026", run)), button("Cancel", usual));
+  const remove = sure("They cannot get in any more. What is kept of them stays until you erase it.", "Remove", async () => {
+    await api(path, { method: "DELETE" });
+    await showPeople(`${p.name} is removed.`);
+  });
+  const erase = sure("Erase their whole Daisy, with its backups here? This cannot be undone.", "Erase", async () => {
+    await api(`${path}/data`, { method: "DELETE" });
+    await showPeople(`Everything of ${p.name} is erased.`);
+  });
+  const back = act("\u2026", async () => {
+    await sendJSON("api/people", "POST", { login: p.login, name: p.name });
+    await showPeople(`${p.name} is back.`);
+  });
+  const usual = () => row.replaceChildren(...(p.removed_at ? [button("Let in again", back), button("Erase", erase)] : [button("Remove", remove)]));
+  usual();
+  box.append(row, note);
+  const state = p.problem ? [make("div", "", make("span", "state bad", p.problem))] : [];
+  return make("li", "fetched", make("b", "", p.name), make("div", "address", p.removed_at ? `${p.login} \u00b7 removed` : p.login), ...state, box);
+}
+
+function personForm() {
+  const form = make("fieldset", "connect"), note = make("div", "address"), name = textField(""), login = textField("", "email");
+  note.setAttribute("role", "status");
+  login.placeholder = "anna@example.org";
+  form.append(field("Name", name), field("Their Tailscale login", login), make("div", "choice", button("Add", () => busy(form, note, "\u2026", async () => {
+    await sendJSON("api/people", "POST", { login: login.value, name: name.value });
+    await showPeople(`${name.value.trim()} is let in, at the same address as you.`);
+  }), "approve")), note);
+  return make("li", "fetched", make("b", "", "Let someone in"), form);
+}
+
+async function showPeople(news = "") {
+  try {
+    const { people } = await api("api/people");
+    $("notify").hidden = true;
+    $("found").textContent = news || "People. Each has a Daisy of their own and sees nothing of yours.";
+    $("hits").replaceChildren(personForm(), ...people.map(personItem));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("people").addEventListener("click", () => showPeople());
+api("api/me").then(({ owner }) => ($("people").hidden = !owner)).catch(() => {});
+
 $("close").addEventListener("click", closeSearch);
 
 function showMenu(open) {

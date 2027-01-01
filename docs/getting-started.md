@@ -65,8 +65,8 @@ Tuesdaisy join your Tailscale network:
 3. The log shows a link. Open it and add the machine with your own account, without tags.
 4. On the phone, with Tailscale on, open `https://daisy.YOUR-TAILNET.ts.net/`.
 
-Only the Tailscale account that added the machine gets in. Tagged devices belong to nobody
-and are refused.
+Only the Tailscale account that added the machine gets in, and [who it lets in](#let-someone-else-in).
+Tagged devices belong to nobody and are refused.
 
 - **The address on this computer goes away** as soon as this works, and stays away when Tailscale is
   down. To keep it, set `TUESDAISY_LISTEN=127.0.0.1:8484`.
@@ -76,6 +76,19 @@ and are refused.
 - Instead of the link you can set `TS_AUTHKEY`.
 - The login is kept in the `tailscale` folder next to the database, not in backups.
 - Sending Tailscale's own logs to the company is turned off.
+
+## Let someone else in
+
+The account that added the machine is the owner, and has **People** in the menu. Add someone there by name and by
+their Tailscale login. They open the same address and get a Daisy of their own, which starts empty.
+
+- **They must be able to reach the machine.** Someone on your Tailscale network can, unless your access rules
+  say otherwise. With someone on another network, share the machine in the Tailscale admin console.
+- **Apart:** chat, memory, lists, places, timers, connections, notifications and backups.
+- **Shared:** the model and the other services you set up, and the limits on paid ones. Home Assistant is the owner's only.
+- **Remove** shuts them out at once and keeps their data. Let them in again and it is all back. **Erase** deletes it
+  for good, with its backups.
+- **You can read their data,** as it is on your machine. See [Safety and privacy](safety.md#what-is-kept).
 
 ## Turn on notifications
 
