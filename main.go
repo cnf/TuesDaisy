@@ -478,6 +478,7 @@ func assemble(db *store.Store, arch *archive.Archive, id, data string) (*assista
 	if err != nil {
 		return nil, nil, err
 	}
+	asst.Uploads = filepath.Join(dir, "uploads")
 	links, err := manage(asst, meter, dir, data)
 	if err != nil {
 		return nil, nil, err

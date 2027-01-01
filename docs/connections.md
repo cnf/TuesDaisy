@@ -144,10 +144,18 @@ change or remove files. The names, sizes and dates of what she finds go to the m
 3. Under ☰ Connections, "Add a folder": the address of the folder (such as `https://nas.example:5006/documents`),
    the user and the password.
 
-With the tick for saving, she can propose to save a mail attachment there ("save that invoice in papers"). Nothing
+With the tick for saving, she can propose to save a mail attachment or a file you added there ("save that invoice in papers"). Nothing
 is written until you approve the full path. She saves only into folders that exist, never overwrites, and forgetting
 does not remove a saved file.
 
 To share a folder in a household, each person connects it with their own login.
 
 A search looks into at most 200 folders, and says when it did not look into all.
+
+### Files you add in the chat
+
+The + beside the message box takes a file, up to 20 MB, and puts a line naming it in your message. Ask her to save it
+in a folder; she cannot read it yet.
+
+Tick "for her own use" on one folder and added files are put there, without a tap. She does not remove them. Without
+such a folder they are kept by Daisy for a day, and are not in backups. Forgetting the message does not remove a file.

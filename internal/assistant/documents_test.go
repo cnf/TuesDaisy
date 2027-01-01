@@ -66,3 +66,41 @@ func TestSaveAttachment(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSaveUpload(t *testing.T) {
+	saved := map[string]string{}
+	dav := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			data, _ := io.ReadAll(r.Body)
+			saved[r.URL.Path] = string(data)
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = io.WriteString(w, `<d:multistatus xmlns:d="DAV:"/>`)
+	}))
+	defer dav.Close()
+	folder, err := documents.New("papers", dav.URL+"/docs", "daisy", "x", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder.Writable = true
+	f := setup(t)
+	f.Uploads = t.TempDir()
+	f.change(func(c *Connections) { c.Documents = []*documents.Folder{folder} })
+	id, err := f.Upload(t.Context(), "../scan.pdf", []byte("PDF"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.do(t, "file_save", `{"folder":"papers","file":"`+id+`"}`); !strings.Contains(got, "not done yet") || len(saved) != 0 {
+		t.Fatal(got, saved)
+	}
+	if err := f.Decide(f.proposals(t)[0].ID, true); err != nil || saved["/docs/scan.pdf"] != "PDF" {
+		t.Fatal(saved, err)
+	}
+	f.now = f.now.Add(1000 * uploadsLast)
+	f.sweepUploads()
+	if _, err := f.upload(t.Context(), id); err == nil {
+		t.Fatal("still held")
+	}
+}

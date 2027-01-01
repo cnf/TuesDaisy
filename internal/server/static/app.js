@@ -1127,6 +1127,22 @@ $("compose").addEventListener("submit", (event) => {
   deliver(m);
 });
 
+// A file is taken at once. A line in the message says which, and can be removed.
+$("add").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async () => {
+  for (const file of $("file").files) {
+    statusLine.textContent = `Adding ${file.name}\u2026`;
+    try {
+      const { id } = await api(`api/files?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+      input.value = [input.value, `\ud83d\udcce ${file.name} [${id}]`].filter(Boolean).join("\n");
+      statusLine.textContent = "";
+    } catch (err) {
+      statusLine.textContent = err.message;
+    }
+  }
+  $("file").value = "";
+});
+
 // Enter sends with a keyboard; on a touch screen it stays a newline.
 input.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing && matchMedia("(pointer: fine)").matches) {
@@ -2193,24 +2209,25 @@ function folderForm(old) {
   note.setAttribute("role", "status");
   const name = textField(old?.name || ""), url = textField(old?.url || "", "url");
   const user = textField(old?.user || ""), password = textField("", "password"), use = textField(old?.for || "");
-  const write = tick("She may save mail attachments here, each after your tap. She never overwrites or removes.", old?.access === "write");
+  const write = tick("She may save files here, each after your tap. She never overwrites or removes.", old?.access === "write");
+  const own = tick("This folder is for her own use: files you add to the chat are put here without a tap, and stay.", Boolean(old?.own));
   name.placeholder = "such as: papers";
   url.placeholder = "https://nas.example:5006/documents";
   if (old) password.placeholder = "unchanged";
   const save = () => busy(form, note, "Connecting\u2026", async () => {
-    const body = { name: name.value.trim(), url: url.value.trim(), user: user.value.trim(), password: password.value, for: use.value.trim(), access: write.box.checked ? "write" : "read" };
+    const body = { name: name.value.trim(), url: url.value.trim(), user: user.value.trim(), password: password.value, for: use.value.trim(), access: write.box.checked ? "write" : "read", own: own.box.checked };
     await sendJSON(`api/connections/documents${old ? `/${encodeURIComponent(old.name)}` : ""}`, old ? "PUT" : "POST", body);
     await showConnections(old ? `${old.name} is changed.` : `${body.name} is connected.`);
   });
   form.append(...(old ? [] : [field("Name, in small letters", name)]), field("WebDAV address of the folder", url), field("User", user),
-    field("Password", password), field("What is in it (optional)", use), write.row,
+    field("Password", password), field("What is in it (optional)", use), write.row, own.row,
     make("div", "address", "She can find files by name, and cannot open them. A user that only reaches this folder is safest."),
     make("div", "choice", button("Save", save, "approve"), button("Cancel", () => showConnections())), note);
   return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a folder"), form);
 }
 
 function folderItem(f) {
-  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.access === "write" ? "she can find files and save new ones" : "she can find files by name"], folderForm);
+  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.own ? "for her own use" : f.access === "write" ? "she can find files and save new ones" : "she can find files by name"], folderForm);
 }
 
 function showForm(form) {

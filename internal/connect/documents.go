@@ -22,6 +22,7 @@ type FolderSettings struct {
 	User   string `json:"user"`
 	For    string `json:"for"`
 	Access string `json:"access,omitempty"` // "write" to save new files
+	Own    bool   `json:"own,omitempty"`    // for the assistant's own use
 }
 
 // Folder is a folder with its password, as it is sent here and kept in the file.
@@ -50,7 +51,8 @@ func (f Folder) build() (*documents.Folder, error) {
 	if f.Access != "" && f.Access != "read" && f.Access != "write" {
 		return nil, refuse(ErrInput, "access is read or write")
 	}
-	out.Writable = f.Access == "write"
+	out.Own = f.Own
+	out.Writable = f.Own || f.Access == "write"
 	return out, nil
 }
 
@@ -92,17 +94,15 @@ func (m *Manager) SaveFolder(ctx context.Context, in Folder, change bool) error 
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(all.Folders, func(one Folder) bool { return one.Name == in.Name })
-	switch {
-	case change && i < 0:
-		return ErrNone
-	case !change && i >= 0:
-		return refuse(ErrThere, "there is a folder %q already", in.Name)
-	case change && in.Password == "" && in.URL == all.Folders[i].URL && in.User == all.Folders[i].User:
-		in.Password = all.Folders[i].Password
+	i, in, err := entry(all.Folders, in, change)
+	if err != nil {
+		return err
 	}
 	f, err := in.build()
 	if err != nil {
+		return err
+	}
+	if err := oneOwn(all.Folders, in); err != nil {
 		return err
 	}
 	m.Secrets.Add(in.Password)
@@ -121,10 +121,33 @@ func (m *Manager) SaveFolder(ctx context.Context, in Folder, change bool) error 
 	return m.worked(DocumentService+in.Name, m.save(all, gone))
 }
 
+// entry finds where a folder is kept, -1 for a new one, and fills in the
+// password that is kept for the same address and user.
+func entry(all []Folder, in Folder, change bool) (int, Folder, error) {
+	i := slices.IndexFunc(all, func(one Folder) bool { return one.Name == in.Name })
+	switch {
+	case change && i < 0:
+		return i, in, ErrNone
+	case !change && i >= 0:
+		return i, in, refuse(ErrThere, "there is a folder %q already", in.Name)
+	case change && in.Password == "" && in.URL == all[i].URL && in.User == all[i].User:
+		in.Password = all[i].Password
+	}
+	return i, in, nil
+}
+
+// oneOwn reports an error if another folder is for her own use already.
+func oneOwn(all []Folder, in Folder) error {
+	if in.Own && slices.ContainsFunc(all, func(one Folder) bool { return one.Own && one.Name != in.Name }) {
+		return refuse(ErrThere, "there is a folder for her own use already")
+	}
+	return nil
+}
+
 // moved reports whether what waits for a tap could now end up somewhere else, or
 // may not be done at all.
 func moved(was, now Folder) bool {
-	return was.URL != now.URL || was.User != now.User || now.Access != "write"
+	return was.URL != now.URL || was.User != now.User || now.Access != "write" && !now.Own
 }
 
 // RemoveFolder disconnects a folder and forgets its password.

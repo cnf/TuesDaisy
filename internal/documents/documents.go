@@ -21,7 +21,9 @@ import (
 )
 
 const (
-	maxBody    = 8 << 20
+	maxBody = 8 << 20
+	// MaxFile is the size of the largest file that is read or written.
+	MaxFile    = 20 << 20
 	maxFolders = 200 // looked into by one search
 	timeout    = 30 * time.Second
 	asked      = `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>`
@@ -39,6 +41,7 @@ type Entry struct {
 type Folder struct {
 	Name, For string
 	Writable  bool // new files may be put in it
+	Own       bool // it is for the assistant's own use
 
 	root           *url.URL
 	user, password string
@@ -248,4 +251,31 @@ func (f *Folder) Put(ctx context.Context, at string, data []byte) (err error) {
 		return errors.New("the server does not allow saving there")
 	}
 	return fmt.Errorf("the server answered %s", res.Status)
+}
+
+// Get reads a file.
+func (f *Folder) Get(ctx context.Context, at string) (data []byte, err error) {
+	dir, name := path.Split(at)
+	if at, err = Place(dir, name); err != nil {
+		return nil, err
+	}
+	to := *f.root
+	to.Path += at
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, to.String(), nil)
+	if err != nil {
+		return nil, errors.New("that file name makes no sense")
+	}
+	req.SetBasicAuth(f.user, f.password)
+	res, err := f.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, res.Body.Close()) }()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("the server answered %s", res.Status)
+	}
+	if data, err = io.ReadAll(io.LimitReader(res.Body, MaxFile+1)); err == nil && len(data) > MaxFile {
+		err = errors.New("the file is too big")
+	}
+	return data, err
 }
