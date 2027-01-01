@@ -63,6 +63,7 @@ func (a *Assistant) explainKept() []string {
 func (a *Assistant) explainForgetting() []string {
 	return []string{
 		"It is done by asking for it in the chat. It cannot be undone, and is not possible after you read the web or mail in the same turn.",
+		"The user can put an emoji on a reply. It is saved with the message, shown to you with their next message and to the tidy-up, and it never approves anything.",
 		"Forgetting a message erases it, and what was made from it: notes, events, timers, cards, list items, places, approvals, and the record of pages opened for it. You also erase the reply to it.",
 		"Forgetting a note or event erases all its versions, the message it came from and the reply to that. Forgetting a timer, card, list item or place also takes the message it came from, and that reply.",
 		"Other messages that mention the same thing stay, unless they are found and forgotten too.",

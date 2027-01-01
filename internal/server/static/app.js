@@ -63,7 +63,42 @@ function bubble(m, stamp) {
   time.className = "time";
   time.textContent = stamp;
   li.append(text, time);
+  if (m.role === "assistant" && m.id) li.append(reactions(m));
   return li;
+}
+
+const emoji = ["❤️", "👍", "👎", "😂", "👌"];
+
+// reactions is the emoji on a reply. The others show when asked for.
+function reactions(m) {
+  const row = make("div", "reactions");
+  const button = (text, label, act) => {
+    const b = make("button", "", text);
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.addEventListener("click", act);
+    return b;
+  };
+  const set = async (choice) => {
+    try {
+      await api(`api/messages/${encodeURIComponent(m.id)}/reaction`, { method: "PUT", body: JSON.stringify({ emoji: choice }) });
+      m.reaction = choice; // older pages are not fetched again
+    } catch (err) {
+      statusLine.textContent = err.message;
+    }
+    keepBottom(draw);
+  };
+  const closed = () => row.replaceChildren(m.reaction
+    ? button(m.reaction, `Your reaction ${m.reaction}, change it`, open)
+    : button("☺", "React", open));
+  const open = () => row.replaceChildren(...emoji.map((e) => {
+    const b = button(e, e === m.reaction ? `Remove ${e}` : `React ${e}`, () => set(e === m.reaction ? "" : e));
+    b.setAttribute("aria-pressed", e === m.reaction);
+    return b;
+  }));
+  row.classList.toggle("none", !m.reaction);
+  closed();
+  return row;
 }
 
 function linkTo(text, address) {
@@ -456,7 +491,7 @@ function welcome() {
 
 function draw({ stick = false } = {}) {
   welcome();
-  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, unsent, waiting.unanswered, hasMore, wide.matches, choice?.message]);
+  const key = JSON.stringify([messages.map((m) => [m.id, m.reaction]), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, unsent, waiting.unanswered, hasMore, wide.matches, choice?.message]);
   if (key === drawn) return;
   drawn = key;
   const keep = stick || atBottom();
