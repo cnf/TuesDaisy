@@ -19,6 +19,7 @@ buildGoModule {
       ../main_test.go
       ../services.go
       ../services_test.go
+      ../docs
       ../internal
       ../secretspec.toml
     ];

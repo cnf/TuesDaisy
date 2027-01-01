@@ -92,7 +92,7 @@ function newServer() {
     }
     if (url === "api/messages") {
       const waiting = { answering: false, received: s.received || [], unanswered: s.open || undefined };
-      return [200, { messages: s.messages, more: false, noted: [], timers: [{ id: "t1", status: "pending", text: "tea", at: s.messages[0].at, created_at: s.messages[0].at }], proposals: [], fill: 0.3, waiting, seen: s.seen }];
+      return [200, { messages: s.messages, more: false, noted: [], timers: s.messages.slice(0, 1).map((m) => ({ id: "t1", status: "pending", text: "tea", at: m.at, created_at: m.at })), proposals: [], fill: 0.3, waiting, seen: s.seen }];
     }
     if (url === "api/todos") return [200, { todos: s.todos }];
     if (url === "api/places") return [200, { places: s.places }];
@@ -207,6 +207,21 @@ async function places() {
   assert(text.indexOf("Leakey's") < text.indexOf("Atomium") && text.includes("old books"), text);
 }
 
+// Only a chat in which nothing was ever said has the line for who is new.
+async function newcomer() {
+  const clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
+  const page = open(newServer(), clock);
+  page.el("welcome").hidden = true; // as in index.html
+  await page.wait();
+  assert.equal(page.el("status").textContent, "");
+  assert.equal(page.el("welcome").hidden, false, "a new user is welcomed");
+  await page.send("hello");
+  assert.equal(page.el("welcome").hidden, true, "gone once they write");
+  const known = open(evening(), { now: Date.parse("2027-01-02T12:00:00+01:00") });
+  await known.wait();
+  assert.equal(known.el("welcome").hidden, true, "not on a fresh page in the morning");
+}
+
 process.on("unhandledRejection", (err) => { console.error(err); process.exit(1); });
 (async () => {
   await day();
@@ -214,5 +229,6 @@ process.on("unhandledRejection", (err) => { console.error(err); process.exit(1);
   await otherDevice();
   await lists();
   await places();
+  await newcomer();
   console.log("Page: loads, makes room and shows lists and places as it should.");
 })();

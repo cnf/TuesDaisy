@@ -111,6 +111,7 @@ type Assistant struct {
 	// user's name in it.
 	Shared *Shared
 	Me     func() string
+	Guest  bool // not the owner, who sets things up
 
 	// Purse is set if others share the limits of paid services. See purse.
 	Purse     *Purse
@@ -366,7 +367,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 		return nil, nil, err
 	}
 	system += settings
-	system += a.calendarRights() + a.mailRights() + a.dataRights() + a.pageWords()
+	system += a.calendarRights() + a.mailRights() + a.dataRights() + a.pageWords() + explainRule
 	if a.Web.CanSearch() || a.Web.CanFetch() {
 		system += "\nUse the web for things that are current or that you are unsure of, and give the address you relied on."
 	}

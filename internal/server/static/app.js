@@ -448,7 +448,14 @@ function placed(items, m, at) {
   return items;
 }
 
+// welcome shows a line to someone who has never said anything, once that is known.
+let loaded = false;
+function welcome() {
+  $("welcome").hidden = !loaded || messages.length > 0 || unsent.length > 0 || pending !== null;
+}
+
 function draw({ stick = false } = {}) {
+  welcome();
   const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, unsent, waiting.unanswered, hasMore, wide.matches, choice?.message]);
   if (key === drawn) return;
   drawn = key;
@@ -991,6 +998,7 @@ async function refresh(options) {
   const older = join > 0 ? messages.slice(0, join) : [];
   if (!older.length) hasMore = body.more;
   messages = older.concat(latest);
+  loaded = true;
   noted = body.noted;
   timers = body.timers;
   proposals = body.proposals;

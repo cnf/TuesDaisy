@@ -6,7 +6,8 @@ import (
 	"time"
 )
 
-const usageDays = 400 // kept
+// UsageDays is how long the number of requests per day is kept.
+const UsageDays = 400
 
 // Usage is how much a service was asked, and how that last went.
 type Usage struct {
@@ -21,7 +22,7 @@ type Usage struct {
 // was given up.
 func (s *Store) CountRequest(service string, at time.Time, ok bool, problem string) error {
 	return s.transaction(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("DELETE FROM request_days WHERE day < ?", at.AddDate(0, 0, -usageDays).Format(time.DateOnly)); err != nil {
+		if _, err := tx.Exec("DELETE FROM request_days WHERE day < ?", at.AddDate(0, 0, -UsageDays).Format(time.DateOnly)); err != nil {
 			return err
 		}
 		if _, err := tx.Exec("INSERT INTO request_days (service, day, requests, failed) VALUES (?, ?, 1, ?) ON CONFLICT (service, day) DO UPDATE SET requests = requests + 1, failed = failed + excluded.failed",

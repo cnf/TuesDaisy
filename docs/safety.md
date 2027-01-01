@@ -28,7 +28,7 @@ program and is exactly what will be done.
 
 ## Who can get in
 
-- Over Tailscale, only the account that added the machine.
+- Over Tailscale, only the account that added the machine, and [who it lets in](getting-started.md#let-someone-else-in), each to a Daisy of their own.
 - Once Tailscale has worked there is no other way in, also when it is down, unless you set
   `TUESDAISY_LISTEN`.
 - The addresses in `TUESDAISY_LISTEN` have **no sign-in**. Keep them to `127.0.0.1`. With
@@ -47,6 +47,9 @@ program and is exactly what will be done.
 - **To Firecrawl Alexandria,** if set up: what data to find, and what she fills in for it.
 - **To FlightByte:** the numbers, dates and airports of flights to look up.
 - **To Transitous:** the stations and times of trains to look up.
+- **To Photon,** the map: names of places and towns to find, towns of coming events if you set a home town, and where you
+  are to about a kilometre if you tapped **I'm here**; the exact position only with **Keep this spot**.
+- **To Apple Maps:** which places are in a guide that you import.
 - **To Google, Apple or another calendar server:** the changes to your calendars there.
 - **To your phone's push service** (Apple, Google or Mozilla): notifications, encrypted.
 
@@ -69,6 +72,8 @@ was forgotten (without its content), the notification keys, the Tailscale login 
 the page. Only those accounts are [encrypted](configuration.md#the-key-file) by Tuesdaisy, and they are not in her
 backups. The number of requests to each service is kept per day for 400
 days, without what was asked, and is not in backups.
+
+What you have [forgotten](using-daisy.md#forgetting) is erased from the database, but stays in backups made before. Nothing can be taken out of those.
 
 **Other people** whom the owner lets in have a folder each under `people`, with a database, accounts and keys of their own.
 Daisy never shows one person's things to another, but for the lists they share. Those are in a folder `household`. Whoever runs the machine can still read all of it, and

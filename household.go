@@ -194,7 +194,7 @@ func (h *household) open(p people.Person) (*member, error) {
 		return nil, errors.Join(err, db.Close())
 	}
 	asst.Purse, asst.Shared = h.purse, h.both
-	asst.Me = func() string { return p.Name }
+	asst.Me, asst.Guest = func() string { return p.Name }, true
 	handler, err := s.Handler()
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
