@@ -134,6 +134,8 @@ func changeTool(folders []*documents.Folder) []json.RawMessage {
 // files runs the tools for connected folders.
 func (a *Assistant) files(ctx context.Context, t *turn, name string, in input) (string, error) {
 	switch name {
+	case "file_read":
+		return a.readFile(ctx, t, in)
 	case "file_download":
 		return a.download(ctx, t, in)
 	case "file_save":

@@ -72,6 +72,7 @@ var tools = []json.RawMessage{
 type input struct {
 	Query        string          `json:"query"`
 	Path         string          `json:"path"`
+	Pages        string          `json:"pages"`
 	File         string          `json:"file"`
 	Replace      bool            `json:"replace"`
 	Topic        string          `json:"topic"`
@@ -156,6 +157,7 @@ type turn struct {
 	mails, mailLists int               // opened and asked for
 	sorts            int               // changes to mail
 	searches         int               // through folders
+	reads            int               // of files
 	downloaded       map[string]string // address of each file, by its id
 	foreign          bool              // something from mail or the web was read, not only file names
 	// listed says when all new mail of an account was looked at.
@@ -231,7 +233,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self", "read_guide", "file_find", "file_save", "file_change", "file_download":
+	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self", "read_guide", "file_find", "file_save", "file_change", "file_download", "file_read":
 		return a.lookThrough(ctx, t, name, in)
 	case "show_card":
 		return a.showCard(t, in)
