@@ -1,0 +1,68 @@
+package assistant
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"tuesdaisy/internal/documents"
+	"tuesdaisy/internal/mail"
+	"tuesdaisy/internal/mail/mailtest"
+)
+
+func TestSaveAttachment(t *testing.T) {
+	saved := map[string]string{}
+	dav := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			data, _ := io.ReadAll(r.Body)
+			saved[r.URL.Path] = string(data)
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		w.WriteHeader(http.StatusMultiStatus)
+		out := `<d:multistatus xmlns:d="DAV:">`
+		for at := range saved {
+			out += "<d:response><d:href>" + at + "</d:href></d:response>"
+		}
+		_, _ = io.WriteString(w, out+"</d:multistatus>")
+	}))
+	defer dav.Close()
+	folder, err := documents.New("papers", dav.URL+"/docs", "daisy", "x", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder.Writable = true
+	f := setup(t)
+	fake, box := mailtest.New(t, "personal")
+	f.change(func(c *Connections) { c.Mail, c.Documents = []*mail.Account{box}, []*documents.Folder{folder} })
+	fake.Put("INBOX", f.now, "From: Lena <lena@x.test>\nSubject: Bill\nContent-Type: application/pdf; name=bill.pdf\nContent-Transfer-Encoding: base64\n\nUERG\n")
+	list, _, err := box.List(t.Context(), mail.Query{})
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	args := `{"folder":"papers","file":"` + mail.FileID(list[0].ID, 0) + `","title":"January.pdf"}`
+	for range 2 {
+		if got := f.do(t, "file_save", args); !strings.Contains(got, "not done yet") {
+			t.Fatal(got)
+		}
+		if len(saved) > 1 {
+			t.Fatal("saved without a tap")
+		}
+		p := f.proposals(t)[0]
+		if !strings.Contains(p.Text, "As: January.pdf") {
+			t.Fatal(p.Text)
+		}
+		err = f.Decide(p.ID, true)
+		if len(saved) != 1 || saved["/docs/January.pdf"] != "PDF" {
+			t.Fatal(saved, err)
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "nothing was overwritten") {
+		t.Fatal("no word about the file being there:", err)
+	}
+	if got := f.do(t, "file_save", `{"folder":"papers","file":"`+mail.FileID(list[0].ID, 0)+`","title":"../x"}`); !strings.Contains(got, "not a file name") {
+		t.Fatal(got)
+	}
+}

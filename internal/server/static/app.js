@@ -2193,23 +2193,24 @@ function folderForm(old) {
   note.setAttribute("role", "status");
   const name = textField(old?.name || ""), url = textField(old?.url || "", "url");
   const user = textField(old?.user || ""), password = textField("", "password"), use = textField(old?.for || "");
+  const write = tick("She may save mail attachments here, each after your tap. She never overwrites or removes.", old?.access === "write");
   name.placeholder = "such as: papers";
   url.placeholder = "https://nas.example:5006/documents";
   if (old) password.placeholder = "unchanged";
   const save = () => busy(form, note, "Connecting\u2026", async () => {
-    const body = { name: name.value.trim(), url: url.value.trim(), user: user.value.trim(), password: password.value, for: use.value.trim() };
+    const body = { name: name.value.trim(), url: url.value.trim(), user: user.value.trim(), password: password.value, for: use.value.trim(), access: write.box.checked ? "write" : "read" };
     await sendJSON(`api/connections/documents${old ? `/${encodeURIComponent(old.name)}` : ""}`, old ? "PUT" : "POST", body);
     await showConnections(old ? `${old.name} is changed.` : `${body.name} is connected.`);
   });
   form.append(...(old ? [] : [field("Name, in small letters", name)]), field("WebDAV address of the folder", url), field("User", user),
-    field("Password", password), field("What is in it (optional)", use),
-    make("div", "address", "She can find files by name, and cannot open or change them. A user that only reaches this folder is safest."),
+    field("Password", password), field("What is in it (optional)", use), write.row,
+    make("div", "address", "She can find files by name, and cannot open them. A user that only reaches this folder is safest."),
     make("div", "choice", button("Save", save, "approve"), button("Cancel", () => showConnections())), note);
   return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a folder"), form);
 }
 
 function folderItem(f) {
-  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), "she can find files by name"], folderForm);
+  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.access === "write" ? "she can find files and save new ones" : "she can find files by name"], folderForm);
 }
 
 function showForm(form) {
