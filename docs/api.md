@@ -51,6 +51,11 @@ The other addresses are in [Getting started](getting-started.md).
 | `PUT /api/connections/calendars/ID` | change one, by its name; without a `secret` it keeps the old one, for the same server and user only |
 | `DELETE /api/connections/calendars/ID` | disconnect it and forget its secret |
 | `POST /api/connections/reset` | set a file that cannot be opened aside, and start with none |
+| `GET /api/me` | whether this is the `owner` |
+| `GET /api/people` | who else has a Daisy here, those removed too; this and the next three are for the owner only |
+| `POST /api/people` `{"login": "...", "name": "..."}` | let someone in, by their Tailscale login |
+| `DELETE /api/people/ID` | shut them out, and keep their data |
+| `DELETE /api/people/ID/data` | erase the data of someone who was removed |
 | `GET /api/signals` | 50 newest signals, such as asleep and awake |
 | `GET /api/proposals` | 100 newest proposals and what became of them |
 | `POST /api/proposals/ID/approve` | carry it out |

@@ -29,6 +29,7 @@ import (
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/people"
 	"tuesdaisy/internal/places"
 	"tuesdaisy/internal/push"
 	"tuesdaisy/internal/secrets"
@@ -43,9 +44,10 @@ import (
 
 const usageText = `usage:
   tuesdaisy [serve]                  run the API and web page
-  tuesdaisy backup                   make a backup now
+  tuesdaisy backup                   make a backup now, of everyone here
   tuesdaisy restore FILE             restore a backup into an empty log
-  tuesdaisy restore -id ID FILE      restore one message or note from a backup`
+  tuesdaisy restore -id ID FILE      restore one message or note from a backup
+  tuesdaisy restore -for LOGIN ...   restore into the log of someone else here`
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -106,6 +108,7 @@ func run(args []string) (err error) {
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	id := flags.String("id", "", "restore only this message or note")
+	login := flags.String("for", "", "restore into the log of this person, by their Tailscale login")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -120,52 +123,85 @@ func run(args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	at := folders{dir, env("TUESDAISY_BACKUP_DIR", filepath.Join(dir, "backups"))}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	db, err := store.Open(filepath.Join(dir, "data.db"))
+	everyone, err := people.Open(filepath.Join(dir, "people.json"))
+	if err != nil {
+		return err
+	}
+	switch command {
+	case "backup":
+		return backupAll(at, everyone)
+	case "restore":
+		return restore(at, everyone, *login, *id, flags.Arg(0))
+	}
+	return serve(at, everyone)
+}
+
+// backupAll backs up everyone who is let in, each to their own folder.
+func backupAll(at folders, everyone *people.List) error {
+	failed := backupOne(at.dir, at.backups)
+	for _, p := range everyone.All() {
+		if !p.In() {
+			continue
+		}
+		if err := backupOne(at.of(p.ID)); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("%s: %w", p.Login, err))
+		}
+	}
+	return failed
+}
+
+func backupOne(dir, backups string) (err error) {
+	db, arch, err := openData(dir, backups)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
-	arch := &archive.Archive{
-		Store:   db,
-		Dir:     env("TUESDAISY_BACKUP_DIR", filepath.Join(dir, "backups")),
-		Journal: filepath.Join(dir, "forget.jsonl"),
+	path, err := arch.Backup(time.Now())
+	if err == nil && path == "" {
+		path = "nothing to back up"
 	}
-	if err := arch.ApplyJournal(); err != nil {
-		log.Print(err)
-	}
+	fmt.Println(path)
+	return err
+}
 
-	switch command {
-	case "backup":
-		path, err := arch.Backup(time.Now())
-		if err == nil && path == "" {
-			path = "nothing to back up"
+// restore reads a backup, or one item of it, into the log of the owner or of the
+// person with that login.
+func restore(at folders, everyone *people.List, login, id, file string) (err error) {
+	dir, backups := at.dir, at.backups
+	if login != "" {
+		p, ok := everyone.Find(login)
+		if !ok {
+			return fmt.Errorf("%s is not let in here; add them under People first", login)
 		}
-		fmt.Println(path)
+		dir, backups = at.of(p.ID)
+	}
+	db, arch, err := openData(dir, backups)
+	if err != nil {
 		return err
-	case "restore":
-		if *id != "" {
-			added, err := arch.RestoreOne(flags.Arg(0), *id)
-			if err != nil {
-				return err
-			}
-			if !added {
-				fmt.Println("already there")
-				return nil
-			}
-			fmt.Println("restored 1 item")
-			return nil
-		}
-		snap, err := arch.Restore(flags.Arg(0))
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	if id == "" {
+		snap, err := arch.Restore(file)
 		if err != nil {
 			return err
 		}
 		fmt.Printf("restored %d messages, %d notes and %d events\n", len(snap.Messages), len(snap.Notes), len(snap.Events))
 		return nil
 	}
-	return serve(db, arch)
+	added, err := arch.RestoreOne(file, id)
+	if err != nil {
+		return err
+	}
+	if !added {
+		fmt.Println("already there")
+		return nil
+	}
+	fmt.Println("restored 1 item")
+	return nil
 }
 
 // keyFile is where the key to the user's connections is kept, or "" if there is no
@@ -198,21 +234,27 @@ func unused(file config.File) []string {
 	return out
 }
 
-// manage has the connections that the user makes on the page, kept in dir.
-func manage(asst *assistant.Assistant, meter *usage.Meter, dir string) (*connect.Manager, error) {
+// warnUnused names old settings in the log.
+func warnUnused() error {
+	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
+	if err != nil {
+		return fmt.Errorf("TUESDAISY_CONFIG: %w", err)
+	}
+	if old := unused(file); len(old) > 0 {
+		log.Printf("not used any more: %s; connect calendars and mail on the page, under Connections, and delete these", strings.Join(old, ", "))
+	}
+	return nil
+}
+
+// manage has the connections that someone makes on the page, kept in dir. The
+// data folder of all is where the key may not be.
+func manage(asst *assistant.Assistant, meter *usage.Meter, dir, data string) (*connect.Manager, error) {
 	key, err := keyFile()
 	if err != nil {
 		return nil, fmt.Errorf("TUESDAISY_KEY_FILE: %w", err)
 	}
-	file, err := config.Read(os.Getenv("TUESDAISY_CONFIG"), os.Getenv)
-	if err != nil {
-		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
-	}
-	m := &connect.Manager{File: &vault.File{Path: filepath.Join(dir, "connections.json.age"), Key: key}, Assistant: asst, Secrets: asst.Secrets,
+	m := &connect.Manager{File: &vault.File{Path: filepath.Join(dir, "connections.json.age"), Key: key, Data: data}, Assistant: asst, Secrets: asst.Secrets,
 		Count: func(c assistant.Connections) { countConnections(meter, c) }, Worked: func(service string) { meter.Note(service, "") }}
-	if old := unused(file); len(old) > 0 {
-		log.Printf("not used any more: %s; connect calendars and mail on the page, under Connections, and delete these", strings.Join(old, ", "))
-	}
 	m.Open()
 	return m, nil
 }
@@ -281,8 +323,9 @@ func tidyAt(text string) (float64, error) {
 	return at, nil
 }
 
-// newAssistant sets the assistant up from the environment.
-func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant, *usage.Meter, error) {
+// newAssistant sets an assistant up from the environment. The id is of whose it
+// is, or "" for the owner.
+func newAssistant(db *store.Store, arch *archive.Archive, id string) (*assistant.Assistant, *usage.Meter, error) {
 	client, tidy, err := models()
 	if err != nil {
 		return nil, nil, err
@@ -300,6 +343,9 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 		os.Getenv("TUESDAISY_HOME_ASSISTANT_SLEEP"), os.Getenv("TUESDAISY_HOME_ASSISTANT_PERSON"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_HOME_ASSISTANT_*: %w", err)
+	}
+	if id != "" {
+		hass = nil // it tells when the owner sleeps
 	}
 	data, err := library()
 	if err != nil {
@@ -323,7 +369,11 @@ func newAssistant(db *store.Store, arch *archive.Archive) (*assistant.Assistant,
 	}
 	asst.Now = func() time.Time { return time.Now().In(asst.Zone()) }
 	// One session per day of the user's, so a router can tell them apart.
-	client.Session = func() string { return "tuesdaisy-" + assistant.Today(asst.Now()) }
+	session := "tuesdaisy-"
+	if id != "" {
+		session += id + "-"
+	}
+	client.Session = func() string { return session + assistant.Today(asst.Now()) }
 	tidy.Session = client.Session
 	meter := count(asst, db)
 	client.Transport = meter.Transport("model")
@@ -381,16 +431,9 @@ const (
 )
 
 // join serves on the tailnet and tries again if that fails, until ctx ends. Then
-// leave ends what is still going on there.
-func join(ctx context.Context, name, dir string, handler http.Handler, joined func()) (leave func(context.Context) error) {
+// leave ends what is still going on there. Each caller gets what pick gives.
+func join(ctx context.Context, name, dir string, pick func(tailnet.Caller) http.Handler, joined func()) (leave func(context.Context) error) {
 	signedIn := &http.Server{ReadHeaderTimeout: 10 * time.Second}
-	// Whose assistant a caller gets. There is one, the owner's.
-	pick := func(c tailnet.Caller) http.Handler {
-		if c.Owner {
-			return handler
-		}
-		return nil
-	}
 	var node *tailnet.Node
 	var done sync.WaitGroup
 	done.Go(func() {
@@ -423,19 +466,21 @@ func join(ctx context.Context, name, dir string, handler http.Handler, joined fu
 	}
 }
 
-func serve(db *store.Store, arch *archive.Archive) error {
-	asst, meter, err := newAssistant(db, arch)
+// assemble puts together the assistant and server of one person. Data is the
+// folder that holds everyone's.
+func assemble(db *store.Store, arch *archive.Archive, id, data string) (*assistant.Assistant, *server.Server, error) {
+	dir := filepath.Dir(arch.Journal)
+	asst, meter, err := newAssistant(db, arch, id)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	links, err := manage(asst, meter, filepath.Dir(arch.Journal))
+	links, err := manage(asst, meter, dir, data)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	sender, err := push.New(filepath.Join(filepath.Dir(arch.Journal), "push-keys.json"),
-		env("TUESDAISY_PUSH_CONTACT", "assistant@example.com"), db)
+	sender, err := push.New(filepath.Join(dir, "push-keys.json"), env("TUESDAISY_PUSH_CONTACT", "assistant@example.com"), db)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	sender.Client = &http.Client{Transport: meter.Transport(server.PushService, http.StatusNotFound, http.StatusGone)}
 	asst.Notify = func(ctx context.Context, text string) {
@@ -443,52 +488,86 @@ func serve(db *store.Store, arch *archive.Archive) error {
 			log.Printf("notify: %v", err)
 		}
 	}
-	handler, err := (&server.Server{Store: db, Archive: arch, Assistant: asst, Push: sender, Connections: links,
-		Services: func() []server.Service { return services(asst) }}).Handler()
+	return asst, &server.Server{Store: db, Archive: arch, Assistant: asst, Push: sender, Connections: links,
+		Services: func() []server.Service { return services(asst) }}, nil
+}
+
+func serve(at folders, everyone *people.List) (err error) {
+	if err := warnUnused(); err != nil {
+		return err
+	}
+	db, arch, err := openData(at.dir, at.backups)
 	if err != nil {
 		return err
 	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	asst, own, err := assemble(db, arch, "", at.dir)
+	if err != nil {
+		return err
+	}
+	asst.Purse = &assistant.Purse{Store: db, Now: asst.Now}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	name, login := os.Getenv("TUESDAISY_TAILSCALE"), filepath.Join(filepath.Dir(arch.Journal), "tailscale")
-	open := handler
-	if name != "" {
-		open = server.LocalOnly(handler)
+	others := newHousehold(ctx, at, everyone, asst.Purse)
+	// Their databases are closed before the owner's, which has the counts.
+	defer func() {
+		stop()
+		others.wait()
+	}()
+	own.Household = others
+	handler, err := own.Handler()
+	if err != nil {
+		return err
 	}
-	srv := &http.Server{Handler: open, ReadHeaderTimeout: 10 * time.Second}
 	failed := make(chan error, 1)
-	chosen := os.Getenv("TUESDAISY_LISTEN")
-	if err := listen(srv, addresses(chosen, name, tailnet.JoinedBefore(login)), name != "", failed); err != nil {
-		return errors.Join(err, srv.Close())
+	leave, err := open(ctx, at.dir, handler, others.pick(handler), failed)
+	if err != nil {
+		return err
 	}
-	leave := func(context.Context) error { return nil }
-	if name != "" {
-		leave = join(ctx, name, login, handler, func() {
-			if chosen == "" {
-				go closeLocal(srv)
-			}
-		})
-	}
-
-	asst.Timers(ctx)
-	asst.Listen(ctx)
-	asst.Track(ctx)
-	asst.Watch(ctx)
-	tick := time.NewTicker(10 * time.Minute)
+	background(ctx, asst)
+	tick := time.NewTicker(tickPeriod)
 	defer tick.Stop()
 	for {
 		asst.Tick(ctx)
 		select {
 		case <-tick.C:
 		case err := <-failed:
-			return errors.Join(err, srv.Close())
+			stop()
+			return errors.Join(err, finish(leave, asst))
 		case <-ctx.Done():
-			shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			err := errors.Join(srv.Shutdown(shutdown), leave(shutdown))
-			asst.Wait()
-			return err
+			return finish(leave, asst)
 		}
 	}
+}
+
+func finish(leave func(context.Context) error, asst *assistant.Assistant) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := leave(ctx)
+	asst.Wait()
+	return err
+}
+
+// open makes the program reachable: for the owner at the local addresses, and for
+// everyone on the tailnet. Then leave ends that.
+func open(ctx context.Context, dir string, owner http.Handler, pick func(tailnet.Caller) http.Handler, failed chan<- error) (leave func(context.Context) error, err error) {
+	name, login := os.Getenv("TUESDAISY_TAILSCALE"), filepath.Join(dir, "tailscale")
+	local := owner
+	if name != "" {
+		local = server.LocalOnly(owner)
+	}
+	srv := &http.Server{Handler: local, ReadHeaderTimeout: 10 * time.Second}
+	chosen := os.Getenv("TUESDAISY_LISTEN")
+	if err := listen(srv, addresses(chosen, name, tailnet.JoinedBefore(login)), name != "", failed); err != nil {
+		return nil, errors.Join(err, srv.Close())
+	}
+	if name == "" {
+		return srv.Shutdown, nil
+	}
+	away := join(ctx, name, login, pick, func() {
+		if chosen == "" {
+			go closeLocal(srv)
+		}
+	})
+	return func(ctx context.Context) error { return errors.Join(srv.Shutdown(ctx), away(ctx)) }, nil
 }

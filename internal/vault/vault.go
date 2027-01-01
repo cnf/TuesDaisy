@@ -4,6 +4,7 @@ package vault
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ var ErrLocked = errors.New("locked")
 type File struct {
 	Path string // in the data folder
 	Key  string // the key file, never in that folder
+	Data string // the whole data folder, if Path is deeper in it
 
 	opened bool          // it was read, or there was none
 	to     age.Recipient // who it is encrypted to, once known
@@ -106,7 +108,7 @@ func (f *File) checkKey() error {
 	if f.Key == "" {
 		return errors.New("there is no place for the key file; set TUESDAISY_KEY_FILE")
 	}
-	inside, err := filepath.Rel(real(filepath.Dir(f.Path)), real(f.Key))
+	inside, err := filepath.Rel(real(cmp.Or(f.Data, filepath.Dir(f.Path))), real(f.Key))
 	if err == nil && filepath.IsLocal(inside) {
 		return errors.New("the key file must be outside the data folder; change TUESDAISY_KEY_FILE")
 	}

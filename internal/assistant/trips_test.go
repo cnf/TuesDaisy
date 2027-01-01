@@ -128,6 +128,19 @@ func TestTripInBrief(t *testing.T) {
 	}
 }
 
+// Someone who lives in two places by turns is on a trip in neither.
+func TestTwoHomes(t *testing.T) {
+	f := withBrief(t)
+	withTowns(t, f)
+	f.do(t, "change_setting", `{"key":"home_town","value":"Ghent, Belgium; Nairn, Scotland"}`)
+	f.keep(t, leakeys, graven)
+	f.eventAt(t, "e1", "Plumber", "Dorp 1, 9820 Merelbeke, Belgium", "2027-06-08 16:00")
+	f.eventAt(t, "e2", "Battlefield", "Visitor Centre, Culloden, Scotland", "2027-06-08 18:00")
+	if got := f.brief(t, 8); strings.Contains(got, "Leakey's") || strings.Contains(got, "Gravensteen") {
+		t.Fatal(got)
+	}
+}
+
 // Without a home town nothing in the calendar but flights goes to the map.
 func TestTripWithoutHome(t *testing.T) {
 	f := withBrief(t)
@@ -180,7 +193,7 @@ func TestTripWhenTheyWriteFirst(t *testing.T) {
 
 func TestHomeTown(t *testing.T) {
 	f := setup(t)
-	for value, want := range map[string]string{"Ghent,  Belgium": "is now Ghent, Belgium", "none": "is now " + notSet, strings.Repeat("x", 101): "at most"} {
+	for value, want := range map[string]string{"Ghent,  Belgium": "is now Ghent, Belgium", "none": "is now " + notSet, " ; ": "is now " + notSet, "Ghent ;Nairobi, Kenya;": "is now Ghent; Nairobi, Kenya", "a;b;c;d": "at most", strings.Repeat("x", 101): "at most"} {
 		if got := f.do(t, "change_setting", `{"key":"home_town","value":"`+value+`"}`); !strings.Contains(got, want) {
 			t.Error(value, got)
 		}

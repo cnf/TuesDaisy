@@ -68,3 +68,7 @@ was forgotten (without its content), the notification keys, the Tailscale login 
 the page. Only those accounts are [encrypted](configuration.md#the-key-file) by Tuesdaisy, and they are not in her
 backups. The number of requests to each service is kept per day for 400
 days, without what was asked, and is not in backups.
+
+**Other people** whom the owner lets in have a folder each under `people`, with a database, accounts and keys of their own.
+Daisy never shows one person's things to another. Whoever runs the machine can still read all of it, and
+the accounts of everyone open with the same key file.

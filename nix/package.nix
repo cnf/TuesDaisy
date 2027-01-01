@@ -13,6 +13,8 @@ buildGoModule {
     fileset = lib.fileset.unions [
       ../go.mod
       ../go.sum
+      ../household.go
+      ../household_test.go
       ../main.go
       ../main_test.go
       ../services.go

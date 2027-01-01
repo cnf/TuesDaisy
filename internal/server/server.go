@@ -45,6 +45,7 @@ type Server struct {
 	Services  func() []Service // shown to the user, as they are now
 
 	Connections *connect.Manager
+	Household   Household // only for the owner
 }
 
 // Handler returns the routes.
@@ -85,6 +86,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/fetches", s.fetches)
 	mux.HandleFunc("GET /api/services", s.services)
 	s.connectionRoutes(mux)
+	s.peopleRoutes(mux)
 	s.placeRoutes(mux)
 	s.importRoutes(mux)
 	s.hereRoutes(mux)

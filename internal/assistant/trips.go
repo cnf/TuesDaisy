@@ -92,10 +92,25 @@ type nearby struct {
 
 // trips looks for places to see near what is in the calendar.
 type trips struct {
-	towns  *townFinder
-	home   string // "" if it is not set
-	homeAt *places.Match
-	open   []store.Place
+	towns *townFinder
+	homes []string // none if it is not set
+	open  []store.Place
+}
+
+// atHome reports whether an event is in or near a town the user lives in.
+func (s *trips) atHome(ctx context.Context, text string, at *places.Match) bool {
+	for _, home := range s.homes {
+		if town, _, _ := strings.Cut(home, ","); names(text, town) {
+			return true
+		}
+		if at == nil {
+			continue
+		}
+		if h := s.towns.find(ctx, home); h != nil && distance(at.Lat, at.Lon, h.Lat, h.Lon) <= usualKm {
+			return true
+		}
+	}
+	return false
 }
 
 // goal is the text that says where an event takes the user, and the town to look
@@ -105,7 +120,7 @@ func (s *trips) goal(e calendar.Event) (text, town string) {
 	if e.Flight.Number != "" {
 		return e.Flight.ToCity, e.Flight.ToCity
 	}
-	if s.home != "" {
+	if len(s.homes) > 0 {
 		town = townOf(e.Location)
 	}
 	return cmp.Or(e.Location, e.Title), town
@@ -113,12 +128,11 @@ func (s *trips) goal(e calendar.Event) (text, town string) {
 
 func (s *trips) near(ctx context.Context, e calendar.Event) (out []nearby) {
 	text, town := s.goal(e)
-	homeTown, _, _ := strings.Cut(s.home, ",")
-	if names(text, homeTown) {
-		return nil
+	if s.atHome(ctx, text, nil) {
+		return nil // without asking the map
 	}
 	at := s.towns.find(ctx, town)
-	if at != nil && s.homeAt != nil && distance(at.Lat, at.Lon, s.homeAt.Lat, s.homeAt.Lon) <= usualKm {
+	if s.atHome(ctx, text, at) {
 		return nil
 	}
 	for _, p := range s.open {
@@ -154,7 +168,10 @@ func (a *Assistant) nearTrips(ctx context.Context, now time.Time) (out []nearby,
 	}
 	search := &trips{towns: &townFinder{client: a.Places, asked: map[string]*places.Match{}}, open: open}
 	if home := current[homeTown]; home != notSet {
-		search.home, search.homeAt = home, search.towns.find(ctx, home)
+		search.homes = strings.Split(home, "; ")
+		for _, one := range search.homes {
+			search.towns.find(ctx, one) // first, as only so many are looked up
+		}
 	}
 	for _, e := range events {
 		for _, n := range search.near(ctx, e) {

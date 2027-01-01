@@ -107,7 +107,9 @@ type Assistant struct {
 	window, overhead atomic.Int64 // tokens the model can take, and of a request without the log
 	windowNext       time.Time    // when to ask again
 
-	dataMu sync.Mutex // guards the count of credits
+	// Purse is set if others share the limits of paid services. See purse.
+	Purse     *Purse
+	purseOnce sync.Once
 
 	importing sync.Mutex // one place of a guide at a time
 

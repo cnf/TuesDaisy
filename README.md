@@ -25,7 +25,8 @@ rest fade, and can search everything that was ever said.
 
 ## What it is not
 
-- **Not for several people.** One Daisy has one owner. Run one each.
+- **Not for strangers.** The owner can [let others in](docs/getting-started.md#let-someone-else-in), each with a Daisy
+  of their own, but whoever runs the machine can read everything on it.
 - **Not a model.** It needs an OpenAI-compatible API that supports tool calls. What Daisy
   sees goes to that model's provider, see [Safety and privacy](docs/safety.md).
 - **Not a hosted service.** Your data stays in one folder on your machine.
