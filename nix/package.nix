@@ -15,7 +15,7 @@ let
         inherit (l) url sha256;
         name = "${l.name}-logo";
       };
-      to = "internal/server/static/logos/${l.name}.svg";
+      to = "internal/server/static/logos/${l.name}${lib.optionalString (!lib.hasInfix "." l.name) ".svg"}";
     in
     if l ? member then
       "unzip -p ${file} ${lib.escapeShellArg l.member} > ${to}"

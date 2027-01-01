@@ -41,5 +41,23 @@
     "url": "https://www.firecrawl.dev/brand/firecrawl-logo.svg",
     "sha256": "eaae76b7227c4b6a694c7575c0c665bd627e373b408b9d1806e0dc876e664289",
     "rules": "https://www.firecrawl.dev/press-brand"
+  },
+  {
+    "name": "transitous",
+    "url": "https://raw.githubusercontent.com/public-transport/transitous/6d51ab1834f831cab50504ab13bb9d5159a2ae4b/website/static/images/logo.svg",
+    "sha256": "bda193069cec4d43b5ac8b73becf5072e9461b417229577c6458035b35d6eee1",
+    "rules": "https://transitous.org/"
+  },
+  {
+    "name": "flightbyte",
+    "url": "https://flightbyte.dev/icon.svg",
+    "sha256": "ddae8d23882675d7a5ee259c3fb44f9f86596b06e934c71cac091442d5e5b9ba",
+    "rules": "https://flightbyte.dev/"
+  },
+  {
+    "name": "photon.png",
+    "url": "https://raw.githubusercontent.com/komoot/photon/1b102def31a5d284da249ddc996fc652d2bb497c/website/photon/static/img/photon_logo.png",
+    "sha256": "80567640a3949b5161be6e8cf901baaa8e7cc1137b5f85e0c55149ede536759a",
+    "rules": "https://github.com/komoot/photon"
   }
 ]

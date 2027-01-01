@@ -76,7 +76,11 @@ func fetch(client *http.Client, l logo) error {
 			return err
 		}
 	}
-	return os.WriteFile(filepath.Join(dir, l.Name+".svg"), data, 0o600)
+	name := l.Name
+	if filepath.Ext(name) == "" {
+		name += ".svg"
+	}
+	return os.WriteFile(filepath.Join(dir, name), data, 0o600)
 }
 
 func unzip(data []byte, name string) ([]byte, error) {

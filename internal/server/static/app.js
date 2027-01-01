@@ -1420,7 +1420,7 @@ function titled(kind, name, logo) {
   const img = make("img", "icon logo");
   img.alt = "";
   img.addEventListener("error", () => img.replaceWith(svg));
-  img.src = `logos/${logo}.svg`;
+  img.src = `logos/${logo.includes(".") ? logo : `${logo}.svg`}`;
   return make("b", "", img, name);
 }
 
@@ -1448,15 +1448,20 @@ function serviceItem(s) {
   }
   const last = s.last_ok ? `last worked ${stampOf(s.last_ok)}` : "";
   li.append(make("span", "address", [serviceCount(s), s.allowance, last].filter(Boolean).join(" · ")));
+  li.append(serviceLinks(s));
+  return li;
+}
+
+// serviceLinks leads to the pages of a service that is set up.
+function serviceLinks(s) {
+  const links = [];
   if (/^https?:\/\//.test(s.dashboard || "")) {
     const here = /^(127\.|\[::1\])|(^|\.)localhost$/.test(new URL(s.dashboard).hostname);
-    const link = make("a", "address", here ? "Dashboard (only on the computer Daisy runs on)" : "Dashboard");
-    link.href = s.dashboard;
-    link.target = "_blank";
-    link.rel = "noreferrer noopener";
-    li.append(link);
+    links.push([here ? "Dashboard (only on the computer Daisy runs on)" : "Dashboard", s.dashboard]);
   }
-  return li;
+  if (s.website) links.push(["Website", s.website]);
+  if (!links.length && s.guide) links.push(["About", s.guide]);
+  return make("span", "address", ...links.flatMap(([text, address], i) => [i ? " \u00b7 " : "", linkTo(text, address)]));
 }
 
 $("services").addEventListener("click", async () => {

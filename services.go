@@ -39,7 +39,7 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 			each.Name = "Google Calendar " + o.Name
 		}
 		if _, ok := o.Writable.(*caldav.Client); ok {
-			each.Name, each.Dashboard, each.Logo = "CalDAV calendar "+o.Name, "", ""
+			each.Name, each.Dashboard, each.Logo, each.Website = "CalDAV calendar "+o.Name, "", "", ""
 		}
 		if o.Direct {
 			each.Detail = "changes you ask for are made at once"
@@ -54,6 +54,9 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 	}
 	return out
 }
+
+// mailSite is where the mail of those with a logo is read.
+var mailSite = map[string]string{"gmail": "https://mail.google.com/", "zoho": "https://mail.zoho.com/"}
 
 // mailLogo is whose logo a mail server gets.
 func mailLogo(address string) string {
@@ -83,7 +86,7 @@ func mailServices(all []*mail.Account) (out []server.Service) {
 		if m.Sorts {
 			when += "; she can sort it and write drafts"
 		}
-		out = append(out, server.Service{ID: connect.MailService + m.Name, Name: "Mail " + m.Name, Logo: mailLogo(m.Server), For: "reading your mail", On: true, Detail: when})
+		out = append(out, server.Service{ID: connect.MailService + m.Name, Name: "Mail " + m.Name, Logo: mailLogo(m.Server), Website: mailSite[mailLogo(m.Server)], Guide: guides + "mail.md", For: "reading your mail", On: true, Detail: when})
 	}
 	return out
 }
@@ -143,12 +146,12 @@ func services(asst *assistant.Assistant) []server.Service {
 		models += ", cleanup: " + tidy
 	}
 	tailscale := os.Getenv("TUESDAISY_TAILSCALE")
-	out := []server.Service{{ID: "model", Name: "Model", For: "Daisy's answers and the cleanup", On: true, Detail: strings.TrimPrefix(modelHost+" · "+models, " · "),
+	out := []server.Service{{ID: "model", Name: "Model", For: "Daisy's answers and the cleanup", On: true, Detail: strings.TrimPrefix(modelHost+" · "+models, " · "), Guide: guides + "configuration.md",
 		Dashboard: modelRoot}} // a router has its own page there
 	links := asst.Connected()
 	feeds := links.Calendars.Names()
 	for _, name := range feeds {
-		out = append(out, server.Service{ID: connect.FeedService + name, Name: "Calendar " + name, For: "reading your calendar", On: true})
+		out = append(out, server.Service{ID: connect.FeedService + name, Name: "Calendar " + name, For: "reading your calendar", On: true, Guide: guides + "calendars.md"})
 	}
 	if len(feeds) == 0 {
 		out = append(out, server.Service{ID: "calendar", Name: "Calendar links", For: "reading your calendars", Where: addCalendar, Guide: guides + "calendars.md#connect-your-calendars"})
@@ -164,12 +167,12 @@ func services(asst *assistant.Assistant) []server.Service {
 		server.Service{ID: "firecrawl", Name: "Firecrawl", Logo: "firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL",
 			Guide: guides + "connections.md#web", Website: "https://docs.firecrawl.dev/contributing/self-host"},
 		dataService(asst.Data),
-		server.Service{ID: server.FlightService, Name: "FlightByte", For: "flight delays and gates", On: asst.Flights != nil,
+		server.Service{ID: server.FlightService, Name: "FlightByte", Logo: "flightbyte", For: "flight delays and gates", On: asst.Flights != nil,
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY", Guide: guides + "connections.md#flights", Website: "https://flightbyte.dev/"},
-		server.Service{ID: "transitous", Name: "Transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
+		server.Service{ID: "transitous", Name: "Transitous", Logo: "transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
 			Guide: guides + "connections.md#trains", Website: "https://transitous.org/"},
 		server.Service{ID: "applemaps", Name: "Apple Maps", For: "importing your guides, when you ask for it", On: true, Guide: guides + "using-daisy.md#import-from-apple-maps", Website: "https://maps.apple.com/"},
-		server.Service{ID: "photon", Name: "Photon", For: "finding places on the map, when you tap Find, she adds one, you have a trip or tell where you are", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
+		server.Service{ID: "photon", Name: "Photon", Logo: "photon.png", For: "finding places on the map, when you tap Find, she adds one, you have a trip or tell where you are", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
 		server.Service{ID: "home", Name: "Home Assistant", Logo: "home-assistant", For: "whether you sleep and are at home", On: asst.Home != nil, Detail: homeHost,
 			Dashboard: homeRoot, Setting: "TUESDAISY_HOME_ASSISTANT_URL", Guide: guides + "connections.md#home-assistant", Website: "https://www.home-assistant.io/"},
 		server.Service{ID: server.PushService, Name: "Notifications", For: "messages to your devices", Guide: guides + "getting-started.md#turn-on-notifications"},
