@@ -1,5 +1,6 @@
 build/
 /dist/
+/internal/server/static/logos/
 .devenv*
 devenv.local.nix
 .warlock/

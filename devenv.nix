@@ -30,7 +30,7 @@ in
 
   tasks = {
     "tuesdaisy:build" = {
-      exec = "go build -o build/tuesdaisy .";
+      exec = "go run ./scripts/logos && go build -o build/tuesdaisy .";
       before = ["devenv:processes:tuesdaisy"];
     };
   };

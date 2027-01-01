@@ -64,3 +64,12 @@ Written in Go, with SQLite and a little plain JavaScript. The tools come from
 ## License
 
 [GNU General Public License, version 3](LICENSE).
+
+## Names and logos
+
+Product names and logos belong to their owners. Daisy is not affiliated with, sponsored by or endorsed by any of
+them. They are shown only to identify external services and sources. Owners who want a logo removed can open an
+issue at https://github.com/cnf/TuesDaisy/issues, and we will remove it.
+
+Logos are not in this repository. `logos.json` lists where each comes from; `go run ./scripts/logos` fetches them
+before a build.

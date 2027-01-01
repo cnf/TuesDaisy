@@ -16,6 +16,7 @@ const (
 type Service struct {
 	ID        string `json:"id"` // what its requests are counted under
 	Name      string `json:"name"`
+	Logo      string `json:"logo,omitempty"` // of who offers it, if its logo may be there
 	For       string `json:"for"`
 	On        bool   `json:"on"`
 	Detail    string `json:"detail,omitempty"`
