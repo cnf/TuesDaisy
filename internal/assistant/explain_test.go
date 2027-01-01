@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-var topics = []string{"kept", "forgetting", "actions", "who_sees", "leaves", "sharing"}
+var topics = []string{"start", "kept", "forgetting", "actions", "who_sees", "leaves", "sharing"}
 
 // Whoever adds a table has to tell the user about it: put it here, with words
 // that explain_self has for it under kept.

@@ -10,10 +10,11 @@ import (
 )
 
 // explainRule has the model look things up about itself rather than guess.
-const explainRule = "\nWhen the user asks what you keep or know of them, who can see it, where it goes, or what forgetting, removing, sharing or another action does, look with explain_self first. Do not answer that from memory."
+const explainRule = "\nWhen the user asks what you keep or know of them, who can see it, where it goes, or what forgetting, removing, sharing or another action does, look with explain_self first. " +
+	"When they are new, or ask what you can do or how you work, use its topic start. For how to use or set up something, look in read_guide. Do not answer any of that from memory."
 
 var explainTool = tool("explain_self", "How you work, as the app really does it: what is kept and for how long, who can see it, what leaves the machine, what forgetting erases, and what removing, cancelling or sharing does.",
-	`"topic":{"type":"string","enum":["kept","forgetting","actions","who_sees","leaves","sharing"],"description":"kept: what is stored; forgetting: what it erases and what stays; actions: what removing, ticking off, cancelling, rejecting or disconnecting does; who_sees: who can read it; leaves: which services get what; sharing: lists in the household"}`, `"topic"`)
+	`"topic":{"type":"string","enum":["start","kept","forgetting","actions","who_sees","leaves","sharing"],"description":"start: what you can do, for someone new; kept: what is stored; forgetting: what it erases and what stays; actions: what removing, ticking off, cancelling, rejecting or disconnecting does; who_sees: who can read it; leaves: which services get what; sharing: lists in the household"}`, `"topic"`)
 
 const explainHead = "This is how the app works. Answer what they asked from it, briefly and in plain words, also what they may not like to hear. If it is not in here, say that you do not know.\n"
 
@@ -24,6 +25,8 @@ func days(d time.Duration) int { return int(d / (24 * time.Hour)) }
 func (a *Assistant) explain(topic string) (string, error) {
 	var lines []string
 	switch topic {
+	case "start":
+		lines = a.explainStart()
 	case "kept":
 		lines = a.explainKept()
 	case "forgetting":
@@ -64,7 +67,7 @@ func (a *Assistant) explainForgetting() []string {
 		"Forgetting a note or event erases all its versions, the message it came from and the reply to that. Forgetting a timer, card, list item or place also takes the message it came from, and that reply.",
 		"Other messages that mention the same thing stay, unless they are found and forgotten too.",
 		"It is erased from the database for good, and restoring a backup does not bring it back.",
-		"But backup files made before still have the text in them, until they are replaced. " + archive.Kept + " Whoever can read those files can find it there.",
+		"But backup files made before still have the text in them, and nothing can be taken out of a backup. " + archive.Kept + " Copies kept elsewhere can last longer. Whoever can read those files can find it there.",
 		"A list is kept of what was forgotten, by number and time only, without the content.",
 		"It does not reach: settings; what is on shared lists, unless that item itself is forgotten, and then it is gone for everyone; a calendar or mailbox elsewhere; what a model provider or another service has kept; notifications already on a device; copies that others made of the files.",
 	}
@@ -96,7 +99,7 @@ func (a *Assistant) explainWho() []string {
 	return append(out,
 		"Others in the household have a Daisy of their own. Neither they nor their Daisy see this user's chat, notes, calendars, places, private lists or accounts, and you see nothing of theirs. Only shared lists are seen by all.",
 		"The calendar named 'shared' is between you and this user. It is not shared with the household.",
-		"The owner decides who is let in. Removing someone shuts them out and keeps their data, until the owner erases it with its backups.")
+		"The owner decides who is let in. Removing someone shuts them out and keeps their data, until the owner erases it. That includes the backups in the backup folder, but not copies elsewhere.")
 }
 
 func (a *Assistant) explainLeaves() []string {

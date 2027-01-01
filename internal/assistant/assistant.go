@@ -111,6 +111,7 @@ type Assistant struct {
 	// user's name in it.
 	Shared *Shared
 	Me     func() string
+	Guest  bool // not the owner, who sets things up
 
 	// Purse is set if others share the limits of paid services. See purse.
 	Purse     *Purse

@@ -88,7 +88,7 @@ their Tailscale login. They open the same address and get a Daisy of their own, 
 - **Shared on purpose:** [lists](using-daisy.md#lists). They show your first name at Tailscale, or the name you gave others here.
 - **Shared:** the model and the other services you set up, and the limits on paid ones. Home Assistant is the owner's only.
 - **Remove** shuts them out at once and keeps their data. Let them in again and it is all back. **Erase** deletes it
-  for good, with its backups.
+  for good, with the backups in the backup folder. Copies elsewhere stay.
 - **You can read their data,** as it is on your machine. See [Safety and privacy](safety.md#what-is-kept).
 
 ## Turn on notifications
