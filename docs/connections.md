@@ -151,6 +151,9 @@ With saving, she can propose to save a mail attachment or a file you added there
 is written until you approve the full path. She saves only into folders that exist, never overwrites, and forgetting
 does not remove a saved file.
 
+She can also put a file from a folder, or one you added, into a mail draft ("attach the lease to that reply"), for a
+mail account where she may write drafts. You approve the draft and send it yourself. About 11 MB fits.
+
 To share a folder in a household, each person connects it with their own login.
 
 A search looks into at most 200 folders, and says when it did not look into all.

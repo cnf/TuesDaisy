@@ -112,6 +112,12 @@ func (a *Assistant) writeMail(id string, m store.MailChange) error {
 	if m.Op == mail.Draft {
 		carry = box.Save
 	}
+	if err := a.readDraft(ctx, &m); err != nil {
+		if errors.Is(err, mail.ErrGone) {
+			return errors.Join(ErrOutdated, a.Store.Outdate(id, a.Now()))
+		}
+		return fmt.Errorf("%w: %w", ErrNotReached, err)
+	}
 	switch err := carry(ctx, m); {
 	case errors.Is(err, mail.ErrGone):
 		return errors.Join(ErrOutdated, a.Store.Outdate(id, a.Now()))

@@ -23,6 +23,8 @@ const (
 	maxFiles    = 10       // in a draft
 	maxFileSize = 15 << 20 // of all together, as sent
 	maxFileName = 120      // characters
+	// MaxAttached is about what fits in a draft, of all files together.
+	MaxAttached = maxFileSize * 3 / 4
 	plainBytes  = "application/octet-stream"
 )
 
@@ -153,6 +155,13 @@ func Bytes(f store.MailFile) int64 {
 func (a *Account) load(c *imapclient.Client, files []store.MailFile) (out [][]byte, err error) {
 	left := maxFileSize
 	for _, f := range files {
+		if f.Data != nil {
+			if left -= len(f.Data) * 4 / 3; left < 0 {
+				return nil, errSize
+			}
+			out = append(out, f.Data)
+			continue
+		}
 		if !slices.Contains(a.Folders, f.Folder) {
 			return nil, fmt.Errorf("%w: %q is no longer among those that may be opened", ErrFolder, f.Folder)
 		}
@@ -201,4 +210,19 @@ func (a *Account) Content(ctx context.Context, files []store.MailFile) (out [][]
 		return err
 	})
 	return out, err
+}
+
+// Fits reports an error if these are too many or too big for one draft.
+func Fits(files []store.MailFile) error {
+	if len(files) > maxFiles {
+		return fmt.Errorf("at most %d files", maxFiles)
+	}
+	var total int64
+	for _, f := range files {
+		total += Bytes(f)
+	}
+	if total > MaxAttached {
+		return errSize
+	}
+	return nil
 }

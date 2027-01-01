@@ -141,3 +141,36 @@ func TestFullAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestDraftWithStoredFile(t *testing.T) {
+	server, files := davtest.New(t)
+	files["lease.pdf"] = "PDF"
+	folder, err := documents.New("papers", server.URL+"/docs", "u", "p", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := setup(t)
+	f.Uploads = t.TempDir()
+	fake, box := mailtest.New(t, "personal")
+	box.Sorts = true
+	f.change(func(c *Connections) { c.Mail, c.Documents = []*mail.Account{box}, []*documents.Folder{folder} })
+	id, err := f.Upload(t.Context(), "photo.png", []byte("PNG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := `{"account":"personal","to":"tom@x.test","subject":"Lease","text":"Here.","files":["file:papers/lease.pdf","` + id + `"]}`
+	if got := f.do(t, "mail_draft", args); !strings.Contains(got, "not done yet") {
+		t.Fatal(got)
+	}
+	p := f.proposals(t)[0]
+	if !strings.Contains(p.Text, "from your folder 'papers': lease.pdf") || !strings.Contains(p.Text, "added to the chat") {
+		t.Fatal(p.Text)
+	}
+	if err := f.Decide(p.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	// Both, as base64.
+	if draft := fake.Raw("Drafts"); !strings.Contains(draft, "UERG") || !strings.Contains(draft, "UE5H") {
+		t.Fatal(draft)
+	}
+}
