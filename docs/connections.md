@@ -133,3 +133,17 @@ at home. It reads the entities you name, once a minute, and never changes anythi
 - **What the model sees:** the latest state of each entity, so it reaches your model
   provider. The address and token do not.
 - **To take it back,** remove the variables and delete the token in Home Assistant.
+
+## Documents
+
+Daisy can find files by name in a folder you connect over WebDAV (Synology, Nextcloud and others). She cannot open,
+change or save files yet. The names, sizes and dates of what she finds go to the model.
+
+1. Turn on WebDAV on the server, over HTTPS. On a Synology: the WebDAV Server package, port 5006.
+2. Best make a user for Daisy that only reaches the folder, read-only.
+3. Under ☰ Connections, "Add a folder": the address of the folder (such as `https://nas.example:5006/documents`),
+   the user and the password.
+
+To share a folder in a household, each person connects it with their own login.
+
+A search looks into at most 200 folders, and says when it did not look into all.

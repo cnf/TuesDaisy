@@ -14,6 +14,9 @@ import (
 func (s *Server) connectionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/connections", s.connections)
 	mux.HandleFunc("POST /api/connections/reset", s.resetConnections)
+	mux.HandleFunc("POST /api/connections/documents", s.saveFolder(false))
+	mux.HandleFunc("PUT /api/connections/documents/{name}", s.saveFolder(true))
+	mux.HandleFunc("DELETE /api/connections/documents/{name}", s.removeFolder)
 	mux.HandleFunc("POST /api/connections/folders", s.mailFolders)
 	mux.HandleFunc("POST /api/connections/mail", s.addMail)
 	mux.HandleFunc("PUT /api/connections/mail/{name}", s.changeMail)
@@ -44,7 +47,7 @@ func connected(w http.ResponseWriter, err error, body any) {
 }
 
 // accountIn reads an account from a request. No error repeats any of it.
-func accountIn[T connect.Mail | connect.Calendar](w http.ResponseWriter, r *http.Request) (in T, ok bool) {
+func accountIn[T connect.Mail | connect.Calendar | connect.Folder](w http.ResponseWriter, r *http.Request) (in T, ok bool) {
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody)).Decode(&in) != nil {
 		fail(w, http.StatusBadRequest, errors.New("that is not an account"))
 		return in, false
@@ -74,7 +77,11 @@ func (s *Server) connections(w http.ResponseWriter, _ *http.Request) {
 	for i, one := range calendars {
 		calendars[i].Problem = cmp.Or(one.Problem, trouble(used[one.Service()]))
 	}
-	out := map[string]any{"mail": all, "calendars": calendars, "locked": errors.Is(problem, connect.ErrLocked)}
+	folders := s.Connections.Documents()
+	for i, one := range folders {
+		folders[i].Problem = cmp.Or(one.Problem, trouble(used[connect.DocumentService+one.Name]))
+	}
+	out := map[string]any{"mail": all, "calendars": calendars, "documents": folders, "locked": errors.Is(problem, connect.ErrLocked)}
 	if problem != nil {
 		out["problem"] = problem.Error()
 	}
@@ -83,6 +90,21 @@ func (s *Server) connections(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) resetConnections(w http.ResponseWriter, _ *http.Request) {
 	connected(w, s.Connections.StartOver(), map[string]string{})
+}
+
+func (s *Server) saveFolder(change bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if in, ok := accountIn[connect.Folder](w, r); ok {
+			if change {
+				in.Name = r.PathValue("name")
+			}
+			connected(w, s.Connections.SaveFolder(r.Context(), in, change), map[string]string{})
+		}
+	}
+}
+
+func (s *Server) removeFolder(w http.ResponseWriter, r *http.Request) {
+	connected(w, s.Connections.RemoveFolder(r.PathValue("name")), map[string]string{})
 }
 
 func (s *Server) mailFolders(w http.ResponseWriter, r *http.Request) {

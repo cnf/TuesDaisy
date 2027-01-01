@@ -71,6 +71,7 @@ var tools = []json.RawMessage{
 // input holds the arguments of any tool.
 type input struct {
 	Query        string          `json:"query"`
+	Path         string          `json:"path"`
 	Topic        string          `json:"topic"`
 	Section      string          `json:"section"`
 	Text         string          `json:"text"`
@@ -152,6 +153,7 @@ type turn struct {
 	readMail         bool
 	mails, mailLists int // opened and asked for
 	sorts            int // changes to mail
+	searches         int // through folders
 	// listed says when all new mail of an account was looked at.
 	listed map[string]time.Time
 	web    []string // addresses that text came from
@@ -225,7 +227,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self", "read_guide":
+	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self", "read_guide", "file_find":
 		return a.lookThrough(ctx, t, name, in)
 	case "show_card":
 		return a.showCard(t, in)

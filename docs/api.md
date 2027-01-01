@@ -53,6 +53,9 @@ The other addresses are in [Getting started](getting-started.md).
 | `POST /api/connections/calendars` | connect a calendar, if it can be read; `secret` is the password, link or key |
 | `PUT /api/connections/calendars/ID` | change one, by its name; without a `secret` it keeps the old one, for the same server and user only |
 | `DELETE /api/connections/calendars/ID` | disconnect it and forget its secret |
+| `POST /api/connections/documents` | connect a folder with a `url`, `user` and `password`, if it can be listed over WebDAV |
+| `PUT /api/connections/documents/ID` | change one, by its name; without a `password` it keeps the old one, for the same address and user only |
+| `DELETE /api/connections/documents/ID` | disconnect it and forget its password |
 | `POST /api/connections/reset` | set a file that cannot be opened aside, and start with none |
 | `GET /api/me` | whether this is the `owner` |
 | `GET /api/people` | who else has a Daisy here, those removed too; this and the next three are for the owner only |

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"tuesdaisy/internal/calendar"
+	"tuesdaisy/internal/documents"
 	"tuesdaisy/internal/mail"
 	"tuesdaisy/internal/store"
 )
@@ -15,6 +16,7 @@ type Connections struct {
 	Calendars *calendar.Feeds // links, which can only be read
 	Outside   []Outside       // calendars on a service, most to write to
 	Mail      []*mail.Account
+	Documents []*documents.Folder // can only be looked through
 }
 
 // Connect uses these from now on, also while the assistant runs. A call that is
