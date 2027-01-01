@@ -208,6 +208,13 @@ func (a *Assistant) approveFile(id string, save store.FileSave) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeFiles)
 	defer cancel()
+	if moved, err := a.moveHeld(ctx, folder, save); moved {
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrNotReached, err)
+		}
+		_, err = a.Store.Approve(id, store.Change{}, a.Now())
+		return err
+	}
 	data, err := a.contents(ctx, save)
 	if err == nil && save.Replace && folder.Full {
 		err = a.replace(ctx, folder, save.Path)
@@ -221,6 +228,7 @@ func (a *Assistant) approveFile(id string, save store.FileSave) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotReached, err)
 	}
+	a.dropHeld(ctx, save.Upload)
 	_, err = a.Store.Approve(id, store.Change{}, a.Now())
 	return err
 }

@@ -167,5 +167,6 @@ A search looks into at most 200 folders, and says when it did not look into all.
 The + beside the message box takes a file, up to 20 MB, and puts a line naming it in your message. Ask her to save it
 in a folder; she cannot read it yet.
 
-Tick "for her own use" on one folder and added files are put there, without a tap. She does not remove them. Without
+Tick "for her own use" on one folder and added or downloaded files are held there, without a tap. Once saved, only
+the saved file is left (what was held goes to `Trash` if it was saved to another folder). Without
 such a folder they are kept by Daisy for a day, and are not in backups. Forgetting the message does not remove a file.

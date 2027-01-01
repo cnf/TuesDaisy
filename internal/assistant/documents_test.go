@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"strings"
 	"testing"
 
@@ -103,7 +104,7 @@ func TestSaveUpload(t *testing.T) {
 	}
 	f.now = f.now.Add(1000 * uploadsLast)
 	f.sweepUploads()
-	if _, err := f.upload(t.Context(), id); err == nil {
+	if _, err := f.upload(t.Context(), id); err == nil { // saved, so not held
 		t.Fatal("still held")
 	}
 }
@@ -211,5 +212,35 @@ func TestDownload(t *testing.T) {
 	seen.sawMail()
 	if seen.refuses("file_download", input{}) == nil {
 		t.Error("downloads after reading mail")
+	}
+}
+
+func TestSavedOnce(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		server, files := davtest.New(t)
+		folder, err := documents.New("mine", server.URL+"/docs", "u", "p", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		folder.Own, folder.Full, folder.Manage, folder.Writable = own, own, own, true
+		f := setup(t)
+		f.Uploads = t.TempDir()
+		f.change(func(c *Connections) { c.Documents = []*documents.Folder{folder} })
+		id, err := f.Upload(t.Context(), "sheet.pdf", []byte("PDF"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := f.do(t, "file_save", `{"folder":"mine","file":"`+id+`"}`)
+		if !own {
+			if err := f.Decide(f.proposals(t)[0].ID, true); err != nil {
+				t.Fatal(got, err)
+			}
+		}
+		if len(files) != 1 || files["sheet.pdf"] != "PDF" {
+			t.Fatal(own, got, files)
+		}
+		if left, _ := os.ReadDir(f.Uploads); len(left) != 0 {
+			t.Fatal(own, "still held", left)
+		}
 	}
 }
