@@ -228,17 +228,19 @@ func (a *Assistant) lookup(ctx context.Context, number, date, from string, limit
 
 // FlightLookups is how many of this month's lookups are used, and how many there are.
 func (a *Assistant) FlightLookups() (used, limit int, err error) {
-	kept, err := a.Store.State(lookupsKey)
+	p := a.purse()
+	kept, err := p.Store.State(lookupsKey)
 	var in string
-	if _, serr := fmt.Sscan(kept, &in, &used); serr != nil || in != a.Now().Format("2006-01") {
+	if _, serr := fmt.Sscan(kept, &in, &used); serr != nil || in != p.Now().Format("2006-01") {
 		used = 0
 	}
 	return used, lookupsAll, err
 }
 
 func (a *Assistant) spend(limit int) error {
-	a.flightMu.Lock()
-	defer a.flightMu.Unlock()
+	p := a.purse()
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	used, _, err := a.FlightLookups()
 	if err != nil {
 		return err
@@ -246,7 +248,7 @@ func (a *Assistant) spend(limit int) error {
 	if used >= limit {
 		return errors.New("this month's flight lookups are used up")
 	}
-	return a.Store.SetState(lookupsKey, fmt.Sprint(a.Now().Format("2006-01"), " ", used+1))
+	return p.Store.SetState(lookupsKey, fmt.Sprint(p.Now().Format("2006-01"), " ", used+1))
 }
 
 func (a *Assistant) flightStatus(ctx context.Context, t *turn, in input) (string, error) {
@@ -258,13 +260,13 @@ func (a *Assistant) flightStatus(ctx context.Context, t *turn, in input) (string
 	}
 	number := strings.ToUpper(strings.ReplaceAll(in.Flight, " ", ""))
 	if s, ok := a.recent(number, in.Start); ok {
-		return flightText(s), nil
+		return flightText(s, a.Now().Location()), nil
 	}
 	s, err := a.lookup(ctx, number, in.Start, in.From, lookupsAll)
 	if err != nil {
 		return "", err
 	}
-	return flightText(s), nil
+	return flightText(s, a.Now().Location()), nil
 }
 
 // recent finds a flight that was just looked up for the calendar.
@@ -279,7 +281,7 @@ func (a *Assistant) recent(number, date string) (flights.Status, bool) {
 	return flights.Status{}, false
 }
 
-func flightText(s flights.Status) string {
+func flightText(s flights.Status, loc *time.Location) string {
 	end := func(verb string, e flights.End) string {
 		text := fmt.Sprintf("%s %s %s %s %s (planned %s, delay %d min)", verb, e.City, e.Airport, e.Date, e.Clock, e.Planned, e.Delay)
 		for _, part := range [][2]string{{"terminal", e.Terminal}, {"gate", e.Gate}, {"belt", e.Belt}} {
@@ -294,7 +296,7 @@ func flightText(s flights.Status) string {
 		state = "cancelled"
 	}
 	text := fmt.Sprintf("%s %s: %s\n%s\n%s\nTimes are local to each airport. Checked %s.", s.Number, s.Airline, state,
-		end("leaves", s.From), end("lands", s.To), s.Checked.Local().Format(stamp))
+		end("leaves", s.From), end("lands", s.To), s.Checked.In(loc).Format(stamp))
 	if len(s.Legs) > 0 {
 		text += " This number flies several legs that day: " + strings.Join(s.Legs, ", ") + ". Give from to pick one."
 	}

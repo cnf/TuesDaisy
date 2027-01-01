@@ -31,7 +31,17 @@ func (a *Assistant) calendarEvents(from, to time.Time) ([]calendar.Event, error)
 	if err != nil {
 		return nil, err
 	}
-	out := append(a.Google.Without(a.Calendars.Events(from, to)), a.Google.Events(from, to)...)
+	links := a.Connected()
+	out := links.Calendars.Events(from, to)
+	for _, o := range links.Outside {
+		out = o.Without(out)
+	}
+	for _, o := range links.Outside {
+		for _, e := range o.Events(from, to) {
+			e.ReadOnly = o.ReadOnly
+			out = append(out, e)
+		}
+	}
 	for _, s := range stored {
 		found, err := calendar.Occurrences(s, from, to)
 		if err != nil {
@@ -45,7 +55,12 @@ func (a *Assistant) calendarEvents(from, to time.Time) ([]calendar.Event, error)
 
 // calendarProblems tells the model what may be missing.
 func (a *Assistant) calendarProblems(now, from, to time.Time) (out string) {
-	for _, problem := range []string{a.Calendars.Problem(now), a.Google.Problem(now, from, to)} {
+	links := a.Connected()
+	problems := []string{links.Calendars.Problem(now)}
+	for _, o := range links.Outside {
+		problems = append(problems, o.Problem(now, from, to))
+	}
+	for _, problem := range problems {
 		if problem != "" {
 			out += problem + "\n"
 		}
@@ -99,6 +114,9 @@ func eventLine(b *strings.Builder, e calendar.Event) {
 	if e.Remind {
 		fmt.Fprintf(b, ", reminder %d min before", e.Lead)
 	}
+	if e.ReadOnly {
+		b.WriteString(", read-only")
+	}
 	b.WriteString("]\n")
 }
 
@@ -122,7 +140,7 @@ func (a *Assistant) agenda(now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(events) == 0 && a.Calendars == nil && a.Google == nil {
+	if links := a.Connected(); len(events) == 0 && links.Calendars == nil && len(links.Outside) == 0 {
 		return "", nil
 	}
 	lines := eventLines(events, agendaLines)
@@ -180,6 +198,9 @@ func checkRepeat(e *store.Event, start time.Time, allDay bool) (err error) {
 	if e.Remind && allDay {
 		return errors.New("a reminder needs an event with a start time")
 	}
+	if !allDay {
+		start = start.In(calendar.ZoneOf(*e))
+	}
 	if e.Repeat != "" {
 		e.Repeat, err = calendar.CleanRule(e.Repeat, start)
 	}
@@ -233,7 +254,11 @@ func without(old store.Event, date string, now time.Time) (series, one store.Eve
 	}
 	series, one = old, old
 	series.ID, series.Created = store.NewID("e"), now.UTC().Truncate(time.Millisecond)
-	series.Skip = strings.TrimPrefix(old.Skip+","+date, ",")
+	skip := date
+	if !found[i].AllDay {
+		skip = found[i].Start.In(calendar.ZoneOf(old)).Format(time.DateOnly)
+	}
+	series.Skip = strings.TrimPrefix(old.Skip+","+skip, ",")
 	one.Repeat, one.Skip = "", ""
 	if found[i].AllDay {
 		one.Start, one.End = date, found[i].End.AddDate(0, 0, -1).Format(time.DateOnly)
@@ -265,6 +290,7 @@ func (a *Assistant) addEvent(t *turn, in input) (alteration, error) {
 	if err := setReminder(&wanted, in.RemindBefore); err != nil {
 		return alteration{}, err
 	}
+	wanted.Zone = zoneName(now.Location())
 	e, err := checkEvent(wanted, now.Location())
 	if err != nil {
 		return alteration{}, err
@@ -281,6 +307,7 @@ func (a *Assistant) addEvent(t *turn, in input) (alteration, error) {
 // edited applies what a model wants different about an event.
 func edited(old store.Event, in input, loc *time.Location) (store.Event, error) {
 	e := old
+	e.Zone = zoneAfter(old, in, loc)
 	if in.Title != "" {
 		e.Title = in.Title
 	}

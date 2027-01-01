@@ -17,6 +17,7 @@ rest fade, and can search everything that was ever said.
   a morning brief.
 - **Works with your calendars.** She reads yours, keeps her own, and can write to a Google
   calendar once you approve.
+- **Reads your mail,** and sorts it and writes drafts, if you let her. She never sends or deletes any.
 - **Looks things up** on the web, and lists every page she opened.
 - **Asks first** where it counts. Changes that a web page could have talked her into wait
   for your tap.
@@ -24,7 +25,8 @@ rest fade, and can search everything that was ever said.
 
 ## What it is not
 
-- **Not for several people.** One Daisy has one owner. Run one each.
+- **Not for strangers.** The owner can [let others in](docs/getting-started.md#let-someone-else-in), each with a Daisy
+  of their own, but whoever runs the machine can read everything on it.
 - **Not a model.** It needs an OpenAI-compatible API that supports tool calls. What Daisy
   sees goes to that model's provider, see [Safety and privacy](docs/safety.md).
 - **Not a hosted service.** Your data stays in one folder on your machine.
@@ -34,6 +36,7 @@ rest fade, and can search everything that was ever said.
 - [Getting started](docs/getting-started.md): run it, and put it on your phone
 - [Using Daisy](docs/using-daisy.md): memory, timers, the brief, cards, approvals
 - [Calendars](docs/calendars.md): yours, hers, and Google
+- [Mail](docs/mail.md)
 - [Web, flights, trains and Home Assistant](docs/connections.md)
 - [Safety and privacy](docs/safety.md): what she may do, and what the model sees
 - [Configuration](docs/configuration.md): all variables, and backups
@@ -52,8 +55,11 @@ Written in Go, with SQLite and a little plain JavaScript. The tools come from
     code-check
 
 `code-check` holds functions to a complexity limit and checks the import rules, see
-[AGENTS.md](AGENTS.md). `devenv up` runs a build with the settings in `devenv.nix`; put
-your own in `devenv.local.nix`.
+[AGENTS.md](AGENTS.md).
+
+`devenv up` runs a Daisy to try things on, at <http://127.0.0.1:8484>. She has her own data and key in
+`build/test-daisy`, no Tailscale and no accounts, and of the secrets in `secretspec.toml` only those in its scope
+`test`. Stop her and run `daisy-reset` to start with a new one. Put settings of your own in `devenv.local.nix`.
 
 ## License
 

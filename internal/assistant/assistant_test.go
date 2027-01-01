@@ -77,13 +77,20 @@ func setup(t *testing.T) *fixture {
 		Store:   db,
 		Archive: &archive.Archive{Store: db, Dir: filepath.Join(dir, "backups"), Journal: filepath.Join(dir, "forget.jsonl")},
 		Chat:    f.chat, Tidy: f.tidy, ContextChars: 10000,
-		Now: func() time.Time { return f.now },
+		Now: func() time.Time { return f.now.In(f.Zone()) },
 	}
 	// Tests that are not about the morning go by without a brief.
 	if err := db.SetSetting("brief_time", "off", "off", f.now, f.now); err != nil {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// change connects other things.
+func (f *fixture) change(with func(*Connections)) {
+	links := *f.Connected()
+	with(&links)
+	f.Connect(links)
 }
 
 func (f *fixture) send(t *testing.T, text string) Exchange {
@@ -546,5 +553,13 @@ func TestNightTick(t *testing.T) {
 	f.Tick(context.Background())
 	if ran(23, 40) {
 		t.Fatal("nothing left to tidy")
+	}
+}
+
+func TestSecretsAreNotLogged(t *testing.T) {
+	f := setup(t)
+	f.send(t, "my password: hunter22")
+	if got := f.texts(t); strings.Contains(got, "hunter22") || !strings.Contains(got, "<password censored>") {
+		t.Fatal(got)
 	}
 }

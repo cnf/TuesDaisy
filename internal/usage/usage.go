@@ -32,6 +32,14 @@ func (m *Meter) Transport(service string, fine ...int) http.RoundTripper {
 	return transport{m, service, fine}
 }
 
+// Note counts something that does not go over HTTP. The problem is in our own
+// words, or empty.
+func (m *Meter) Note(service, problem string) {
+	if err := m.Store.CountRequest(service, m.Now(), problem == "", problem); err != nil {
+		log.Printf("usage: %v", err)
+	}
+}
+
 func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	res, err := http.DefaultTransport.RoundTrip(req)
 	now := t.meter.Now()

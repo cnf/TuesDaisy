@@ -85,8 +85,11 @@ func eventKey(e calendar.Event) string {
 
 // eventFor finds the event a card stands for. It is nil if that is gone.
 func (a *Assistant) eventFor(c store.Card, loc *time.Location) (*calendar.Event, error) {
-	if e, ok := a.Google.Event(c.Event, loc); ok {
-		return &e, nil
+	links := a.Connected()
+	for _, o := range links.Outside {
+		if e, ok := o.Event(c.Event, loc); ok {
+			return &e, nil
+		}
 	}
 	live, err := a.Store.LiveEvents()
 	if err != nil {
@@ -109,7 +112,7 @@ func (a *Assistant) eventFor(c store.Card, loc *time.Location) (*calendar.Event,
 		}
 	}
 	at := c.At.In(loc)
-	for _, e := range a.Calendars.Events(at, at.Add(time.Minute)) {
+	for _, e := range links.Calendars.Events(at, at.Add(time.Minute)) {
 		if eventKey(e) == c.Event {
 			return &e, nil
 		}
@@ -153,7 +156,7 @@ func (a *Assistant) ownCards(now time.Time) ([]Card, error) {
 }
 
 // cardLines tells the model which of its cards are up.
-func cardLines(cards []Card) string {
+func cardLines(cards []Card, loc *time.Location) string {
 	if len(cards) == 0 {
 		return ""
 	}
@@ -168,9 +171,9 @@ func cardLines(cards []Card) string {
 			b.WriteString(" " + tripText(*c.Trip))
 		}
 		if !c.AsOf.IsZero() {
-			b.WriteString(" (as of " + c.AsOf.Local().Format(stamp) + ")")
+			b.WriteString(" (as of " + c.AsOf.In(loc).Format(stamp) + ")")
 		}
-		b.WriteString(", until " + c.Expires.Local().Format(stamp) + "\n")
+		b.WriteString(", until " + c.Expires.In(loc).Format(stamp) + "\n")
 	}
 	return b.String()
 }

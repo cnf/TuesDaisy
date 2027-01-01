@@ -107,6 +107,18 @@ func TestModelFailureKeepsUserMessage(t *testing.T) {
 	if n, _ := s.Store.Count(); n != 1 {
 		t.Fatal("messages:", n)
 	}
+	var list struct {
+		Waiting struct{ Unanswered string }
+	}
+	if err := json.Unmarshal(do(h, "GET", "/api/messages", "").Body.Bytes(), &list); err != nil || list.Waiting.Unanswered == "" {
+		t.Fatal(list, err)
+	}
+	if w := do(h, "POST", "/api/messages/"+list.Waiting.Unanswered+"/retry", ""); w.Code != 502 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := do(h, "POST", "/api/messages/other/retry", ""); w.Code != 409 {
+		t.Fatal(w.Code, w.Body)
+	}
 }
 
 func TestWindow(t *testing.T) {

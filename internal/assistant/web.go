@@ -28,11 +28,18 @@ var fetchPage = tool("fetch_page", "Read a web page. Only addresses the user wro
 
 // toolset is what the model may call, given what is configured.
 func (a *Assistant) toolset() []json.RawMessage {
+	links := a.Connected()
 	out := tools[:len(tools):len(tools)]
-	if a.Google != nil {
+	if len(links.Outside) > 0 {
+		names := `"enum":["own","shared"`
+		for _, o := range links.Outside {
+			if !o.ReadOnly {
+				names += `,"` + o.Name + `"`
+			}
+		}
 		out = slices.Clone(out)
 		for i := range out {
-			out[i] = bytes.ReplaceAll(out[i], []byte(`"enum":["own","shared"]`), []byte(`"enum":["own","shared","google"]`))
+			out[i] = bytes.ReplaceAll(out[i], []byte(`"enum":["own","shared"]`), []byte(names+"]"))
 		}
 	}
 	if a.Web.CanSearch() {
@@ -40,6 +47,9 @@ func (a *Assistant) toolset() []json.RawMessage {
 	}
 	if a.Web.CanFetch() {
 		out = append(out, fetchPage)
+	}
+	if len(links.Mail) > 0 {
+		out = append(out, mailTools(links.Mail)...)
 	}
 	if a.Flights != nil {
 		out = append(out, flightTool)

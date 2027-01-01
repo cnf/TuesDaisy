@@ -78,8 +78,20 @@ the Nix options: those end up in the world-readable store.
 }
 ```
 
-`inputs` has to reach the module, through `specialArgs`. The service runs as a user of its
-own, with its data and backups in `/var/lib/tuesdaisy`.
+`inputs` has to reach the module, through `specialArgs`. The service runs as the user
+`tuesdaisy`, with its data and backups in `/var/lib/tuesdaisy`, and the
+[key](../docs/configuration.md#the-key-file) to the accounts you connect on the page in `/var/lib/tuesdaisy-key`.
+
+To keep the data somewhere else, such as on a ZFS dataset, set `dataDir`. Create that folder yourself and give it to
+her, once the user exists:
+
+```
+chown -R tuesdaisy:tuesdaisy /pool/apps/tuesdaisy
+chmod 700 /pool/apps/tuesdaisy
+```
+
+If the folder is missing or not hers, the service does not start. Backups go in it too, so have the dataset
+backed up elsewhere. The key stays in `/var/lib/tuesdaisy-key`.
 
 ## Options
 
@@ -92,13 +104,14 @@ Under `services.tuesdaisy`:
 | `modelUrl` | required | OpenAI-compatible API, ending in `/v1` |
 | `model` | required | model name |
 | `cleanupModel` | the same model | does the nightly cleanup |
-| `listen` | `[ "127.0.0.1:8484" ]` | addresses without sign-in; keep them local |
+| `listen` | `[ ]` | addresses without sign-in; keep them local. If empty, `127.0.0.1:8484` until Tailscale has worked |
 | `tailscale` | `null` | machine name on your tailnet |
-| `firecrawlUrl` | `null` | for reading pages |
-| `googleCalendar` | `null` | ID of the calendar to write to |
+| `firecrawlUrl` | `null` | reads pages instead of the built-in reader |
+| `configFile` | `null` | for [Alexandria](../docs/connections.md#alexandria) |
 | `homeAssistant.url`, `.sleep`, `.person` | `null` | |
 | `environment` | `{ }` | any other variable |
 | `environmentFile` | `null` | file with secrets |
+| `dataDir` | `/var/lib/tuesdaisy` | NixOS only |
 | `backupDir` | next to the database | home-manager only |
 | `secretspec.enable` | `false` | home-manager only |
 | `secretspec.file`, `.provider`, `.profile`, `.package` | package's, `keyring`, `default` | home-manager only |

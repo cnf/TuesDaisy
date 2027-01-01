@@ -23,8 +23,10 @@ const (
 	stillUp, alreadyUp = "still_up", "already_up"
 )
 
-const briefTask = "Do the morning brief. Look at today's calendar, open matters and timers, and at the weather if you can look it up and know where they are. " +
+const briefTask = "Do the morning brief. Look at today's calendar, what is overdue or due today on the user's lists, open matters and timers, and at the weather if you can look it up and know where they are: elsewhere by the calendar or what they said, else in home_town. " +
+	"Of the places they want to see, bring up only those listed for this brief, if any; do not look for more. " +
 	"For a calendar entry that asks for several moments today, such as every 3 hours, set a reminder for each that is still to come and not already set. " +
+	"Leave out things on a list that have no day. " +
 	"Events that have a reminder need none. Put up a card for the weather if you looked it up. " +
 	"Then say in a few lines what matters today, and leave out what does not."
 
@@ -132,7 +134,7 @@ func (a *Assistant) dawn(now time.Time) (out dawn, err error) {
 func (a *Assistant) settle(d dawn, t *turn) error {
 	date := d.at.Format(time.DateOnly)
 	if t.brief {
-		return a.Store.SetState(briefedOn, date)
+		return errors.Join(a.mailTold(t), a.tripsTold(t), a.Store.SetState(briefedOn, date))
 	}
 	if d.ask {
 		return a.Store.SetState(askedOn, date)
@@ -140,7 +142,7 @@ func (a *Assistant) settle(d dawn, t *turn) error {
 	return nil
 }
 
-func (a *Assistant) sleepStatus(t *turn, status string) (string, error) {
+func (a *Assistant) sleepStatus(ctx context.Context, t *turn, status string) (string, error) {
 	if status != stillUp && status != alreadyUp {
 		return "", fmt.Errorf("status is %s or %s", stillUp, alreadyUp)
 	}
@@ -157,7 +159,11 @@ func (a *Assistant) sleepStatus(t *turn, status string) (string, error) {
 		return "noted; leave the morning brief for " + at.Format("15:04"), nil
 	}
 	t.brief = true
-	return "noted. " + briefTask, nil
+	lines := ""
+	if t.near == nil {
+		lines, t.near = a.tripLines(ctx, now)
+	}
+	return "noted. " + briefTask + "\n" + lines, nil
 }
 
 // runBrief sends the morning brief when it is due.
@@ -189,11 +195,12 @@ func (a *Assistant) dueBrief(ctx context.Context) (*store.Message, error) {
 	}
 	// The ID is the source of the timers and cards it sets up, also in a retry.
 	record := store.Trigger{ID: "tbrief" + at.Format("20060102"), Kind: "check", Text: "Morning brief", At: due.UTC(), Created: due.UTC(), Status: store.Done, Event: briefKind}
-	messages, t, err := a.prompt(now, &store.Trigger{ID: record.ID, Kind: briefKind, Text: briefTask}, "")
+	lines, near := a.tripLines(ctx, now)
+	messages, t, err := a.prompt(now, &store.Trigger{ID: record.ID, Kind: briefKind, Text: briefTask + "\n" + lines}, "")
 	if err != nil {
 		return nil, err
 	}
-	t.current, t.due, t.unattended, t.readWeb, t.brief = record.ID, record.ID, true, true, true
+	t.current, t.due, t.unattended, t.readWeb, t.brief, t.near = record.ID, record.ID, true, true, true, near
 	limited, cancel := context.WithTimeout(ctx, replyTimeout)
 	defer cancel()
 	var forgot Forgotten
@@ -209,6 +216,9 @@ func (a *Assistant) dueBrief(ctx context.Context) (*store.Message, error) {
 		record.Status, text = store.Failed, "I could not do the morning brief: the model did not answer."
 	}
 	a.briefTries, a.briefRetry = 0, time.Time{}
+	if failed == nil {
+		failed = errors.Join(a.mailTold(t), a.tripsTold(t))
+	}
 	sent, err := a.Store.AppendReply(briefMark+text+t.notice(), by, a.Now())
 	if err != nil {
 		return nil, errors.Join(failed, err)

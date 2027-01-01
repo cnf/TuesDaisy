@@ -14,6 +14,7 @@ const (
 	Approved = "approved"
 	Rejected = "rejected"
 	Outdated = "outdated" // approved, but what it was about had changed
+	Direct   = "direct"   // done at once, as the user has allowed for that calendar
 )
 
 // Proposal is a change that waits for the user's word. It stays on record.
@@ -36,7 +37,7 @@ func (p Proposal) Content() (c Change, err error) {
 	return c, nil
 }
 
-// touches lists the notes and events that the change adds or retires.
+// touches lists the notes, events, list items and places that the change is about.
 func (c Change) touches() (ids []string) {
 	for _, n := range c.Add {
 		ids = append(ids, n.ID)
@@ -46,6 +47,24 @@ func (c Change) touches() (ids []string) {
 	}
 	for _, r := range slices.Concat(c.Retire, c.RetireEvents) {
 		ids = append(ids, r.ID)
+	}
+	for _, t := range c.AddTodos {
+		ids = append(ids, t.ID)
+	}
+	for _, e := range c.EditTodos {
+		ids = append(ids, e.Was.ID)
+	}
+	for _, p := range c.AddPlaces {
+		ids = append(ids, p.ID)
+	}
+	for _, e := range c.EditPlaces {
+		ids = append(ids, e.Was.ID)
+	}
+	for _, t := range c.DropTodos {
+		ids = append(ids, t.ID)
+	}
+	if c.Shared != nil {
+		ids = append(ids, c.Shared.touches()...)
 	}
 	return ids
 }
@@ -92,6 +111,12 @@ func (s *Store) Outdate(id string, now time.Time) error {
 	return err
 }
 
+// MarkDirect records that a change was made without asking.
+func (s *Store) MarkDirect(id string, now time.Time) error {
+	_, err := decide(s.db, id, Direct, now)
+	return err
+}
+
 // Approve carries out a pending proposal, all or nothing, and returns its new
 // state: Approved, Outdated if a note or event it was to replace is no longer
 // there as it was, or "" if it was not pending.
@@ -118,7 +143,8 @@ func (s *Store) Approve(id string, c Change, now time.Time) (status string, err 
 	return status, err
 }
 
-// unchanged reports whether everything that a change retires is still in force.
+// unchanged reports whether everything that a change retires is still in force, and
+// every list item and place it edits as it was.
 func unchanged(tx *sql.Tx, c Change) (bool, error) {
 	for query, list := range map[string][]Retirement{
 		"SELECT COUNT(*) FROM notes WHERE id = ? AND retired = 0":  c.Retire,
@@ -131,5 +157,10 @@ func unchanged(tx *sql.Tx, c Change) (bool, error) {
 			}
 		}
 	}
-	return true, nil
+	for _, e := range c.EditTodos {
+		if ok, err := asItWas(tx, e.Was); err != nil || !ok {
+			return false, err
+		}
+	}
+	return placesAsWere(tx, c)
 }

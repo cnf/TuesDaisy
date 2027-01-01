@@ -21,6 +21,9 @@ type Service struct {
 	Detail    string `json:"detail,omitempty"`
 	Dashboard string `json:"dashboard,omitempty"`
 	Setting   string `json:"setting,omitempty"` // variable that sets it up
+	Where     string `json:"where,omitempty"`   // or how to do so on the page
+	Guide     string `json:"guide,omitempty"`   // address of how to set it up
+	Website   string `json:"website,omitempty"` // of who offers it, to sign up
 	Uncounted bool   `json:"uncounted,omitempty"`
 }
 
@@ -42,7 +45,7 @@ func (s *Server) services(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	out := []serviceState{}
-	for _, one := range s.Services {
+	for _, one := range s.Services() {
 		u := used[one.ID]
 		state := serviceState{Service: one, Today: u.Today, Month: u.Month, Failed: u.Failed, LastOK: u.OK, LastBad: u.Bad, Problem: u.Problem}
 		if err := s.more(&state); err != nil {

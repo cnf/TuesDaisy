@@ -27,11 +27,11 @@ func clock(minute int) string { return fmt.Sprintf("%02d:%02d", minute/60%24, mi
 func (n night) contains(t time.Time) bool { return (minuteOf(t)-n.start+day)%day < n.length }
 
 // usualNight takes the typical start and length of the nights seen in the times
-// of the user's messages (oldest first).
+// of the user's messages (oldest first), on their clock.
 func usualNight(times []time.Time) night {
 	var starts, lengths []int
 	for i := 1; i < len(times); i++ {
-		from, to := times[i-1].Local(), times[i].Local()
+		from, to := times[i-1], times[i]
 		gap := to.Sub(from)
 		if gap < shortNight || gap > longNight {
 			continue
@@ -63,7 +63,7 @@ func (a *Assistant) night(now time.Time) (night, error) {
 	var times []time.Time
 	for _, m := range messages {
 		if m.Role == "user" && !m.At.After(now) {
-			times = append(times, m.At)
+			times = append(times, m.At.In(now.Location()))
 		}
 	}
 	return usualNight(times), nil

@@ -49,6 +49,16 @@ func CleanRule(rule string, start time.Time) (string, error) {
 	return rule, nil
 }
 
+// ZoneOf is the time zone in which an event of ours repeats.
+func ZoneOf(s store.Event) *time.Location {
+	if s.Zone != "" {
+		if loc, err := time.LoadLocation(s.Zone); err == nil {
+			return loc
+		}
+	}
+	return time.Local
+}
+
 // Occurrences lists when one of our own events takes place within [from, to).
 func Occurrences(s store.Event, from, to time.Time) ([]Event, error) {
 	loc := from.Location()
@@ -62,7 +72,11 @@ func Occurrences(s store.Event, from, to time.Time) ([]Event, error) {
 		}
 		return nil, nil
 	}
-	rule, err := parseRule(s.Repeat, e.Start)
+	zone := loc // a whole day is one wherever the user is
+	if !e.AllDay {
+		zone = ZoneOf(s)
+	}
+	rule, err := parseRule(s.Repeat, e.Start.In(zone))
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +90,7 @@ func Occurrences(s store.Event, from, to time.Time) ([]Event, error) {
 		if e.AllDay {
 			one.End = one.Start.AddDate(0, 0, days)
 		}
-		if one.Overlaps(from, to) && !slices.Contains(skip, one.Start.Format(time.DateOnly)) {
+		if one.Overlaps(from, to) && !slices.Contains(skip, at.In(zone).Format(time.DateOnly)) {
 			out = append(out, one)
 		}
 	}

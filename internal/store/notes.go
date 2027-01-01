@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -47,16 +48,71 @@ type Change struct {
 	// AddEvents and RetireEvents do the same for calendar entries.
 	AddEvents    []Event
 	RetireEvents []Retirement
+	AddTodos     []Todo      `json:",omitempty"`
+	EditTodos    []TodoEdit  `json:",omitempty"`
+	DropTodos    []Todo      `json:",omitempty"` // go elsewhere, if still as they were
+	AddLists     []List      `json:",omitempty"`
+	Shared       *Change     `json:",omitempty"` // to the household's store, not this one
+	AddPlaces    []Place     `json:",omitempty"`
+	EditPlaces   []PlaceEdit `json:",omitempty"`
 	Cleanup      *Cleanup
-	Remote       *Remote `json:",omitempty"`
+	Remote       *Remote     `json:",omitempty"`
+	Mail         *MailChange `json:",omitempty"`
+	Data         *DataCall   `json:",omitempty"`
+}
+
+// DataCall is a request for data that costs something. Like Remote it is only
+// kept here, in a proposal.
+type DataCall struct {
+	Provider, Capability string
+	Options              json.RawMessage
+	Credits              int // the price that was shown
+	PerRecord, Unpriced  bool
+}
+
+// MailChange sorts messages in a mailbox, or adds a draft. Like Remote it is only kept here, in a
+// proposal.
+type MailChange struct {
+	Account, Op string
+	Folder      string // where they are
+	Validity    uint32 // UIDs count only as long as the folder has this
+	UIDs        []uint32
+	Target      string     // where they go, if anywhere
+	New         bool       // Target is to be made
+	Draft       *MailDraft `json:",omitempty"` // to be saved; then only Account and Op are set besides
+}
+
+// MailDraft is a mail that the user may send.
+type MailDraft struct {
+	To, Cc        []Person
+	Subject, Text string
+	Refers        []string   // the messages it follows, the one it answers last
+	Files         []MailFile `json:",omitempty"`
+}
+
+// MailFile is an attachment of a mail that is there, to be copied.
+type MailFile struct {
+	Folder     string
+	Validity   uint32 // as in MailChange
+	UID        uint32
+	Path       []int // of the part in that mail
+	Name, Kind string
+	Encoding   string
+	Size       uint32 // as sent
+}
+
+// Person is someone with a mail address.
+type Person struct {
+	Name, Address string
 }
 
 // Remote is a change to an event in a calendar outside the database. It is only
 // kept here, in a proposal; Apply refuses it.
 type Remote struct {
-	Op   string // "add", "change" or "remove"
-	ID   string
-	ETag string // the version it was proposed for
+	Calendar string `json:",omitempty"` // its name; older ones have none, there was only "google"
+	Op       string // "add", "change" or "remove"
+	ID       string
+	ETag     string // the version it was proposed for
 	// What a change leaves alone is nil or empty. Start and End are as in Event.
 	Title, Location *string
 	Start, End      string
@@ -74,6 +130,9 @@ type Snapshot struct {
 	Settings []Setting
 	Wakings  []Waking
 	Signals  []Signal
+	Todos    []Todo
+	Lists    []List
+	Places   []Place
 	// Proposals and what became of them.
 	Proposals []Proposal
 	Cleanups  []Cleanup
@@ -131,7 +190,7 @@ func (s *Store) Apply(c Change, now time.Time) error {
 }
 
 func apply(tx *sql.Tx, c Change, now time.Time) error {
-	if c.Remote != nil {
+	if c.Remote != nil || c.Mail != nil || c.Data != nil || c.Shared != nil {
 		return errors.New("that change is not one to the database")
 	}
 	for _, n := range c.Add {
@@ -155,6 +214,9 @@ func apply(tx *sql.Tx, c Change, now time.Time) error {
 		if _, err := putEvent(tx, e); err != nil {
 			return err
 		}
+	}
+	if err := errors.Join(applyTodos(tx, c), applyPlaces(tx, c)); err != nil {
+		return err
 	}
 	if c.Cleanup != nil {
 		return putCleanup(tx, *c.Cleanup)
@@ -246,6 +308,15 @@ func (s *Store) Snapshot() (out Snapshot, err error) {
 	if out.Signals, err = s.Signals(time.Time{}); err != nil {
 		return out, err
 	}
+	if out.Todos, err = s.Todos(); err != nil {
+		return out, err
+	}
+	if out.Lists, err = s.Lists(); err != nil {
+		return out, err
+	}
+	if out.Places, err = s.Places(); err != nil {
+		return out, err
+	}
 	if out.Proposals, err = s.Proposals(); err != nil {
 		return out, err
 	}
@@ -271,7 +342,7 @@ func (s *Store) Load(snap Snapshot) error {
 // fill writes a snapshot into an empty database.
 func fill(tx *sql.Tx, snap Snapshot) error {
 	var n int
-	if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers)").Scan(&n); err != nil {
+	if err := tx.QueryRow("SELECT (SELECT COUNT(*) FROM messages) + (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM triggers) + (SELECT COUNT(*) FROM todos) + (SELECT COUNT(*) FROM places) + (SELECT COUNT(*) FROM lists)").Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
@@ -322,8 +393,8 @@ func fill(tx *sql.Tx, snap Snapshot) error {
 	return nil
 }
 
-// fillHabits writes the settings, what is known of the user's days, and the
-// proposals.
+// fillHabits writes the settings, what is known of the user's days, the proposals
+// and the lists.
 func fillHabits(tx *sql.Tx, snap Snapshot) error {
 	for _, one := range snap.Settings {
 		if err := putSetting(tx, one); err != nil {
@@ -345,7 +416,7 @@ func fillHabits(tx *sql.Tx, snap Snapshot) error {
 			return fmt.Errorf("proposal %s: %w", p.ID, err)
 		}
 	}
-	return nil
+	return errors.Join(fillLists(tx, snap), fillTodos(tx, snap), fillPlaces(tx, snap))
 }
 
 // Related expands IDs to everything that forgetting them must remove. A message
@@ -376,9 +447,15 @@ func (s *Store) Related(ids []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Versions of one note or event form a group.
-	type item struct{ id, source, group string }
-	var items []item
+	todos, err := s.Todos()
+	if err != nil {
+		return nil, err
+	}
+	places, err := s.Places()
+	if err != nil {
+		return nil, err
+	}
+	items := single(triggers, cards, wakings, todos, places)
 	next := map[string]string{}
 	for _, n := range notes {
 		next[n.ID] = n.ReplacedBy
@@ -388,22 +465,13 @@ func (s *Store) Related(ids []string) ([]string, error) {
 		for next[newest] != "" {
 			newest = next[newest]
 		}
-		items = append(items, item{n.ID, n.Source, newest})
+		items = append(items, tied{n.ID, n.Source, newest})
 	}
 	for _, e := range events {
-		items = append(items, item{e.ID, e.Source, Series(e.UID)})
+		items = append(items, tied{e.ID, e.Source, Series(e.UID)})
 		if asked[e.UID] {
 			asked[Series(e.UID)] = true
 		}
-	}
-	for _, t := range triggers {
-		items = append(items, item{t.ID, t.Source, t.ID})
-	}
-	for _, c := range cards {
-		items = append(items, item{c.ID, c.Source, c.ID})
-	}
-	for _, w := range wakings {
-		items = append(items, item{w.ID, w.Source, w.ID})
 	}
 	found := map[string]bool{}
 	for _, id := range ids {
@@ -519,12 +587,12 @@ func (s *Store) has(id string) (bool, error) {
 	return n > 0, err
 }
 
-// Delete removes messages, notes, events, fetches, timers and cards and scrubs them from the database files.
+// Delete removes messages, notes, events, fetches, timers, cards and list items and scrubs them from the database files.
 func (s *Store) Delete(ids ...string) error {
 	var removed int64
 	err := s.transaction(func(tx *sql.Tx) error {
 		for _, id := range ids {
-			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM choices WHERE source = ?", "DELETE FROM wakings WHERE id = ?", "DELETE FROM signals WHERE id = ?", "DELETE FROM proposals WHERE id = ?"} {
+			for _, q := range []string{"DELETE FROM messages WHERE id = ?", "DELETE FROM notes WHERE id = ?", "DELETE FROM events WHERE id = ?", "DELETE FROM fetches WHERE id = ?", "DELETE FROM triggers WHERE id = ?", "DELETE FROM cards WHERE id = ?", "DELETE FROM choices WHERE source = ?", "DELETE FROM wakings WHERE id = ?", "DELETE FROM signals WHERE id = ?", "DELETE FROM proposals WHERE id = ?", "DELETE FROM todos WHERE id = ?", "DELETE FROM places WHERE id = ?"} {
 				res, err := tx.Exec(q, id)
 				if err != nil {
 					return err

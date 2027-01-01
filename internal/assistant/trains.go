@@ -18,7 +18,7 @@ const (
 	afterTrip        = time.Hour // a train can be late
 )
 
-var trainTool = tool("train_search", "Find train journeys between two stations, in many countries. Name the station rather than the town if there are several. What is found goes on the user's screen by itself, in place of an earlier search, for them to pick one, which becomes a ticket. If they tell you which one instead, pass its id to show_card as trip.",
+var trainTool = tool("train_search", "Find train journeys between two stations, in many countries. Name the station rather than the town if there are several. What is found goes in the panel by itself, in place of an earlier search, for them to pick one, which becomes a ticket. If they tell you which one instead, pass its id to show_card as trip.",
 	`"from":{"type":"string","description":"station"},"to":{"type":"string","description":"station"},`+
 		`"start":{"type":"string","description":"yyyy-mm-dd HH:MM on the clock there: leave at this time or later; omit for now"},`+
 		`"arrive":{"type":"boolean","description":"true if start is when to be there instead"}`, `"from","to"`)
@@ -51,7 +51,7 @@ func (a *Assistant) trainSearch(ctx context.Context, t *turn, in input) (string,
 	if c == nil {
 		return "all trains found have left; search for a later time", nil
 	}
-	return c.lines() + "The user now sees these on screen, with all details, and can pick one there. If you would take one, mark it with suggest_option first. Do not list them again: say in a line or two which you would take and why. Times are local to each station.", nil
+	return c.lines() + "The user now sees these in the panel, with all details, and can pick one there. If you would take one, mark it with suggest_option first. Do not list them again: say in a line or two which you would take and why. Times are local to each station.", nil
 }
 
 func tripText(j trains.Journey) string {

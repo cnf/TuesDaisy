@@ -23,6 +23,7 @@ type Message struct {
 	Content string    `json:"content"`
 	At      time.Time `json:"at"`
 	Model   string    `json:"model,omitempty"` // who wrote a reply, as reported
+	List    string    `json:"list,omitempty"`  // results shown with a reply, as JSON
 }
 
 const schema = `
@@ -32,7 +33,8 @@ CREATE TABLE IF NOT EXISTS messages (
 	role    TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
 	content TEXT NOT NULL,
 	at      INTEGER NOT NULL,
-	model   TEXT NOT NULL DEFAULT ''
+	model   TEXT NOT NULL DEFAULT '',
+	list    TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS messages_at ON messages (at, id);
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5 (
@@ -101,6 +103,40 @@ CREATE TABLE IF NOT EXISTS triggers (
 	result   TEXT NOT NULL DEFAULT '',
 	attempts INTEGER NOT NULL DEFAULT 0,
 	event    TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS todos (
+	n       INTEGER PRIMARY KEY,
+	id      TEXT NOT NULL UNIQUE,
+	list    TEXT NOT NULL,
+	text    TEXT NOT NULL,
+	due     TEXT NOT NULL,
+	created INTEGER NOT NULL,
+	source  TEXT NOT NULL,
+	done    INTEGER NOT NULL,
+	removed INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lists (
+	n       INTEGER PRIMARY KEY,
+	name    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+	author  TEXT NOT NULL,
+	created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS places (
+	n       INTEGER PRIMARY KEY,
+	id      TEXT NOT NULL UNIQUE,
+	name    TEXT NOT NULL,
+	kind    TEXT NOT NULL,
+	address TEXT NOT NULL,
+	area    TEXT NOT NULL,
+	country TEXT NOT NULL,
+	lat     REAL NOT NULL,
+	lon     REAL NOT NULL,
+	tags    TEXT NOT NULL,
+	notes   TEXT NOT NULL,
+	link    TEXT NOT NULL,
+	visited TEXT NOT NULL,
+	created INTEGER NOT NULL,
+	source  TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS subscriptions (
 	endpoint TEXT PRIMARY KEY,
@@ -195,7 +231,7 @@ CREATE TABLE IF NOT EXISTS cleanups (
 );
 `
 
-const columns = "m.id, m.role, m.content, m.at, m.model"
+const columns = "m.id, m.role, m.content, m.at, m.model, m.list"
 
 // Store is the log database.
 type Store struct {
@@ -233,11 +269,15 @@ func Open(path string) (*Store, error) {
 func migrate(db *sql.DB) error {
 	for _, c := range []struct{ table, column, definition string }{
 		{"messages", "model", "TEXT NOT NULL DEFAULT ''"},
+		{"messages", "list", "TEXT NOT NULL DEFAULT ''"},
 		{"events", "repeats", "TEXT NOT NULL DEFAULT ''"},
 		{"events", "skips", "TEXT NOT NULL DEFAULT ''"},
 		{"events", "remind", "INTEGER NOT NULL DEFAULT 0"},
 		{"events", "lead", "INTEGER NOT NULL DEFAULT 0"},
+		{"events", "zone", "TEXT NOT NULL DEFAULT ''"},
 		{"triggers", "event", "TEXT NOT NULL DEFAULT ''"},
+		{"todos", "author", "TEXT NOT NULL DEFAULT ''"},
+		{"todos", "closer", "TEXT NOT NULL DEFAULT ''"},
 		{"cards", "sky", "TEXT NOT NULL DEFAULT ''"},
 		{"cards", "temp", "INTEGER NOT NULL DEFAULT 0"},
 		{"cards", "high", "INTEGER NOT NULL DEFAULT 0"},
@@ -255,7 +295,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err := db.Exec("PRAGMA user_version = 12")
+	_, err := db.Exec("PRAGMA user_version = 13")
 	return err
 }
 
@@ -282,6 +322,11 @@ func (s *Store) Append(role, content string, now time.Time) (Message, error) {
 // AppendReply adds the assistant's answer and the model that gave it.
 func (s *Store) AppendReply(content, model string, now time.Time) (Message, error) {
 	return s.append(Message{Role: "assistant", Content: content, Model: model}, now)
+}
+
+// AppendList is AppendReply for one with a list of results.
+func (s *Store) AppendList(content, model, list string, now time.Time) (Message, error) {
+	return s.append(Message{Role: "assistant", Content: content, Model: model, List: list}, now)
 }
 
 func (s *Store) append(m Message, now time.Time) (Message, error) {
@@ -329,8 +374,8 @@ func inserted(res sql.Result, err error) (bool, error) {
 }
 
 func putMessage(x execer, m Message) (bool, error) {
-	return inserted(x.Exec("INSERT INTO messages (id, role, content, at, model) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		m.ID, m.Role, m.Content, m.At.UnixMilli(), m.Model))
+	return inserted(x.Exec("INSERT INTO messages (id, role, content, at, model, list) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		m.ID, m.Role, m.Content, m.At.UnixMilli(), m.Model, m.List))
 }
 
 // Recent returns up to limit messages, oldest first: the newest ones, or those
@@ -394,7 +439,7 @@ func (s *Store) query(q string, args ...any) (out []Message, err error) {
 	for rows.Next() {
 		var m Message
 		var ms int64
-		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &ms, &m.Model); err != nil {
+		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &ms, &m.Model, &m.List); err != nil {
 			return nil, err
 		}
 		m.At = time.UnixMilli(ms).UTC()

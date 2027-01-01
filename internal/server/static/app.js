@@ -7,7 +7,26 @@ let messages = [];
 let noted = []; // facts the assistant holds
 let timers = [];
 let proposals = []; // changes that need the user's tap, newest first
-let pending = null; // text on its way to the server
+let pending = null; // what is on its way: a message as in unsent, or the ID of one to answer again
+let waiting = { received: [] }; // how things stand with what was sent, by the server
+let dropped = false; // the connection went while she was answering
+
+// Messages that may not have arrived. They stay on this device until they have.
+let unsent = [];
+try {
+  unsent = JSON.parse(localStorage.getItem("unsent")) || [];
+} catch {
+  // Without storage they last as long as the page.
+}
+
+function keepUnsent(list) {
+  unsent = list;
+  try {
+    localStorage.setItem("unsent", JSON.stringify(unsent));
+  } catch {
+    // As above.
+  }
+}
 let hasMore = false;
 let drawn = "";
 
@@ -47,6 +66,153 @@ function bubble(m, stamp) {
   return li;
 }
 
+function linkTo(text, address) {
+  const link = make("a", "", text);
+  link.href = address;
+  link.target = "_blank";
+  link.rel = "noreferrer noopener";
+  return link;
+}
+
+const looked = new Map(); // which result is open in each list, by message
+
+function foundLinks(r) {
+  const links = make("div", "links");
+  if (r.map) links.append(linkTo("Map", r.map));
+  if (r.call) links.append(linkTo(`Call ${r.phone}`, `tel:${r.call}`));
+  for (const address of r.links || []) links.append(linkTo(new URL(address).host.replace(/^www\./, ""), address));
+  return links;
+}
+
+const scoreOf = (r) => r.score && `★ ${r.score}${r.count ? ` (${r.count})` : ""}`;
+
+// foundDetail has all that is known. Only the note is Daisy's.
+function foundDetail(r) {
+  const facts = [["When", r.when], ["Where", r.place], ["Kind", r.kind], ["Rating", scoreOf(r)], ["Price", r.price],
+    ...(r.fields || []).map((f) => [f.own ? `${f.name} *` : f.name, f.value]), ["Address", r.address], ["Phone", !r.call && r.phone]];
+  const list = make("dl", "");
+  for (const [name, value] of facts) {
+    if (value) list.append(make("dt", "", name), make("dd", "", value));
+  }
+  if (r.week) list.append(make("dt", "", "Open"), make("dd", "week", ...r.week.flatMap((h) => [make("span", "", h.day), make("span", "", h.hours)])));
+  const about = make("div", "about-result", make("h3", "", r.title), make("div", "", r.note || ""), list);
+  if (r.fields?.some((f) => f.own)) about.append(make("div", "when", ownWords));
+  about.append(foundLinks(r));
+  return about;
+}
+
+const ownWords = "* Filled in by Daisy, not copied from the source.";
+
+// foundTable puts results side by side. The server found the best of each row.
+function foundTable({ items, rows }) {
+  const cell = (tag, i, ...children) => make(tag, items[i].pick ? "mine" : "", ...children);
+  const line = (name, cells) => make("tr", "", make("th", "", name), ...cells);
+  const best = () => {
+    const mark = make("span", "best", "●");
+    mark.title = "Best";
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", "Best:");
+    return mark;
+  };
+  const table = make("table", "", line("", items.map((r, i) => cell("th", i, make("b", "", r.title), ...(r.pick ? [make("span", "pick", "Daisy's pick")] : [])))));
+  for (const row of rows) {
+    table.append(line(row.own ? `${row.name} *` : row.name, row.cells.map((text, i) => {
+      const wins = row.best?.includes(i);
+      return cell("td", i, ...(wins ? [best(), make("b", "", text)] : [text || "–"]));
+    })));
+  }
+  if (items.some((r) => r.note)) table.append(line("Daisy says", items.map((r, i) => cell("td", i, r.note || ""))));
+  if (items.some((r) => r.map || r.call || r.links)) table.append(line("", items.map((r, i) => cell("td", i, foundLinks(r)))));
+  const side = make("div", "side", table);
+  if (rows.some((r) => r.own)) side.append(make("div", "when", ownWords));
+  return side;
+}
+
+// foundState says whether it is open, without a break within a time.
+function foundState(r, timed) {
+  const open = (r.open || "").replace(/\s*([–-])\s*/g, "\u2060$1\u2060");
+  if (r.closed || r.shut) return make("span", "state bad", r.closed || open);
+  return make("span", "when", open || r.place || (timed ? "Hours not listed" : ""));
+}
+
+// foundRow has what results are compared by at the same place in each.
+function foundRow(r, lead, timed) {
+  const first = make("span", `lead ${lead}`, make("b", "", r[lead] || "–"));
+  if (lead === "score" && r.count) first.append(make("span", "when", r.count));
+  const name = make("span", "name", make("b", "", r.title));
+  if (r.pick) name.append(" ", make("span", "pick", "Daisy's pick"));
+  const aside = lead === "price" ? scoreOf(r) : r.price;
+  const row = make("button", "option", ...(lead ? [first] : []), make("span", "", name, make("span", "when", r.kind || ""), foundState(r, timed)), make("span", "when", aside || ""));
+  row.type = "button";
+  return row;
+}
+
+// foundParts draws the results of a reply: all of them, and one in full to go
+// beside them. On a narrow screen that one unfolds in the list.
+function foundParts(m) {
+  const { lead = "", items } = m.list, timed = items.some((r) => r.week);
+  const rows = make("div", "rows"), detail = make("div", "detail");
+  const pick = Math.max(0, items.findIndex((r) => r.pick));
+  const show = () => {
+    const open = looked.get(m.id) ?? (wide.matches ? pick : -1);
+    rows.replaceChildren(...items.map((r, i) => {
+      const row = foundRow(r, lead, timed);
+      row.setAttribute("aria-pressed", String(i === open));
+      row.addEventListener("click", () => {
+        looked.set(m.id, i === open && !wide.matches ? -1 : i);
+        show();
+        rows.children[i].firstChild.focus();
+      });
+      const item = make("div", i === open ? "choice-item picked" : "choice-item", row);
+      if (i === open) item.append(foundDetail(r)); // shown on a narrow screen only
+      return item;
+    }));
+    detail.replaceChildren(foundDetail(items[open] || items[pick]));
+  };
+  show();
+  return [rows, detail];
+}
+
+// foundMenu draws places to eat as a menu. Only what is known to be closed on the
+// day goes at the bottom.
+function foundMenu(m) {
+  const { items } = m.list, timed = items.some((r) => r.week);
+  const card = make("div", "carte");
+  const closed = (r) => Boolean(r.closed || r.shut);
+  const dish = (r) => {
+    const i = items.indexOf(r), open = looked.get(m.id) === i;
+    const name = make("span", "", r.title);
+    if (r.pick && closed(r)) name.append(" ", make("span", "pick", "Daisy's pick")); // no heading says so there
+    const row = make("button", "dish",
+      make("span", "line", name, make("i", ""), make("b", "", r.score ? `★ ${r.score}` : "")),
+      make("span", "desc", [r.note, r.kind, r.price].filter(Boolean).join(" · ")), foundState(r, timed));
+    row.type = "button";
+    row.setAttribute("aria-expanded", String(open));
+    row.addEventListener("click", () => {
+      looked.set(m.id, open ? -1 : i);
+      show();
+      card.querySelectorAll(".dish")[order.indexOf(r)].focus();
+    });
+    return open ? [row, foundDetail(r)] : [row];
+  };
+  const picks = items.filter((r) => r.pick && !closed(r));
+  const parts = [["Daisy recommends", picks], [picks.length ? "Also serving" : "Serving", items.filter((r) => !r.pick && !closed(r))],
+    ["Closed that day", items.filter(closed)]].filter(([, there]) => there.length);
+  const order = parts.flatMap(([, there]) => there);
+  const show = () => card.replaceChildren(...parts.flatMap(([name, there]) => [make("h4", "", name), ...there.flatMap(dish)]));
+  show();
+  return card;
+}
+
+// foundWhole draws the looks that take the whole width, or returns null.
+function foundWhole(m) {
+  if (m.list.rows) return foundTable(m.list);
+  return m.list.look === "menu" ? foundMenu(m) : null;
+}
+
+const foundList = (m) => make("li", `found${m.list.lead ? "" : " plain"}${m.list.look === "menu" ? " paper" : ""}`,
+  make("div", "head", make("b", "", m.list.title), make("span", "when", m.list.source || "")), foundWhole(m) || make("div", "both", ...foundParts(m)));
+
 function aside(line, name = "noted") {
   const li = document.createElement("li");
   li.className = name;
@@ -64,7 +230,7 @@ function timerText(t, due) {
 function proposalState(p) {
   if (p.status === "pending") return `Daisy asks. Open until ${stampOf(p.expires_at)}.`;
   if (p.status === "expired") return "Expired, not done";
-  const what = { approved: "Approved, done", rejected: "Rejected", outdated: "Not done: it had changed since" }[p.status];
+  const what = { approved: "Approved, done", rejected: "Rejected", outdated: "Not done: it had changed since", direct: "Done at once" }[p.status];
   return `${what} · ${stampOf(p.decided_at)}`;
 }
 
@@ -110,11 +276,190 @@ function proposalItem(p) {
   return li;
 }
 
+// failedNote goes under a message that did not arrive or got no reply.
+function failedNote(text, ...buttons) {
+  const row = make("div", "choice", ...buttons.map(([name, act]) => {
+    const button = make("button", name === "Retry" ? "approve" : "", name);
+    button.type = "button";
+    button.disabled = pending !== null;
+    button.addEventListener("click", act);
+    return button;
+  }));
+  return make("div", "failed", make("span", "state bad", text), row);
+}
+
+function unsentBubble(m) {
+  const li = bubble({ role: "user", content: m.content }, "");
+  li.append(failedNote("Not sent", ["Retry", () => deliver(m)], ["Edit", () => {
+    keepUnsent(unsent.filter((o) => o.key !== m.key));
+    input.value = [m.content, input.value].filter(Boolean).join("\n");
+    draw();
+    input.focus();
+  }]));
+  return li;
+}
+
+// shownAs is what one entry of the chat looks like.
+function shownAs(m, at) {
+  if (m.proposal) return [proposalItem(m)];
+  if (m.timer) return [aside(timerText(m, m.timer), m.status === "pending" ? "noted waiting" : "noted")];
+  if (!m.role) return [aside(`Remembered: ${m.text}`)];
+  const li = bubble(m, label(clock(at), m));
+  if (m.id === waiting.unanswered && pending !== m.id) {
+    li.append(failedNote(waiting.started ? "No reply, but she had started on it" : "No reply", ["Retry", () => answerAgain(m.id)]));
+  }
+  if (!m.list) return [li];
+  // While it is kept above the message box, it is not here as well.
+  return [li, m.id === choice?.message ? aside(`${m.list.title}: shown below`) : foundList(m)];
+}
+
+// Once it is quiet, room grows under the chat and pushes old messages off the
+// screen. They are all still there when scrolling up.
+const HOUR = 3600000;
+const quietFor = HOUR, goneAfter = 4 * HOUR;
+const roomGap = 8, fadeOver = 96; // pixels
+let room = 0; // pixels
+let seen = null; // the newest message the user has seen on any device, and when
+let follow = true; // the newest message is in view
+let ticked = Date.now(), active = Date.now(); // when drift last ran, and the user last did something
+
+// page is how far this has got: what is up to line is old, and its end is at lift
+// of the way from the bottom of the screen to the top. That started from base,
+// after everything up to at was seen at since.
+let page = null;
+try {
+  page = JSON.parse(localStorage.getItem("page"));
+} catch {
+  // It starts over.
+}
+
+const atBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+
+// below is how much there is from the first message after a time.
+function below(line) {
+  const items = [...$("log").children];
+  let i = items.findIndex((li) => li.at > line);
+  if (i < 0) return 0;
+  if (items[i - 1]?.className === "day") i--;
+  return $("log").getBoundingClientRect().bottom - items[i].getBoundingClientRect().top + roomGap;
+}
+
+function makeRoom() {
+  if (!page || scroller.hidden) return;
+  room = Math.max(0, page.lift * scroller.clientHeight - below(page.line));
+  $("room").style.height = `${room}px`;
+}
+
+function fade() {
+  const over = page && room > 0 && atBottom() ? Math.min(fadeOver, (1 - page.lift) * scroller.clientHeight, scroller.scrollTop) : 0;
+  scroller.style.setProperty("--fade", `${over}px`);
+  scroller.classList.toggle("fading", over > 0);
+}
+
+function toBottom() {
+  makeRoom();
+  scroller.scrollTop = scroller.scrollHeight;
+  follow = true;
+  fade();
+}
+
+// The day starts at 04:00, as it does for her.
+function dayStart(now) {
+  const d = new Date(now - 4 * HOUR);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 4).getTime();
+}
+
+function advance(now) {
+  const quiet = now - page.since;
+  if (quiet < quietFor) return;
+  if (page.line < page.at) {
+    // From here on these are old too. Start from where they are now.
+    makeRoom();
+    page.base = Math.min(1, (room + below(page.at)) / scroller.clientHeight);
+    page.line = page.at;
+  }
+  const part = page.since < dayStart(now) ? 1 : Math.min(1, (quiet - quietFor) / (goneAfter - quietFor));
+  page.lift = page.base + (1 - page.base) * part;
+}
+
+function sawUpTo(at, since) {
+  Object.assign(page, { at, since, base: page.lift });
+}
+
+async function tellSeen() {
+  if (seen && seen.at >= page.at) return;
+  try {
+    const body = await api("api/seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ at: new Date(page.at).toISOString() }) });
+    seen = seenOf(body.seen);
+  } catch {
+    // The next round tries again.
+  }
+}
+
+const seenOf = (s) => (s ? { at: Date.parse(s.at), on: Date.parse(s.on) } : null);
+
+// settle takes in what was seen here or on another device, and moves on.
+function settle(now, newest) {
+  advance(now);
+  if (seen && seen.at > page.at) {
+    sawUpTo(seen.at, seen.on);
+    advance(now);
+  }
+  // A page that is just open somewhere does not mean that anyone looked.
+  if (newest > page.at && now - active < 5 * 60000) sawUpTo(newest, now);
+}
+
+// drift moves the old messages up a little. It holds still while the user reads
+// back or writes.
+function drift() {
+  if (document.hidden || scroller.hidden || !scroller.clientHeight || !messages.length) return;
+  const now = Date.now(), away = now - ticked > quietFor, writing = input.value.trim() !== "";
+  ticked = now;
+  const newest = Math.max(...messages.map((m) => Date.parse(m.at)), ...proposals.map((p) => Date.parse(p.created_at)));
+  page ??= { at: seen?.at ?? newest, since: seen?.on ?? now, line: 0, base: 0, lift: 0 };
+  const stick = atBottom() || (away && !writing);
+  if (writing || !stick) Object.assign(page, { base: page.lift, since: now });
+  else settle(now, newest);
+  try {
+    localStorage.setItem("page", JSON.stringify(page));
+  } catch {
+    // It lasts as long as the page.
+  }
+  tellSeen();
+  if (stick) toBottom();
+  else makeRoom();
+}
+
+scroller.addEventListener("scroll", () => {
+  if (scroller.hidden) return;
+  follow = atBottom();
+  fade();
+});
+new ResizeObserver(() => {
+  if (follow && !scroller.hidden) toBottom();
+}).observe(scroller);
+for (const name of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "visibilitychange"]) {
+  document.addEventListener(name, () => (active = Date.now()), { passive: true });
+}
+
+// placed notes when an entry was, for what is old. One that failed never is.
+function placed(items, m, at) {
+  if (m.role || m.proposal) items[0].at = m.id === waiting.unanswered ? Infinity : at.getTime();
+  return items;
+}
+
+// welcome shows a line to someone who has never said anything, once that is known.
+let loaded = false;
+function welcome() {
+  $("welcome").hidden = !loaded || messages.length > 0 || unsent.length > 0 || pending !== null;
+}
+
 function draw({ stick = false } = {}) {
-  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, hasMore]);
+  welcome();
+  const key = JSON.stringify([messages.map((m) => m.id), noted.map((n) => n.id), timers.map((t) => t.id + t.status), proposals.map((p) => p.id + p.status), pending, unsent, waiting.unanswered, hasMore, wide.matches, choice?.message]);
   if (key === drawn) return;
   drawn = key;
-  const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  const keep = stick || atBottom();
   const items = [];
   let last = "";
   const since = messages.length ? new Date(messages[0].at) : null;
@@ -132,12 +477,16 @@ function draw({ stick = false } = {}) {
       li.textContent = last;
       items.push(li);
     }
-    items.push(m.role ? bubble(m, label(clock(at), m)) : m.proposal ? proposalItem(m) : m.timer ? aside(timerText(m, m.timer), m.status === "pending" ? "noted waiting" : "noted") : aside(`Remembered: ${m.text}`));
+    items.push(...placed(shownAs(m, at), m, at));
   }
-  if (pending !== null) items.push(bubble({ role: "user", content: pending }, "sending"));
+  for (const m of unsent) {
+    const li = m.key === pending?.key ? bubble({ role: "user", content: m.content }, "sending") : unsentBubble(m);
+    li.at = Infinity;
+    items.push(li);
+  }
   $("log").replaceChildren(...items);
   $("older").hidden = !hasMore;
-  if (stick || atBottom) scroller.scrollTop = scroller.scrollHeight;
+  if (keep) toBottom();
 }
 
 // cardTime says when a card's event is, as seen from now.
@@ -159,9 +508,9 @@ function cardTime(c, now) {
 
 // keepBottom keeps the newest message in view when the cards change the chat's size.
 function keepBottom(change) {
-  const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  const keep = atBottom();
   change();
-  if (atBottom) scroller.scrollTop = scroller.scrollHeight;
+  if (keep) toBottom();
 }
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -578,9 +927,28 @@ function optionList(now) {
   return out;
 }
 
+// drawListed keeps the results of a reply in view while they are talked about.
+function drawListed() {
+  const m = { id: choice.message, list: choice.list }, whole = foundWhole(m);
+  $("choice").classList.toggle("whole", Boolean(whole));
+  $("choice").classList.toggle("paper", choice.list.look === "menu");
+  const [rows, detail] = whole ? [whole, ""] : foundParts(m);
+  $("choosing").textContent = choice.title;
+  $("source").replaceChildren(make("span", "when", [`as of ${stampOf(choice.as_of)}`, choice.list.source].filter(Boolean).join(" · ")));
+  $("options").replaceChildren(rows);
+  $("options").scrollTop = 0;
+  $("detail").replaceChildren(detail);
+}
+
 function drawChoice() {
   $("choice").hidden = !choice;
   if (!choice) return $("picker").querySelectorAll("#options, #detail").forEach((e) => e.replaceChildren());
+  const listed = choice.kind === "results";
+  $("choice").classList.toggle("found", listed);
+  $("choice").classList.toggle("plain", listed && !choice.list.lead);
+  if (!listed) $("choice").classList.remove("whole", "paper");
+  $("dismiss").title = listed ? "Close the panel; this goes back in the chat" : "Close the panel";
+  if (listed) return drawListed();
   const now = new Date(), top = $("options").scrollTop;
   if (!tapped || !choice.options.some((o) => o.id === selected)) selected = wide.matches ? choice.suggested || choice.options[0].id : "";
   $("choosing").textContent = choice.title;
@@ -604,6 +972,7 @@ async function refreshChoice() {
     if (now?.id !== choice?.id) tapped = false;
     choice = now;
     keepBottom(drawChoice);
+    if (messages.length) keepBottom(draw);
   } catch {
     // The chat reports connection trouble; the next poll tries again.
   }
@@ -611,6 +980,7 @@ async function refreshChoice() {
 
 $("dismiss").addEventListener("click", () => choose($("dismiss"), "DELETE", encodeURIComponent(choice.id), ""));
 wide.addEventListener("change", drawChoice);
+wide.addEventListener("change", () => draw());
 
 $("strip").addEventListener("click", () => {
   const open = $("strip").getAttribute("aria-expanded") === "true";
@@ -628,22 +998,32 @@ async function refresh(options) {
   const older = join > 0 ? messages.slice(0, join) : [];
   if (!older.length) hasMore = body.more;
   messages = older.concat(latest);
+  loaded = true;
   noted = body.noted;
   timers = body.timers;
   proposals = body.proposals;
+  waiting = body.waiting;
+  seen = seenOf(body.seen);
+  const missing = unsent.filter((m) => !waiting.received.includes(m.key));
+  if (missing.length < unsent.length) keepUnsent(missing);
+  if (dropped && !waiting.answering) {
+    dropped = false;
+    statusLine.textContent = "";
+  }
   const open = proposals.filter((p) => p.status === "pending").length;
   const badge = () => (open ? [make("span", "badge", String(open))] : []);
   $("approvals").replaceChildren("Approvals", ...badge());
   $("menu").replaceChildren("☰", ...badge()); // what waits for a tap shows with the menu closed
   $("menu").setAttribute("aria-label", open ? `Menu, approvals waiting: ${open}` : "Menu");
-  const waiting = timers.filter((t) => t.status === "pending").length;
-  $("timers").textContent = waiting ? `Timers (${waiting})` : "Timers";
+  const ahead = timers.filter((t) => t.status === "pending").length;
+  $("timers").textContent = ahead ? `Timers (${ahead})` : "Timers";
   // She loses her petals as she fills up, and has them back after tidying.
   const left = 10 - Math.round(body.fill * 10);
   [...$("petals").children].forEach((petal, i) => petal.toggleAttribute("hidden", i >= left));
   $("full").textContent = `${Math.round(body.fill * 100)}% full; tidied up when full`;
   $("gauge").setAttribute("aria-label", $("full").textContent);
   draw(options);
+  drift();
 }
 
 async function loadOlder() {
@@ -663,44 +1043,53 @@ $("older").addEventListener("click", async () => {
   }
 });
 
-$("compose").addEventListener("submit", async (event) => {
+const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards + forgot.todos + forgot.places : 0);
+
+// exchange waits for a reply, and shows how it went.
+async function exchange(what, path, content) {
+  if (pending !== null) return;
+  pending = what;
+  sendButton.disabled = true;
+  dropped = false;
+  statusLine.textContent = "Thinking…";
+  draw({ stick: true });
+  let line = "";
+  try {
+    const body = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(content) });
+    if (erased(body.forgot)) {
+      messages = []; // drop erased items from older pages too
+      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers, ${body.forgot.cards} cards, ${body.forgot.todos} list items and ${body.forgot.places} places.`;
+    }
+  } catch (err) {
+    if (erased(err.body?.forgot)) messages = [];
+    line = err.body ? `No reply: ${err.message}` : "No connection to Daisy.";
+  }
+  pending = null;
+  sendButton.disabled = false;
+  statusLine.textContent = line;
+  await refresh({ stick: true }).catch(() => draw({ stick: true }));
+  if (waiting.answering && line) {
+    dropped = true;
+    statusLine.textContent = "The connection dropped. She is still answering.";
+  }
+}
+
+// deliver sends a message, also one that may have arrived already: the server
+// knows it by its key.
+const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const deliver = (m) => exchange(m, "api/messages", { ...m, zone: zoneHere() });
+const answerAgain = (id) => exchange(id, `api/messages/${encodeURIComponent(id)}/retry`, {});
+
+$("compose").addEventListener("submit", (event) => {
   event.preventDefault();
   const content = input.value;
   if (!content.trim() || sendButton.disabled) return;
   closeSearch();
-  sendButton.disabled = true;
-  pending = content;
-  const known = new Set(messages.map((m) => m.id));
   input.value = "";
-  statusLine.textContent = "Thinking…";
-  draw({ stick: true });
-  try {
-    const body = await api("api/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content }),
-    });
-    pending = null;
-    const forgot = body.forgot.messages + body.forgot.notes + body.forgot.events + body.forgot.timers + body.forgot.cards;
-    if (forgot) messages = []; // drop erased items from older pages too
-    statusLine.textContent = forgot
-      ? `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers and ${body.forgot.cards} cards.`
-      : "";
-    await refresh({ stick: true }).catch(() => {
-      messages.push(body.user, body.reply);
-      draw({ stick: true });
-    });
-  } catch (err) {
-    pending = null;
-    const gone = err.body?.forgot;
-    if (gone && gone.messages + gone.notes + gone.events + gone.timers + gone.cards) messages = [];
-    statusLine.textContent = `No reply: ${err.message}`;
-    await refresh({ stick: true }).catch(() => draw());
-    // Give the text back only if the server never logged it.
-    if (!err.body?.user && !messages.some((m) => !known.has(m.id) && m.role === "user" && m.content === content)) input.value = content;
-  } finally {
-    sendButton.disabled = false;
-  }
+  const key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const m = { key, content };
+  keepUnsent([...unsent, m]);
+  deliver(m);
 });
 
 // Enter sends with a keyboard; on a touch screen it stays a newline.
@@ -714,7 +1103,9 @@ input.addEventListener("keydown", (event) => {
 function closeSearch() {
   $("notify").hidden = true;
   $("results").hidden = true;
+  const back = scroller.hidden && follow;
   scroller.hidden = false;
+  if (back) toBottom();
 }
 
 $("search").addEventListener("submit", async (event) => {
@@ -725,7 +1116,7 @@ $("search").addEventListener("submit", async (event) => {
   try {
     const { messages: hits } = await api(`api/search?q=${encodeURIComponent(q)}`);
     $("found").textContent = hits.length ? `${hits.length} found, newest first` : "Nothing found";
-    $("hits").replaceChildren(...hits.map((m) => bubble(m, label(`${day(new Date(m.at))} ${clock(new Date(m.at))}`, m))));
+    $("hits").replaceChildren(...hits.flatMap((m) => [bubble(m, label(`${day(new Date(m.at))} ${clock(new Date(m.at))}`, m)), ...(m.list ? [foundList(m)] : [])]));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {
@@ -743,10 +1134,13 @@ async function showMessage(id) {
 function fetched(f) {
   const li = document.createElement("li");
   li.className = "fetched";
-  const link = document.createElement("a");
-  link.href = /^https?:\/\//i.test(f.url) ? f.url : "#";
-  link.target = "_blank";
-  link.rel = "noreferrer noopener";
+  const page = /^https?:\/\//i.test(f.url); // else a mail
+  const link = document.createElement(page ? "a" : "span");
+  if (page) {
+    link.href = f.url;
+    link.target = "_blank";
+    link.rel = "noreferrer noopener";
+  }
   link.textContent = f.title || f.url;
   const address = document.createElement("span");
   address.className = "address";
@@ -766,7 +1160,7 @@ $("links").addEventListener("click", async () => {
   try {
     $("notify").hidden = true;
     const { fetches } = await api("api/fetches");
-    $("found").textContent = fetches.length ? "Pages fetched, newest first" : "No pages fetched yet";
+    $("found").textContent = fetches.length ? "Pages and mails opened, newest first" : "Nothing opened yet";
     $("hits").replaceChildren(...fetches.map(fetched));
     scroller.hidden = true;
     $("results").hidden = false;
@@ -982,7 +1376,9 @@ function serviceItem(s) {
   }
   li.append(make("span", "address", [s.for, s.on && s.detail].filter(Boolean).join(" · ")));
   if (!s.on) {
-    li.append(make("span", "address", s.setting ? `set ${s.setting}` : "turn on under ☰ Timers, on each device"));
+    li.append(make("span", "address", s.where || s.setting ? s.where || `set ${s.setting}` : "turn on under ☰ Timers, on each device"));
+    const links = [["How to set it up", s.guide], ["Website", s.website]].filter(([, address]) => address);
+    li.append(make("span", "address", ...links.flatMap(([text, address], i) => [i ? " · " : "", linkTo(text, address)])));
     return li;
   }
   const last = s.last_ok ? `last worked ${stampOf(s.last_ok)}` : "";
@@ -1012,6 +1408,826 @@ $("services").addEventListener("click", async () => {
   }
 });
 
+// The user's lists of things to do.
+let newList = ""; // named on the page, with nothing on it yet
+
+const sendTodo = (id, edit) => sendJSON(`api/todos${id ? `/${encodeURIComponent(id)}` : ""}`, id ? "PATCH" : "POST", edit);
+
+function lineField(value, hint) {
+  const box = textField(value);
+  box.placeholder = hint;
+  box.maxLength = 300;
+  box.spellcheck = true;
+  box.setAttribute("autocapitalize", "sentences");
+  return box;
+}
+
+function listField(value, names) {
+  const box = lineField(value, "todo"), known = make("datalist", "", ...names.map((name) => {
+    const option = make("option", "");
+    option.value = name;
+    return option;
+  }));
+  known.id = `names-${Math.random().toString(36).slice(2)}`;
+  box.maxLength = 40;
+  box.setAttribute("list", known.id);
+  return { box, row: field("List", box, known) };
+}
+
+// act does something to a list and shows how it is then, ready to add to the list
+// that is named, if any.
+async function act(run, name) {
+  try {
+    await run();
+    statusLine.textContent = "";
+  } catch (err) {
+    statusLine.textContent = err.message;
+    return;
+  }
+  await showTodos(name);
+}
+
+// todoAdder is the line below a list to add to it. The day shows once there is text.
+function todoAdder(name) {
+  const text = lineField("", `Add to ${name}`), due = textField("", "date");
+  text.setAttribute("aria-label", `Add to ${name}`);
+  const form = make("form", "connect adder", text, make("button", "approve", "Add"), field("By, if there is a day", due));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (text.value.trim()) act(() => sendTodo("", { text: text.value, list: name, due: due.value }), name);
+  });
+  return { text, row: make("li", "", form) };
+}
+
+// listMaker asks for the name of a new list, which then opens to add to.
+function listMaker(names) {
+  const li = make("li", "listmaker"), start = button("New list", () => {
+    const name = lineField("", "Name of the list");
+    name.setAttribute("aria-label", "Name of the list");
+    name.maxLength = 40;
+    const form = make("form", "connect adder", name, make("button", "approve", "Create"), button("Cancel", () => li.replaceChildren(start)));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const wanted = name.value.trim().replace(/\s+/g, " ");
+      if (!wanted) return;
+      newList = names.find((one) => one.toLowerCase() === wanted.toLowerCase()) || wanted;
+      showTodos(newList);
+    });
+    li.replaceChildren(form);
+    name.focus();
+  });
+  li.append(start);
+  return li;
+}
+
+function todoEditor(t, names) {
+  const text = lineField(t.text, ""), list = listField(t.list, names), due = textField(t.due || "", "date");
+  const form = make("form", "connect", field("What", text), make("div", "pair", list.row, field("By", due)), make("div", "choice", make("button", "approve", "Save"),
+    button("Remove", () => act(() => sendTodo(t.id, { status: "removed" }))), button("Cancel", () => showTodos())));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    act(() => sendTodo(t.id, { text: text.value, list: list.box.value, due: due.value }));
+  });
+  return form;
+}
+
+function todoItem(t, names) {
+  const open = !t.done_at && !t.removed_at;
+  const box = make("input", ""), words = make("span", "", t.text);
+  box.type = "checkbox";
+  box.checked = !open;
+  box.addEventListener("change", () => act(() => sendTodo(t.id, { status: open ? "done" : "open" })));
+  const li = make("li", open ? "fetched todo" : "fetched past todo", make("label", "tick", box, words));
+  if (!open) {
+    const by = t.closed_by ? ` by ${t.closed_by}` : "";
+    words.append(" ", make("span", "address", t.removed_at ? `removed ${stampOf(t.removed_at)}${by}` : `done ${stampOf(t.done_at)}${by}`));
+    return li;
+  }
+  const late = t.due && t.due < day(new Date(dayStart(new Date())));
+  if (t.due) words.append(" ", make("span", late ? "state bad" : "address", `${late ? "overdue, " : ""}by ${t.due}`));
+  if (t.by) words.append(" ", make("span", "address", `from ${t.by}`));
+  li.append(button("Edit", () => li.replaceChildren(todoEditor(t, names))));
+  return li;
+}
+
+// listHead names a list, and has the button to share it or to take a shared one away.
+function listHead(list, count, canShare) {
+  const li = make("li", "listname", `${list.name}${count ? ` (${count})` : ""}${list.shared ? " \u00b7 shared" : ""}`);
+  const ask = (text, question, run) => {
+    const start = button(text, () => start.replaceWith(make("div", "choice", make("span", "", question), button(text, () => act(run)), button("Cancel", () => showTodos()))));
+    li.append(" ", start);
+  };
+  if (list.shared && !count) ask("Delete list", "Delete it for everyone?", () => api(`api/lists/${encodeURIComponent(list.name)}`, { method: "DELETE" }));
+  if (!list.shared && canShare && list.name !== "todo" && !list.twin) {
+    ask("Share", "Everyone in the household will see it and can change it.", async () => {
+      await sendJSON("api/lists", "POST", { name: list.name });
+      newList = "";
+    });
+  }
+  return li;
+}
+
+// listsOf puts the user's own lists first, then the shared ones. The two can have
+// the same name.
+function listsOf(todos, shared) {
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const own = [...new Set(["todo", ...todos.filter((t) => !t.shared).map((t) => t.list), ...(newList && !shared.some((s) => same(s.name, newList)) ? [newList] : [])])];
+  const theirs = [...new Set([...shared.map((s) => s.name), ...todos.filter((t) => t.shared && !t.done_at && !t.removed_at).map((t) => t.list)])];
+  return [...own.map((name) => ({ name, shared: false, twin: theirs.some((s) => same(s, name)) })), ...theirs.map((name) => ({ name, shared: true }))];
+}
+
+// showTodos shows every list with a line to add to it, and puts the cursor in that
+// of the list named.
+async function showTodos(name) {
+  try {
+    const { todos, shared = [], can_share: canShare } = await api("api/todos");
+    const all = listsOf(todos, shared), names = [...new Set(all.map((l) => l.name))];
+    const open = todos.filter((t) => !t.done_at && !t.removed_at);
+    const closed = todos.filter((t) => t.done_at || t.removed_at).sort((a, b) => new Date(b.removed_at || b.done_at) - new Date(a.removed_at || a.done_at));
+    let cursor;
+    const lists = all.flatMap((list) => {
+      const items = open.filter((t) => t.list === list.name && Boolean(t.shared) === list.shared).map((t) => todoItem(t, names));
+      if (!items.length && !list.shared && list.name !== "todo" && list.name !== newList) return [];
+      const head = listHead(list, items.length, canShare);
+      // What is added by that name goes on the shared one.
+      if (list.twin) return [head, ...items, make("li", "address", "Yours only. There is a shared list with this name too, so move these to another list to add more.")];
+      const adder = todoAdder(list.name);
+      if (list.name === name) cursor = adder.text;
+      return [head, ...items, adder.row];
+    });
+    $("notify").hidden = true;
+    $("found").textContent = open.length ? `${open.length} to do` : "Nothing to do";
+    const old = make("details", "", make("summary", "", `Done or removed in the last 30 days (${closed.length})`),
+      make("ol", "closed", ...closed.map((t) => {
+        const li = todoItem(t, names);
+        li.append(make("span", "address", t.list));
+        return li;
+      })));
+    $("hits").replaceChildren(...lists, listMaker(names), ...(closed.length ? [make("li", "", old)] : []));
+    scroller.hidden = true;
+    $("results").hidden = false;
+    cursor?.focus();
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("todos").addEventListener("click", () => { newList = ""; showTodos(); });
+
+// The places the user wants to go, or has been.
+let placeFilter = "";
+
+// mapLink opens in Apple Maps on an iPhone, and on the web elsewhere.
+const atApple = (p) => (p.link || "").startsWith("https://maps.apple.com/");
+
+function mapLink(p) {
+  if (atApple(p)) return p.link;
+  const known = p.lat || p.lon, name = known ? p.name : [p.name, ...(p.address ? [p.address] : [p.area, p.country])].filter(Boolean).join(", ");
+  return `https://maps.apple.com/?q=${encodeURIComponent(name)}${known ? `&ll=${p.lat},${p.lon}` : ""}`;
+}
+
+function outside(text, address) {
+  const a = make("a", "", text);
+  a.href = address;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  return a;
+}
+
+const placeLine = (p) => [p.kind, p.address || [p.area, p.country].filter(Boolean).join(", ")].filter(Boolean).join(" \u00b7 ");
+
+// placeForm is for a place to add, or one that is there. What was found on the
+// map comes filled in.
+function placeForm(p, error) {
+  const name = lineField(p.name || "", "Name"), notes = make("textarea", ""), tags = lineField(p.tags || "", "food, books");
+  const address = lineField(p.address || "", ""), area = lineField(p.area || "", ""), country = lineField(p.country || "", "");
+  const kind = lineField(p.kind || "", ""), link = textField(p.link || "", "url"), visited = textField(p.visited || "", "date");
+  notes.value = p.notes || "";
+  notes.rows = 4;
+  const more = make("details", "", make("summary", "", "Address, link and more"), make("div", "connect", field("Address", address),
+    make("div", "pair", field("Town", area), field("Country", country)), field("Kind", kind), field("Link", link), field("Been there on", visited)));
+  more.open = !p.id && !p.address;
+  const send = make("button", "approve", "Save"), note = make("span", "state bad", error || "");
+  const form = make("form", "connect", field("Name", name), field("Why, tips, anything", notes), field("Tags, with commas", tags), more,
+    make("div", "choice", send, button("Cancel", () => showPlaces())), note);
+  note.hidden = !error;
+  form.noValidate = true; // the browser says nothing about a field that is folded away
+  if (p.id) form.querySelector?.(".choice")?.append(button("Remove", () => removePlace(p, form)));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const now = { ...p, name: name.value, notes: notes.value, tags: tags.value, address: address.value, area: area.value,
+      country: country.value, kind: kind.value, link: link.value, visited: visited.value };
+    send.disabled = true;
+    try {
+      await sendJSON(`api/places${p.id ? `/${encodeURIComponent(p.id)}` : ""}`, p.id ? "PUT" : "POST", now);
+      await showPlaces();
+    } catch (err) {
+      note.textContent = err.message;
+      note.hidden = false;
+      send.disabled = false;
+    }
+  });
+  return form;
+}
+
+function removePlace(p, form) {
+  form.replaceChildren(make("span", "", `Remove ${p.name} for good?`), make("div", "choice", button("Remove", async () => {
+    try {
+      await api(`api/places/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+      await showPlaces();
+    } catch (err) {
+      statusLine.textContent = err.message;
+    }
+  }), button("Cancel", () => showPlaces())));
+}
+
+function matchItem(m, li) {
+  return make("li", "fetched", make("b", "", m.name), make("span", "address", placeLine(m)),
+    make("div", "choice", button("Add", () => li.replaceChildren(placeForm(m)), "approve"), outside("Map", mapLink(m))));
+}
+
+// placeFinder looks a place up on the map, to have it filled in.
+function placeFinder() {
+  const li = make("li", "fetched"), text = lineField("", "Add a place: its name and town"), send = make("button", "approve", "Find");
+  const form = make("form", "connect adder", text, send), found = make("ol", "closed");
+  text.setAttribute("aria-label", "Name and town of a place to add");
+  const self = (label) => button(label, () => li.replaceChildren(placeForm({ name: text.value.trim() })));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!text.value.trim()) return;
+    send.disabled = true;
+    found.replaceChildren(make("li", "address", "Looking\u2026"));
+    try {
+      const { matches } = await api(`api/places/find?q=${encodeURIComponent(text.value.trim())}`);
+      const credit = outside("Map data from OpenStreetMap", "https://www.openstreetmap.org/copyright");
+      found.replaceChildren(...matches.map((m) => matchItem(m, li)), make("li", "address", matches.length ? "Not there? " : "Nothing found. "),
+        make("li", "", self("Enter it yourself")), make("li", "address", credit));
+    } catch (err) {
+      found.replaceChildren(make("li", "state bad", err.message), make("li", "", self("Enter it yourself")));
+    }
+    send.disabled = false;
+  });
+  li.append(form, found);
+  return li;
+}
+
+// importOne asks once more after a pause if it fails. The place can be there after
+// all, if only the answer got lost.
+async function importOne(guide, item) {
+  const ask = () => sendJSON("api/places/import", "POST", { guide: guide.name, item });
+  try {
+    return await ask();
+  } catch {
+    await new Promise((done) => setTimeout(done, 3000));
+    return ask();
+  }
+}
+
+// failedItem says which place it was, by a link if the guide has no name for it.
+function failedItem({ item, why, at }) {
+  const name = item.name || `Place ${at} in the guide`;
+  const li = make("li", "", item.id ? outside(name, `https://maps.apple.com/place?auid=${item.id}`) : make("span", "", name), " ");
+  li.append(make("span", "state bad", why));
+  return li;
+}
+
+// runImport keeps the places of a guide one by one. Those there already are quick,
+// so that it can be done again after it was broken off.
+async function runImport(li, guide, items) {
+  const note = make("span", ""), failed = [];
+  let added = 0, there = 0, stop = false, inRow = 0;
+  li.replaceChildren(make("b", "", guide.name), note, button("Stop", () => { stop = true; }));
+  for (const [i, item] of items.entries()) {
+    if (stop || !li.isConnected) break;
+    note.textContent = `${i + 1} of ${items.length}\u2026 Keep this page open.`;
+    try {
+      const done = await importOne(guide, item);
+      if (done.added) added += 1; else there += 1;
+      inRow = 0;
+    } catch (err) {
+      failed.push({ item, why: err.message, at: guide.items.indexOf(item) + 1 });
+      inRow += 1;
+      if (inRow === 5) break; // it is not about these places
+    }
+  }
+  const left = items.length - added - there - failed.length;
+  note.textContent = `${added} added, ${there} there already${failed.length ? `, ${failed.length} failed` : ""}${left ? `, ${left} not done` : ""}.`;
+  const rest = failed.map((f) => f.item).concat(items.slice(items.length - left));
+  const row = make("div", "choice", button("Show places", () => showPlaces(), "approve"));
+  if (rest.length) row.append(button("Try the rest again", () => runImport(li, guide, rest)));
+  li.replaceChildren(make("b", "", guide.name), note, ...(failed.length ? [make("ol", "closed", ...failed.map(failedItem))] : []), row);
+}
+
+// guideItem imports a guide of Apple Maps from its link.
+function guideItem() {
+  const li = make("li", ""), start = button("Import from Apple Maps", () => {
+    const link = textField("", "url"), send = make("button", "approve", "Read"), note = make("span", "state bad");
+    link.placeholder = "Link to a guide";
+    link.setAttribute("aria-label", "Link to a guide");
+    note.hidden = true;
+    const form = make("form", "connect adder", link, send, button("Cancel", () => { li.className = ""; li.replaceChildren(start); }));
+    form.noValidate = true; // it can be text with a link in it
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      send.disabled = true;
+      note.hidden = true;
+      try {
+        const guide = await sendJSON("api/places/guide", "POST", { link: link.value });
+        const slow = guide.items.filter((i) => i.id).length;
+        li.replaceChildren(make("b", "", guide.name || "Guide"), make("span", "", `${guide.items.length} places. This takes about ${Math.max(1, Math.ceil(slow / 30))} min.`),
+          make("div", "choice", button("Import", () => runImport(li, guide, guide.items), "approve"), button("Cancel", () => showPlaces())));
+      } catch (err) {
+        note.textContent = err.message;
+        note.hidden = false;
+        send.disabled = false;
+      }
+    });
+    li.className = "fetched";
+    li.replaceChildren(make("span", "address", "In Apple Maps open a guide, tap Share and copy the link."), form, note);
+    link.focus();
+  });
+  li.append(start);
+  return li;
+}
+
+// whereAmI asks the device, which asks the user.
+const whereAmI = () => new Promise((done, failed) => {
+  if (!window.isSecureContext || !navigator.geolocation) return failed(new Error("This only works over HTTPS, or on the machine Daisy runs on."));
+  navigator.geolocation.getCurrentPosition((p) => done({ lat: p.coords.latitude, lon: p.coords.longitude }),
+    (err) => failed(new Error(err.code === 1 ? "This device does not let the page see where you are." : "This device could not tell where you are.")),
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+});
+
+const farText = (km) => (km < 1 ? `${Math.max(50, Math.round(km * 20) * 50)} m` : `${Math.round(km)} km`);
+
+// spotFinder offers what the map has right here, to keep one.
+async function spotFinder(li, at) {
+  const here = { ...at, visited: day(new Date(dayStart(new Date()))) };
+  const self = button("Enter it yourself", () => li.replaceChildren(placeForm(here)));
+  try {
+    const { matches } = await api("api/here/spots");
+    li.replaceChildren(make("ol", "closed", ...matches.map((m) => matchItem({ ...m, visited: here.visited }, li)), make("li", "", self),
+      make("li", "address", outside("Map data from OpenStreetMap", "https://www.openstreetmap.org/copyright"))));
+  } catch (err) {
+    li.replaceChildren(make("span", "state bad", err.message), self);
+  }
+}
+
+// hereItem shows what is near, on the user's tap. No model is involved.
+function hereItem() {
+  const li = make("li", ""), start = button("I'm here", async () => {
+    start.disabled = true;
+    try {
+      const at = await whereAmI();
+      const { near } = await sendJSON("api/here", "POST", at);
+      const keep = make("li", "fetched");
+      keep.append(button("Keep this spot", () => spotFinder(keep, at)));
+      li.replaceChildren(make("ol", "closed", make("li", "listname", near.length ? "Near you" : "None of your places is near"),
+        ...near.map((p) => make("li", p.visited ? "fetched past" : "fetched", make("b", "", p.name),
+          make("span", "address", `${farText(p.km)}${p.visited ? `, been there on ${p.visited}` : ""}`), make("div", "choice", outside("Map", mapLink(p))))),
+        keep, make("li", "", button("Forget where I am", async () => {
+          await api("api/here", { method: "DELETE" }).catch((err) => (statusLine.textContent = err.message));
+          start.disabled = false;
+          li.replaceChildren(start);
+        }))));
+    } catch (err) {
+      start.disabled = false;
+      li.replaceChildren(start, make("span", "state bad", err.message));
+    }
+  });
+  li.append(start);
+  return li;
+}
+
+function placeItem(p) {
+  const li = make("li", p.visited ? "fetched past" : "fetched", make("b", "", p.name), make("span", "address", placeLine(p)));
+  if (p.notes) li.append(make("span", "notes", p.notes));
+  if (p.tags) li.append(make("span", "address", `# ${p.tags}`));
+  if (p.visited) li.append(make("span", "address", `been there on ${p.visited}`));
+  const row = make("div", "choice", outside("Map", mapLink(p)));
+  if (p.link && !atApple(p)) row.append(outside("Link", p.link));
+  if (!p.visited) row.append(button("Been there", async () => {
+    try {
+      await sendJSON(`api/places/${encodeURIComponent(p.id)}`, "PUT", { ...p, visited: day(new Date(dayStart(new Date()))) });
+      await showPlaces();
+    } catch (err) {
+      statusLine.textContent = err.message;
+    }
+  }));
+  row.append(button("Edit", () => li.replaceChildren(placeForm(p))));
+  li.append(row);
+  return li;
+}
+
+// placeItems lists what fits the filter by country and town, been there last.
+function placeItems(all) {
+  const words = placeFilter.toLowerCase().split(/\s+/).filter(Boolean);
+  const fits = all.filter((p) => {
+    const text = [p.name, p.kind, p.address, p.area, p.country, p.tags, p.notes].join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  const key = (p) => [p.visited ? 1 : 0, p.country || "\uffff", p.area || "", p.name].join("\n");
+  fits.sort((a, b) => key(a).localeCompare(key(b)));
+  let group = "";
+  return fits.flatMap((p) => {
+    const name = p.visited ? "Been there" : p.country || "Elsewhere", items = name === group ? [] : [make("li", "listname", name)];
+    group = name;
+    return [...items, placeItem(p)];
+  });
+}
+
+async function showPlaces() {
+  try {
+    const { places } = await api("api/places");
+    const list = make("ol", "closed"), filter = lineField(placeFilter, "Filter: a town, a tag, a word"), top = [placeFinder(), hereItem(), guideItem()];
+    const draw = () => list.replaceChildren(...placeItems(places));
+    filter.setAttribute("aria-label", "Filter");
+    filter.addEventListener("input", () => { placeFilter = filter.value; draw(); });
+    draw();
+    if (places.length) top.push(make("li", "", filter));
+    $("notify").hidden = true;
+    const open = places.filter((p) => !p.visited).length;
+    $("found").textContent = places.length ? `${open} to see, ${places.length - open} seen` : "No places yet";
+    $("hits").replaceChildren(...top, make("li", "", list));
+    statusLine.textContent = "";
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("places").addEventListener("click", () => { placeFilter = ""; showPlaces(); });
+
+// What the user connects: mail accounts and calendars. A password goes to the server and
+// never comes back.
+const PROVIDERS = {
+  gmail: { name: "Gmail", server: "imap.gmail.com", hint: "Needs an app password, for which 2-Step Verification must be on.", link: "https://myaccount.google.com/apppasswords" },
+  icloud: { name: "iCloud", server: "imap.mail.me.com", hint: "Needs an app-specific password, under Sign-In and Security.", link: "https://account.apple.com/" },
+  zoho: { name: "Zoho", server: "imap.zoho.com", ask: true, hint: "Turn on IMAP Access in the mail settings, which also show the right server. With two-factor authentication on, make an application-specific password." },
+  other: { name: "Other", server: "", ask: true, hint: "Any provider with IMAP. Many want an app password." },
+};
+const CHECKS = { asked: "only when I ask", brief: "when I ask, and for the morning brief", new: "all day, and tell me what is pressing" };
+
+const providerOf = (server) => Object.keys(PROVIDERS).find((key) => PROVIDERS[key].server === server) || "other";
+
+function button(text, act, name = "") {
+  const b = make("button", name, text);
+  b.type = "button";
+  b.addEventListener("click", act);
+  return b;
+}
+
+function field(text, control, ...more) {
+  return make("label", "field", make("span", "", text), control, ...more);
+}
+
+function textField(value, type = "text") {
+  const box = make("input", "");
+  box.type = type;
+  box.value = value;
+  box.autocomplete = type === "password" ? "new-password" : "off";
+  box.setAttribute("autocapitalize", "none");
+  box.spellcheck = false;
+  return box;
+}
+
+function pickOne(options, value) {
+  const select = make("select", "", ...Object.entries(options).map(([key, text]) => {
+    const option = make("option", "", text);
+    option.value = key;
+    return option;
+  }));
+  select.value = value;
+  return select;
+}
+
+function tick(text, on) {
+  const box = make("input", "");
+  box.type = "checkbox";
+  box.checked = on;
+  return { box, row: make("label", "tick", box, make("span", "", text)) };
+}
+
+const sendJSON = (path, method, body) => api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+// busy keeps a form from being used while something runs, and says how it went.
+async function busy(form, note, text, run) {
+  form.disabled = true;
+  note.className = "address";
+  note.textContent = text;
+  try {
+    await run();
+  } catch (err) {
+    note.className = "state bad";
+    note.textContent = err.message;
+  }
+  form.disabled = false;
+}
+
+// signIn is the part of the form that says where the mailbox is.
+function signIn(old) {
+  const kind = pickOne(Object.fromEntries(Object.entries(PROVIDERS).map(([key, p]) => [key, p.name])), old ? providerOf(old.server) : "gmail");
+  const server = textField(old?.server || PROVIDERS.gmail.server), user = textField(old?.user || "", "email"), password = textField("", "password");
+  const where = field("Server", server), hint = make("div", "address");
+  const show = () => {
+    const p = PROVIDERS[kind.value];
+    where.hidden = !p.ask;
+    hint.replaceChildren(p.hint, ...(p.link ? [" ", linkTo("Make one", p.link)] : []));
+  };
+  kind.addEventListener("change", () => {
+    server.value = PROVIDERS[kind.value].server;
+    show();
+  });
+  show();
+  if (old) password.placeholder = "unchanged";
+  return {
+    rows: [field("Provider", kind), where, field("Address", user), field("Password", password), hint],
+    values: () => ({ server: server.value.trim(), user: user.value.trim(), password: password.value }),
+  };
+}
+
+// allowed is the part that says what Daisy may do there.
+function allowed(old, folders) {
+  const chosen = old?.folders || ["INBOX"];
+  const boxes = [...new Set([...chosen, ...folders])].map((name) => ({ name, ...tick(name, chosen.includes(name)) }));
+  const use = textField(old?.for || ""), check = pickOne(CHECKS, old?.check || "asked");
+  const write = tick("She may sort mail and write drafts. She can never send or delete.", old?.access === "write");
+  const free = tick("Adding a label that exists needs no tap. All the rest always does.", Boolean(old?.ask) && old.ask !== "always");
+  const show = () => (free.row.hidden = !write.box.checked);
+  write.box.addEventListener("change", show);
+  show();
+  use.placeholder = "such as: my personal mail";
+  return {
+    rows: [make("div", "field", make("span", "", "Folders she may open, at most 10"), make("div", "folders", ...boxes.map((b) => b.row))),
+      field("What it is for", use), field("When she looks", check), write.row, free.row],
+    values: () => ({
+      folders: boxes.filter((b) => b.box.checked).map((b) => b.name), for: use.value, check: check.value, access: write.box.checked ? "write" : "read",
+      ask: !write.box.checked ? "" : free.box.checked ? (old?.ask === "never" ? "never" : "smart") : "always",
+    }),
+  };
+}
+
+// mailForm adds an account, or changes one.
+function mailForm(old) {
+  const form = make("fieldset", "connect"), note = make("div", "address"), rest = make("div", "rest");
+  note.setAttribute("role", "status");
+  const name = textField(old?.name || ""), login = signIn(old);
+  let rules = null;
+  name.placeholder = "such as: personal";
+  const save = () => busy(form, note, "Saving\u2026", async () => {
+    const body = { name: name.value.trim(), ...login.values(), ...rules.values() };
+    if (!body.folders.length) throw new Error("Choose at least one folder.");
+    await sendJSON(`api/connections/mail${old ? `/${encodeURIComponent(old.name)}` : ""}`, old ? "PUT" : "POST", body);
+    await showConnections(old ? `${old.name} is changed.` : `${body.name} is connected.`);
+  });
+  const show = (folders) => {
+    const before = rules?.values();
+    rules = allowed(before ? { ...old, ...before } : old, folders);
+    rest.replaceChildren(...rules.rows, button("Save", save, "approve"));
+  };
+  const connect = () => busy(form, note, "Connecting\u2026", async () => {
+    const { folders } = await sendJSON("api/connections/folders", "POST", { name: old?.name || "", ...login.values() });
+    show(folders);
+    note.textContent = "It works. Now say what she may do.";
+  });
+  if (old) show([]);
+  form.append(...(old ? [] : [field("Name, in small letters", name)]), ...login.rows, make("div", "choice", button(old ? "Connect again, to see all folders" : "Connect", connect), button("Cancel", () => showConnections())), note, rest);
+  return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add mail"), form);
+}
+
+// Kinds of calendar. Those with a url are CalDAV.
+const CALENDARS = {
+  apple: { name: "Apple (iCloud)", type: "caldav", url: "https://caldav.icloud.com", hint: "Needs an app-specific password, under Sign-In and Security.", link: "https://account.apple.com/" },
+  caldav: { name: "Other CalDAV server", type: "caldav", url: "", hint: "The address starts with https://. Many servers want an app password." },
+  ics: { name: "Link (.ics), read only", type: "ics", hint: "In Google Calendar it is called the secret address in iCal format. TripIt has one too. Whoever has the link can read the calendar." },
+  google: { name: "Google, also to write", type: "google", hint: "Needs a service account that the calendar is shared with. The steps are in the docs, under Calendars." },
+};
+const ASKS = { always: "every change waits for my tap", smart: "not if a check finds that I asked for exactly that", never: "not for what I ask in the chat" };
+
+function calendarKind(c) {
+  if (c.type !== "caldav") return c.type;
+  return c.url === CALENDARS.apple.url ? "apple" : "caldav";
+}
+
+// calendarPlace is the part of the form that says where the calendar is.
+function calendarPlace(old, changed) {
+  const kind = pickOne(Object.fromEntries(Object.entries(CALENDARS).map(([key, c]) => [key, c.name])), old ? calendarKind(old) : "apple");
+  const url = textField(old?.url || "", "url"), user = textField(old?.user || "", "email"), password = textField("", "password");
+  const link = textField("", "password"), id = textField(old?.id || ""), key = make("textarea", "");
+  key.rows = 3;
+  key.spellcheck = false;
+  key.placeholder = old ? "unchanged" : "the whole text of the JSON file";
+  if (old) password.placeholder = link.placeholder = "unchanged";
+  const hint = make("div", "address"), rows = make("div", "rest");
+  const parts = {
+    caldav: () => [...(kind.value === "apple" ? [] : [field("Server", url)]), field("Address you sign in with", user), field("Password", password)],
+    ics: () => [field("Link", link)],
+    google: () => [field("Calendar ID", id), field("Key of the service account", key)],
+  };
+  const show = () => {
+    const c = CALENDARS[kind.value];
+    hint.replaceChildren(c.hint, ...(c.link ? [" ", linkTo("Make one", c.link)] : []));
+    rows.replaceChildren(...parts[c.type](), hint);
+  };
+  kind.addEventListener("change", () => {
+    show();
+    changed();
+  });
+  show();
+  const values = {
+    caldav: () => ({ url: CALENDARS[kind.value].url || url.value.trim(), user: user.value.trim(), secret: password.value }),
+    ics: () => ({ secret: link.value.trim() }),
+    google: () => ({ id: id.value.trim(), secret: key.value.trim() }),
+  };
+  const type = () => CALENDARS[kind.value].type;
+  // Another kind of calendar is another calendar, so that cannot change.
+  return { rows: [...(old ? [] : [field("Kind", kind)]), rows], type, values: () => ({ type: type(), ...values[type()]() }) };
+}
+
+// calendarRules is the part that says what Daisy may do there. The calendars to
+// choose from are only known for CalDAV.
+function calendarRules(type, old, found) {
+  const names = [...new Set([...(old?.calendar ? [old.calendar] : []), ...found.map((c) => c.name)])];
+  const which = pickOne(Object.fromEntries(names.map((name) => [name, name])), old?.calendar || names[0]);
+  const use = textField(old?.for || ""), write = tick("She may add, change and remove events", old ? old.access === "write" : false);
+  const ask = pickOne(ASKS, old?.ask || "always"), asks = field("When that needs my tap", ask);
+  const show = () => {
+    const fixed = type === "ics" || Boolean(found.find((c) => c.name === which.value)?.read_only);
+    if (fixed) write.box.checked = false;
+    write.box.disabled = fixed;
+    write.row.hidden = type === "ics";
+    asks.hidden = !write.box.checked;
+  };
+  which.addEventListener("change", show);
+  write.box.addEventListener("change", show);
+  show();
+  use.placeholder = type === "ics" ? "such as: my flights and hotels" : "such as: things my partner needs to know";
+  return {
+    rows: [...(type === "caldav" ? [field("Calendar", which)] : []), field("What belongs in it, in your words", use), write.row, asks],
+    values: () => ({
+      ...(type === "caldav" ? { calendar: which.value } : {}), for: use.value,
+      access: write.box.checked ? "write" : "read", ask: write.box.checked ? ask.value : "",
+    }),
+  };
+}
+
+// calendarForm adds a calendar, or changes one.
+function calendarForm(old) {
+  const form = make("fieldset", "connect"), note = make("div", "address"), rest = make("div", "rest"), first = make("div", "choice");
+  note.setAttribute("role", "status");
+  const name = textField(old?.name || "");
+  name.placeholder = "such as: family";
+  let rules = null;
+  const save = () => busy(form, note, "Connecting\u2026", async () => {
+    const body = { name: name.value.trim(), ...place.values(), ...rules.values() };
+    await sendJSON(`api/connections/calendars${old ? `/${encodeURIComponent(old.name)}` : ""}`, old ? "PUT" : "POST", body);
+    await showConnections(old ? `${old.name} is changed.` : `${body.name} is connected.`);
+  });
+  const show = (found) => {
+    const before = rules?.values();
+    rules = calendarRules(place.type(), before ? { ...old, ...before } : old, found);
+    rest.replaceChildren(...rules.rows, button("Save", save, "approve"));
+  };
+  const connect = () => busy(form, note, "Connecting\u2026", async () => {
+    const { calendars } = await sendJSON("api/connections/calendars/find", "POST", { name: old?.name || "", ...place.values() });
+    if (!calendars.length) throw new Error("There are no calendars in this account.");
+    show(calendars);
+    note.textContent = "It works. Now choose the calendar.";
+  });
+  // Only CalDAV has to be asked first which calendars there are.
+  const start = () => {
+    const asks = place.type() === "caldav";
+    first.replaceChildren(...(asks ? [button(old ? "Connect again, to see all calendars" : "Connect", connect)] : []), button("Cancel", () => showConnections()));
+    rules = null;
+    note.textContent = "";
+    rest.replaceChildren();
+    if (old || !asks) show([]);
+  };
+  const place = calendarPlace(old, start);
+  start();
+  form.append(...(old ? [] : [field("Name, in small letters", name)]), ...place.rows, first, note, rest);
+  return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a calendar"), form);
+}
+
+function showForm(form) {
+  $("found").textContent = "Connections";
+  $("hits").replaceChildren(form);
+}
+
+// connectionItem lists an account. The about lines say what it is.
+function connectionItem(m, kind, title, about, form) {
+  const note = make("div", "address"), box = make("fieldset", "connect");
+  const act = (text, run) => () => busy(box, note, text, run);
+  const path = `api/connections/${kind}/${encodeURIComponent(m.name)}`;
+  const row = make("div", "choice");
+  const remove = button("Remove", () => {
+    row.replaceChildren(make("span", "", "Forget how to get in, and disconnect?"), button("Remove", act("Removing\u2026", async () => {
+      await api(path, { method: "DELETE" });
+      await showConnections(`${m.name} is removed.`);
+    })), button("Cancel", () => row.replaceChildren(change, remove)));
+  });
+  const change = button("Change", () => showForm(form(m)));
+  row.append(change, remove);
+  box.append(row, note);
+  const li = make("li", "fetched", make("b", "", title), ...about.map((line) => make("span", "address", line)));
+  if (m.problem) li.append(make("div", "", make("span", "state bad", m.problem)));
+  li.append(box);
+  return li;
+}
+
+const toYou = (text) => text.replaceAll(" I ", " you ").replace("tell me", "tells you").replace("my tap", "your tap");
+
+function mailItem(m) {
+  const may = m.access === "write" ? "she can sort and write drafts" : "she can only read";
+  return connectionItem(m, "mail", `Mail ${m.name}`, [[m.user, m.server, m.for].filter(Boolean).join(" \u00b7 "),
+    `${m.folders.join(", ")} \u00b7 ${may} \u00b7 looks ${toYou(CHECKS[m.check])}`], mailForm);
+}
+
+function calendarItem(c) {
+  const where = { caldav: [c.calendar, c.user, c.url], ics: ["link"], google: ["Google", c.id] }[c.type] || [];
+  const may = c.access === "write" ? `she can change it; ${toYou(ASKS[c.ask])}` : "she can only read";
+  return connectionItem(c, "calendars", `Calendar ${c.name}`, [[...where, c.for].filter(Boolean).join(" \u00b7 "), may], calendarForm);
+}
+
+function lockedItem(problem) {
+  const form = make("fieldset", "connect"), note = make("div", "address");
+  form.append(make("div", "choice", button("Start over", () => busy(form, note, "\u2026", async () => {
+    await api("api/connections/reset", { method: "POST" });
+    await showConnections("The old file is set aside. Add your accounts again.");
+  }))), note);
+  return make("li", "fetched", make("b", "", "Your connections cannot be opened"), make("div", "", make("span", "state bad", problem)),
+    make("span", "address", "If the key file still exists, put it back and restart. Otherwise start over and enter your accounts again. The old file is kept."), form);
+}
+
+async function showConnections(news = "") {
+  try {
+    const { mail, calendars, locked, problem } = await api("api/connections");
+    $("notify").hidden = true;
+    $("found").textContent = news || "Connections. Passwords are kept encrypted and never shown.";
+    const top = locked ? [lockedItem(problem)] : problem ? [make("li", "fetched", make("span", "state bad", problem))] : [make("li", "add choice", button("Add mail", () => showForm(mailForm(null)), "approve"), button("Add a calendar", () => showForm(calendarForm(null)), "approve"))];
+    $("hits").replaceChildren(...top, ...mail.map(mailItem), ...calendars.map(calendarItem));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("connections").addEventListener("click", () => showConnections());
+
+// personItem is someone the owner has let in, or had.
+function personItem(p) {
+  const note = make("div", "address"), box = make("fieldset", "connect"), row = make("div", "choice");
+  const path = `api/people/${encodeURIComponent(p.id)}`;
+  const act = (text, run) => () => busy(box, note, text, run);
+  const sure = (question, yes, run) => () => row.replaceChildren(make("span", "", question), button(yes, act("\u2026", run)), button("Cancel", usual));
+  const remove = sure("They cannot get in any more. What is kept of them stays until you erase it.", "Remove", async () => {
+    await api(path, { method: "DELETE" });
+    await showPeople(`${p.name} is removed.`);
+  });
+  const erase = sure("Erase their whole Daisy, with its backups here? This cannot be undone.", "Erase", async () => {
+    await api(`${path}/data`, { method: "DELETE" });
+    await showPeople(`Everything of ${p.name} is erased.`);
+  });
+  const back = act("\u2026", async () => {
+    await sendJSON("api/people", "POST", { login: p.login, name: p.name });
+    await showPeople(`${p.name} is back.`);
+  });
+  const usual = () => row.replaceChildren(...(p.removed_at ? [button("Let in again", back), button("Erase", erase)] : [button("Remove", remove)]));
+  usual();
+  box.append(row, note);
+  const state = p.problem ? [make("div", "", make("span", "state bad", p.problem))] : [];
+  return make("li", "fetched", make("b", "", p.name), make("div", "address", p.removed_at ? `${p.login} \u00b7 removed` : p.login), ...state, box);
+}
+
+function personForm() {
+  const form = make("fieldset", "connect"), note = make("div", "address"), name = textField(""), login = textField("", "email");
+  note.setAttribute("role", "status");
+  login.placeholder = "anna@example.org";
+  form.append(field("Name", name), field("Their Tailscale login", login), make("div", "choice", button("Add", () => busy(form, note, "\u2026", async () => {
+    await sendJSON("api/people", "POST", { login: login.value, name: name.value });
+    await showPeople(`${name.value.trim()} is let in, at the same address as you.`);
+  }), "approve")), note);
+  return make("li", "fetched", make("b", "", "Let someone in"), form);
+}
+
+async function showPeople(news = "") {
+  try {
+    const { people } = await api("api/people");
+    $("notify").hidden = true;
+    $("found").textContent = news || "People. Each has a Daisy of their own and sees nothing of yours.";
+    $("hits").replaceChildren(personForm(), ...people.map(personItem));
+    scroller.hidden = true;
+    $("results").hidden = false;
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+}
+
+$("people").addEventListener("click", () => showPeople());
+api("api/me").then(({ owner }) => ($("people").hidden = !owner)).catch(() => {});
+
 $("close").addEventListener("click", closeSearch);
 
 function showMenu(open) {
@@ -1031,9 +2247,17 @@ document.addEventListener("keydown", (event) => {
 });
 
 function poll() {
-  if (pending === null && !document.hidden) refresh().catch(() => {});
+  if (pending === null && !document.hidden) refresh().catch(drift);
 }
 document.addEventListener("visibilitychange", poll);
+
+// tellZone says where this device's clock is when the page is opened or comes into
+// view. A page that is just left open somewhere says nothing.
+function tellZone() {
+  if (!document.hidden) sendJSON("api/zone", "POST", { zone: zoneHere() }).catch(() => {});
+}
+document.addEventListener("visibilitychange", tellZone);
+tellZone();
 setInterval(poll, 10000);
 
 refresh({ stick: true }).catch((err) => (statusLine.textContent = err.message));

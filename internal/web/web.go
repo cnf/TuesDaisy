@@ -1,4 +1,5 @@
-// Package web looks things up: search through Brave, pages through Firecrawl.
+// Package web looks things up: search through Brave, pages through Firecrawl or
+// by itself.
 package web
 
 import (
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -21,8 +23,8 @@ const (
 	timeLimit = time.Minute
 )
 
-// Client reaches whichever of the two services is configured. A nil Client has
-// neither.
+// Client searches if Brave is configured, and reads pages itself if Firecrawl is
+// not. A nil Client does neither.
 type Client struct {
 	BraveKey     string
 	BraveURL     string // only set by tests
@@ -30,6 +32,8 @@ type Client struct {
 
 	// These carry the requests to each, if set.
 	BraveTransport, FirecrawlTransport http.RoundTripper
+
+	check func(netip.Addr) error // what the built-in reader may connect to; only set by tests
 }
 
 // Result is one search hit.
@@ -47,8 +51,8 @@ type Page struct {
 // CanSearch reports whether search is configured.
 func (c *Client) CanSearch() bool { return c != nil && c.BraveKey != "" }
 
-// CanFetch reports whether page fetching is configured.
-func (c *Client) CanFetch() bool { return c != nil && c.FirecrawlURL != "" }
+// CanFetch reports whether pages can be read.
+func (c *Client) CanFetch() bool { return c != nil }
 
 // Search asks Brave.
 func (c *Client) Search(ctx context.Context, query string) ([]Result, error) {
@@ -78,8 +82,15 @@ func (c *Client) Search(ctx context.Context, query string) ([]Result, error) {
 	return out.Web.Results, nil
 }
 
-// Fetch reads one page through Firecrawl.
+// Fetch reads one page, through Firecrawl if it is configured.
 func (c *Client) Fetch(ctx context.Context, address string) (Page, error) {
+	if c.FirecrawlURL == "" {
+		page, err := c.read(ctx, address)
+		if err != nil {
+			return page, fmt.Errorf("fetch: %w", err)
+		}
+		return page, nil
+	}
 	body, err := json.Marshal(map[string]any{"url": address, "formats": []string{"markdown"}, "onlyMainContent": true})
 	if err != nil {
 		return Page{}, err

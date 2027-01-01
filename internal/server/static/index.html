@@ -31,10 +31,14 @@
   <button id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="views">☰</button>
   <nav id="views" hidden>
     <button id="approvals" type="button">Approvals</button>
+    <button id="todos" type="button">Lists</button>
+    <button id="places" type="button">Places</button>
     <button id="timers" type="button">Timers</button>
     <button id="memory" type="button">Memory</button>
     <button id="links" type="button">Links</button>
+    <button id="connections" type="button">Connections</button>
     <button id="services" type="button">Services</button>
+    <button id="people" type="button" hidden>People</button>
   </nav>
 </header>
 <aside id="cards" aria-label="Today">
@@ -47,14 +51,16 @@
 </aside>
 <main id="scroll">
   <button id="older" type="button" hidden>Load older</button>
+  <p id="welcome" hidden>New here? Ask me what I can do.</p>
   <ol id="log"></ol>
+  <div id="room" aria-hidden="true"></div>
 </main>
 <section id="results" hidden>
   <div class="bar"><span id="found"></span><button id="notify" type="button" hidden>Notify this device</button><button id="close" type="button">Close</button></div>
   <ol id="hits"></ol>
 </section>
-<section id="choice" aria-label="Pick one" hidden>
-  <div class="bar"><b id="choosing"></b><span id="source"></span><button id="dismiss" class="hide" type="button" title="Dismiss" aria-label="Dismiss these choices">×</button></div>
+<section id="choice" aria-label="Panel" hidden>
+  <div class="bar"><b id="choosing"></b><span id="source"></span><button id="dismiss" class="hide" type="button" title="Close the panel" aria-label="Close the panel">×</button></div>
   <div id="picker">
     <div id="options"></div>
     <div id="detail"></div>

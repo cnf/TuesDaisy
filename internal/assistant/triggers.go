@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -29,14 +30,14 @@ var scheduleTool = tool("schedule", "Do something later. remind: text is sent to
 
 var cancelTool = tool("cancel_timer", "Cancel a pending reminder or check.", `"id":{"type":"string"}`, `"id"`)
 
-func timerLines(waiting []store.Trigger) string {
+func timerLines(waiting []store.Trigger, loc *time.Location) string {
 	if len(waiting) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("Timers set:\n")
 	for _, t := range waiting {
-		fmt.Fprintf(&b, "- [%s] %s %s: %s\n", t.ID, t.Kind, t.At.Local().Format(stamp), t.Text)
+		fmt.Fprintf(&b, "- [%s] %s %s: %s\n", t.ID, t.Kind, t.At.In(loc).Format(stamp), t.Text)
 	}
 	return b.String()
 }
@@ -175,7 +176,7 @@ func (a *Assistant) runNext(ctx context.Context, ran map[string]bool) (*store.Me
 	t := waiting[i]
 	late := ""
 	if now.Sub(t.At) > lateAfter {
-		late = " (was due " + t.At.Local().Format(stamp) + ")"
+		late = " (was due " + t.At.In(now.Location()).Format(stamp) + ")"
 	}
 	var content, by string
 	status := store.Done
@@ -226,17 +227,36 @@ func (a *Assistant) check(ctx context.Context, due store.Trigger, now time.Time)
 	return text + t.notice(), by, err
 }
 
+// offeredIn is what the model may call in this turn.
+func (a *Assistant) offeredIn(t *turn) []json.RawMessage {
+	offered := a.toolset()
+	if a.CanShare() {
+		offered = append(offered, listShare)
+	}
+	if a.Data != nil && !t.unattended {
+		offered = append(offered, dataTools...)
+	}
+	if a.Data != nil && (!t.unattended || len(a.records) > 0) {
+		offered = append(offered, resultsTool, closeTool)
+	}
+	return offered
+}
+
 // converse lets the model use tools until it answers, and returns the answer
 // and the model that wrote it.
 func (a *Assistant) converse(ctx context.Context, messages []model.Message, t *turn, forgot *Forgotten) (string, string, error) {
 	var said, saidBy string // text that came along with tool calls
+	offered := a.offeredIn(t)
 	for round := 1; ; round++ {
-		m, err := a.Chat.Reply(ctx, model.Request{Messages: messages, Tools: a.toolset(), NoTools: round == maxRounds})
+		m, err := a.Chat.Reply(ctx, model.Request{Messages: messages, Tools: offered, NoTools: round == maxRounds})
 		if errors.Is(err, model.ErrEmpty) && said != "" {
 			return said, saidBy, nil
 		}
 		if err != nil {
 			return "", "", err
+		}
+		if round == 1 {
+			a.measure(m.Tokens, t.logged)
 		}
 		if len(m.ToolCalls) == 0 {
 			return m.Content, m.Model, nil
@@ -249,6 +269,7 @@ func (a *Assistant) converse(ctx context.Context, messages []model.Message, t *t
 			said, saidBy = m.Content, m.Model
 		}
 		for _, call := range m.ToolCalls {
+			t.ran = append(t.ran, call.Function.Name)
 			result, err := a.run(ctx, t, call.Function.Name, call.Function.Arguments, forgot)
 			if err != nil {
 				result = "error: " + err.Error()
