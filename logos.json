@@ -1,0 +1,81 @@
+[
+  {
+    "name": "gmail",
+    "url": "https://www.gstatic.com/images/branding/productlogos/gmail_2026/v2/web/192px.svg",
+    "sha256": "0a242131424b796a26247a8edd41d66fa294da6d177897526a19b7e81aedfdb8",
+    "rules": "https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/"
+  },
+  {
+    "name": "google-calendar",
+    "url": "https://www.gstatic.com/images/branding/productlogos/calendar_2026/v2/web/192px.svg",
+    "sha256": "7f55cd877b2261948168db3d2e9468c0cf3f07766789489e853a0f9931dff8ea",
+    "rules": "https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/"
+  },
+  {
+    "name": "home-assistant",
+    "url": "https://raw.githubusercontent.com/OpenHomeFoundation/brand-assets/main/home-assistant/logo/screen/logomark/HA-logomark-color.svg",
+    "sha256": "a1c5bcc1b4cba9238169e7fce3d391cfe4fd9813c656accff505cc920a14549b",
+    "rules": "https://contributors.home-assistant.io/brand/name-and-logo/"
+  },
+  {
+    "name": "zoho",
+    "url": "https://www.zohowebstatic.com/sites/zweb/images/commonroot/zoho-logo-web.svg",
+    "sha256": "76bdcf7f180ef62fb7bc8a222e324411b4ba62a085467a55f90374f3eae0e174",
+    "rules": "https://www.zoho.com/trademark-usage-guidelines.html"
+  },
+  {
+    "name": "brave",
+    "url": "https://brave.com/static-assets/images/brave-logo-sans-text.svg",
+    "sha256": "2530f80fdf2144b62f96953a81c6988c9c31a6cc7c9de72e069079485817cbe7",
+    "rules": "https://brave.com/terms-of-use/"
+  },
+  {
+    "name": "tailscale",
+    "url": "https://cdn.sanity.io/files/w77i7m8x/production/a426ba5f63316745e108a18a6dbbfed6970752fd.zip",
+    "sha256": "42a53fa131597d3d0c82fb8d8accf13e83c83810b8c1ec86bc55bd9c622a5af6",
+    "rules": "https://tailscale.com/press",
+    "member": "Tailscale Logo/svg/Blk/Tailscale_icon_blk_rgb.svg"
+  },
+  {
+    "name": "firecrawl",
+    "url": "https://www.firecrawl.dev/brand/firecrawl-logo.svg",
+    "sha256": "eaae76b7227c4b6a694c7575c0c665bd627e373b408b9d1806e0dc876e664289",
+    "rules": "https://www.firecrawl.dev/press-brand"
+  },
+  {
+    "name": "transitous",
+    "url": "https://raw.githubusercontent.com/public-transport/transitous/6d51ab1834f831cab50504ab13bb9d5159a2ae4b/website/static/images/logo.svg",
+    "sha256": "bda193069cec4d43b5ac8b73becf5072e9461b417229577c6458035b35d6eee1",
+    "rules": "https://transitous.org/"
+  },
+  {
+    "name": "flightbyte",
+    "url": "https://flightbyte.dev/icon.svg",
+    "sha256": "ddae8d23882675d7a5ee259c3fb44f9f86596b06e934c71cac091442d5e5b9ba",
+    "rules": "https://flightbyte.dev/"
+  },
+  {
+    "name": "photon.png",
+    "url": "https://raw.githubusercontent.com/komoot/photon/1b102def31a5d284da249ddc996fc652d2bb497c/website/photon/static/img/photon_logo.png",
+    "sha256": "80567640a3949b5161be6e8cf901baaa8e7cc1137b5f85e0c55149ede536759a",
+    "rules": "https://github.com/komoot/photon"
+  },
+  {
+    "name": "icloud.png",
+    "url": "https://developer.apple.com/assets/elements/icons/icloud/icloud-96x96_2x.png",
+    "sha256": "8e31784b02cd5a47716d9cf3ec470fd9c8dd89b7b776d45bb08c194599e1df84",
+    "rules": "https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html"
+  },
+  {
+    "name": "apple-maps.png",
+    "url": "https://developer.apple.com/assets/elements/icons/maps/maps-96x96_2x.png",
+    "sha256": "5a463f8fef5218d1fe3596b524ca470d9e8acca619aa855db64c224cbe0b2f43",
+    "rules": "https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html"
+  },
+  {
+    "name": "outlook",
+    "url": "https://res.cdn.office.net/files/fabric-cdn-prod_20251008.001/assets/brand-icons/product/svg/outlook_48x1.svg",
+    "sha256": "81bfb24bb128298a9ed0ea6fe8d9ba8cff703b26d6a7cbd18cc4314cecba8f1f",
+    "rules": "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks"
+  }
+]

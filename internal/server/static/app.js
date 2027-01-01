@@ -1403,8 +1403,45 @@ function serviceCount(s) {
   return `${s.today} requests today, ${s.month} this month${failed}`;
 }
 
+// What kind of service an ID is. Names the user gave follow the first word, and
+// what is not listed here is a calendar of theirs.
+const kinds = { mail: "mail", brave: "search", pages: "page", firecrawl: "page", flightbyte: "flight", transitous: "train",
+  applemaps: "map", photon: "map", home: "home", push: "push", tailscale: "network", model: "model", alexandria: "data" };
+
+// titled is a name with the icon of its kind before it.
+function titled(kind, name, logo) {
+  const svg = document.createElementNS(SVG, "svg"), use = document.createElementNS(SVG, "use");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", `#icon-${kind}`);
+  svg.append(use);
+  if (!logo) return make("b", "", svg, name);
+  // A build without this logo shows the icon of the kind.
+  const img = make("img", "icon logo");
+  img.alt = "";
+  img.addEventListener("error", () => img.replaceWith(svg));
+  img.src = `logos/${logo.includes(".") ? logo : `${logo}.svg`}`;
+  return make("b", "", img, name);
+}
+
+// Whose logo an account gets. services.go does the same for the Services view.
+function mailLogo(server) {
+  const host = server.toLowerCase().split(":")[0];
+  if (host === "imap.gmail.com") return "gmail";
+  if (host === "imap.mail.me.com") return "icloud.png";
+  if (host === "outlook.office365.com" || host === "imap-mail.outlook.com") return "outlook";
+  return host.startsWith("imap") && host.includes(".zoho.") ? "zoho" : "";
+}
+
+function calendarLogo(c) {
+  if (c.type === "google") return "google-calendar";
+  return c.type === "caldav" && /^https:\/\/([^/]+\.)?icloud\.com([:/]|$)/i.test(c.url) ? "icloud.png" : "";
+}
+
+const disclaimer = () => make("li", "address", "Names and logos belong to their owners. Daisy is not affiliated with or endorsed by any of them; they only show which outside service is meant.");
+
 function serviceItem(s) {
-  const li = make("li", s.on ? "fetched" : "fetched past", make("b", "", s.name));
+  const li = make("li", s.on ? "fetched" : "fetched past", titled(kinds[s.id.split(" ")[0]] || "calendar", s.name, s.logo));
   if (s.on) {
     const [state, bad] = serviceState(s);
     li.firstChild.append(" ", make("span", bad ? "state bad" : "state good", state));
@@ -1418,15 +1455,20 @@ function serviceItem(s) {
   }
   const last = s.last_ok ? `last worked ${stampOf(s.last_ok)}` : "";
   li.append(make("span", "address", [serviceCount(s), s.allowance, last].filter(Boolean).join(" · ")));
+  li.append(serviceLinks(s));
+  return li;
+}
+
+// serviceLinks leads to the pages of a service that is set up.
+function serviceLinks(s) {
+  const links = [];
   if (/^https?:\/\//.test(s.dashboard || "")) {
     const here = /^(127\.|\[::1\])|(^|\.)localhost$/.test(new URL(s.dashboard).hostname);
-    const link = make("a", "address", here ? "Dashboard (only on the computer Daisy runs on)" : "Dashboard");
-    link.href = s.dashboard;
-    link.target = "_blank";
-    link.rel = "noreferrer noopener";
-    li.append(link);
+    links.push([here ? "Dashboard (only on the computer Daisy runs on)" : "Dashboard", s.dashboard]);
   }
-  return li;
+  if (s.website) links.push(["Website", s.website]);
+  if (!links.length && s.guide) links.push(["About", s.guide]);
+  return make("span", "address", ...links.flatMap(([text, address], i) => [i ? " \u00b7 " : "", linkTo(text, address)]));
 }
 
 $("services").addEventListener("click", async () => {
@@ -1435,7 +1477,7 @@ $("services").addEventListener("click", async () => {
     const on = services.filter((s) => s.on), off = services.filter((s) => !s.on);
     $("notify").hidden = true;
     $("found").textContent = since ? `Services, counted since ${since}` : "Services";
-    $("hits").replaceChildren(...on.map(serviceItem), ...(off.length ? [heading("Not set up")] : []), ...off.map(serviceItem));
+    $("hits").replaceChildren(...on.map(serviceItem), ...(off.length ? [heading("Not set up")] : []), ...off.map(serviceItem), disclaimer());
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {
@@ -2152,6 +2194,7 @@ function showForm(form) {
 
 // connectionItem lists an account. The about lines say what it is.
 function connectionItem(m, kind, title, about, form) {
+  const logo = kind === "mail" ? mailLogo(m.server) : calendarLogo(m);
   const note = make("div", "address"), box = make("fieldset", "connect");
   const act = (text, run) => () => busy(box, note, text, run);
   const path = `api/connections/${kind}/${encodeURIComponent(m.name)}`;
@@ -2165,7 +2208,7 @@ function connectionItem(m, kind, title, about, form) {
   const change = button("Change", () => showForm(form(m)));
   row.append(change, remove);
   box.append(row, note);
-  const li = make("li", "fetched", make("b", "", title), ...about.map((line) => make("span", "address", line)));
+  const li = make("li", "fetched", titled(kind === "mail" ? "mail" : "calendar", title, logo), ...about.map((line) => make("span", "address", line)));
   if (m.problem) li.append(make("div", "", make("span", "state bad", m.problem)));
   li.append(box);
   return li;
@@ -2201,7 +2244,7 @@ async function showConnections(news = "") {
     $("notify").hidden = true;
     $("found").textContent = news || "Connections. Passwords are kept encrypted and never shown.";
     const top = locked ? [lockedItem(problem)] : problem ? [make("li", "fetched", make("span", "state bad", problem))] : [make("li", "add choice", button("Add mail", () => showForm(mailForm(null)), "approve"), button("Add a calendar", () => showForm(calendarForm(null)), "approve"))];
-    $("hits").replaceChildren(...top, ...mail.map(mailItem), ...calendars.map(calendarItem));
+    $("hits").replaceChildren(...top, ...mail.map(mailItem), ...calendars.map(calendarItem), disclaimer());
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {

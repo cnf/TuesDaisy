@@ -26,7 +26,7 @@ const addCalendar = "add a calendar under ☰ Connections"
 
 // outsideServices lists those calendars.
 func outsideServices(all []assistant.Outside) (out []server.Service) {
-	one := server.Service{ID: google.Name, Name: "Google Calendar", For: "writing to your calendar",
+	one := server.Service{ID: google.Name, Logo: "google-calendar", Name: "Google Calendar", For: "writing to your calendar",
 		Dashboard: "https://console.cloud.google.com/apis/dashboard", Where: addCalendar,
 		Guide: guides + "calendars.md#write-to-a-google-calendar", Website: "https://console.cloud.google.com/"}
 	if len(all) == 0 {
@@ -38,8 +38,11 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 		if o.Name != google.Name {
 			each.Name = "Google Calendar " + o.Name
 		}
-		if _, ok := o.Writable.(*caldav.Client); ok {
-			each.Name, each.Dashboard = "CalDAV calendar "+o.Name, ""
+		if c, ok := o.Writable.(*caldav.Client); ok {
+			each.Name, each.Dashboard, each.Logo, each.Website = "CalDAV calendar "+o.Name, "", "", ""
+			if c.ICloud() {
+				each.Logo, each.Website = "icloud.png", "https://www.icloud.com/calendar"
+			}
 		}
 		if o.Direct {
 			each.Detail = "changes you ask for are made at once"
@@ -53,6 +56,25 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 		out = append(out, each)
 	}
 	return out
+}
+
+// mailSite is where the mail of those with a logo is read.
+var mailSite = map[string]string{"icloud.png": "https://www.icloud.com/mail", "outlook": "https://outlook.live.com/", "gmail": "https://mail.google.com/", "zoho": "https://mail.zoho.com/"}
+
+// mailLogo is whose logo a mail server gets.
+func mailLogo(address string) string {
+	host, _, _ := strings.Cut(strings.ToLower(address), ":")
+	switch {
+	case host == "imap.gmail.com":
+		return "gmail"
+	case strings.HasPrefix(host, "imap") && strings.Contains(host, ".zoho."):
+		return "zoho"
+	case host == "imap.mail.me.com":
+		return "icloud.png"
+	case host == "outlook.office365.com" || host == "imap-mail.outlook.com":
+		return "outlook"
+	}
+	return ""
 }
 
 // mailServices lists the mail accounts.
@@ -71,13 +93,13 @@ func mailServices(all []*mail.Account) (out []server.Service) {
 		if m.Sorts {
 			when += "; she can sort it and write drafts"
 		}
-		out = append(out, server.Service{ID: connect.MailService + m.Name, Name: "Mail " + m.Name, For: "reading your mail", On: true, Detail: when})
+		out = append(out, server.Service{ID: connect.MailService + m.Name, Name: "Mail " + m.Name, Logo: mailLogo(m.Server), Website: mailSite[mailLogo(m.Server)], Guide: guides + "mail.md", For: "reading your mail", On: true, Detail: when})
 	}
 	return out
 }
 
 func dataService(c *alexandria.Client) server.Service {
-	out := server.Service{ID: "alexandria", Name: "Firecrawl Alexandria", For: "data for your questions", On: c != nil,
+	out := server.Service{ID: "alexandria", Name: "Firecrawl Alexandria", Logo: "firecrawl", For: "data for your questions", On: c != nil,
 		Dashboard: "https://www.firecrawl.dev/app", Setting: "TUESDAISY_CONFIG", Guide: guides + "connections.md#alexandria", Website: "https://www.firecrawl.dev/"}
 	if c != nil {
 		out.Detail = fmt.Sprintf("up to %d credits a day and %d a month, then she asks", c.Daily, c.Monthly)
@@ -131,12 +153,12 @@ func services(asst *assistant.Assistant) []server.Service {
 		models += ", cleanup: " + tidy
 	}
 	tailscale := os.Getenv("TUESDAISY_TAILSCALE")
-	out := []server.Service{{ID: "model", Name: "Model", For: "Daisy's answers and the cleanup", On: true, Detail: strings.TrimPrefix(modelHost+" · "+models, " · "),
+	out := []server.Service{{ID: "model", Name: "Model", For: "Daisy's answers and the cleanup", On: true, Detail: strings.TrimPrefix(modelHost+" · "+models, " · "), Guide: guides + "configuration.md",
 		Dashboard: modelRoot}} // a router has its own page there
 	links := asst.Connected()
 	feeds := links.Calendars.Names()
 	for _, name := range feeds {
-		out = append(out, server.Service{ID: connect.FeedService + name, Name: "Calendar " + name, For: "reading your calendar", On: true})
+		out = append(out, server.Service{ID: connect.FeedService + name, Name: "Calendar " + name, For: "reading your calendar", On: true, Guide: guides + "calendars.md"})
 	}
 	if len(feeds) == 0 {
 		out = append(out, server.Service{ID: "calendar", Name: "Calendar links", For: "reading your calendars", Where: addCalendar, Guide: guides + "calendars.md#connect-your-calendars"})
@@ -147,21 +169,21 @@ func services(asst *assistant.Assistant) []server.Service {
 	}
 	out = append(append(out, outsideServices(links.Outside)...), mailServices(links.Mail)...)
 	return append(out,
-		server.Service{ID: "brave", Name: "Brave", For: "searching the web", On: asst.Web.CanSearch(),
+		server.Service{ID: "brave", Name: "Brave", Logo: "brave", For: "searching the web", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY", Guide: guides + "connections.md#web", Website: "https://brave.com/search/api/"},
-		server.Service{ID: "firecrawl", Name: "Firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL",
+		server.Service{ID: "firecrawl", Name: "Firecrawl", Logo: "firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL",
 			Guide: guides + "connections.md#web", Website: "https://docs.firecrawl.dev/contributing/self-host"},
 		dataService(asst.Data),
-		server.Service{ID: server.FlightService, Name: "FlightByte", For: "flight delays and gates", On: asst.Flights != nil,
+		server.Service{ID: server.FlightService, Name: "FlightByte", Logo: "flightbyte", For: "flight delays and gates", On: asst.Flights != nil,
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY", Guide: guides + "connections.md#flights", Website: "https://flightbyte.dev/"},
-		server.Service{ID: "transitous", Name: "Transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
+		server.Service{ID: "transitous", Name: "Transitous", Logo: "transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
 			Guide: guides + "connections.md#trains", Website: "https://transitous.org/"},
-		server.Service{ID: "applemaps", Name: "Apple Maps", For: "importing your guides, when you ask for it", On: true, Guide: guides + "using-daisy.md#import-from-apple-maps", Website: "https://maps.apple.com/"},
-		server.Service{ID: "photon", Name: "Photon", For: "finding places on the map, when you tap Find, she adds one, you have a trip or tell where you are", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
-		server.Service{ID: "home", Name: "Home Assistant", For: "whether you sleep and are at home", On: asst.Home != nil, Detail: homeHost,
+		server.Service{ID: "applemaps", Name: "Apple Maps", Logo: "apple-maps.png", For: "importing your guides, when you ask for it", On: true, Guide: guides + "using-daisy.md#import-from-apple-maps", Website: "https://maps.apple.com/"},
+		server.Service{ID: "photon", Name: "Photon", Logo: "photon.png", For: "finding places on the map, when you tap Find, she adds one, you have a trip or tell where you are", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
+		server.Service{ID: "home", Name: "Home Assistant", Logo: "home-assistant", For: "whether you sleep and are at home", On: asst.Home != nil, Detail: homeHost,
 			Dashboard: homeRoot, Setting: "TUESDAISY_HOME_ASSISTANT_URL", Guide: guides + "connections.md#home-assistant", Website: "https://www.home-assistant.io/"},
 		server.Service{ID: server.PushService, Name: "Notifications", For: "messages to your devices", Guide: guides + "getting-started.md#turn-on-notifications"},
-		server.Service{ID: "tailscale", Name: "Tailscale", For: "reaching Daisy from your devices", On: tailscale != "", Detail: tailscale,
+		server.Service{ID: "tailscale", Name: "Tailscale", Logo: "tailscale", For: "reaching Daisy from your devices", On: tailscale != "", Detail: tailscale,
 			Dashboard: "https://login.tailscale.com/admin/machines", Setting: "TUESDAISY_TAILSCALE", Uncounted: true,
 			Guide: guides + "getting-started.md#use-it-from-your-phone", Website: "https://tailscale.com/"})
 }
