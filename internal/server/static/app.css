@@ -316,7 +316,7 @@ li.ticket.next { border: 2px solid var(--orange); }
    a ruled notepad, a watch face and an airmail envelope. */
 li.themed { position: relative; flex: none; margin: .6rem 0; overflow: hidden; overflow-wrap: anywhere; box-shadow: 0 .25rem .8rem rgb(0 0 0 / .22); }
 
-li.sheet { border-radius: .3rem .3rem .8rem .8rem; background: light-dark(#fff, #23272e); }
+li.sheet { color-scheme: light; border: 1px solid #aab6c1; border-radius: .3rem .3rem .8rem .8rem; background: #fdfdfb; color: #0d1620; --muted: #56616c; }
 .sheet .head { display: flex; align-items: center; gap: .5rem; padding: .55rem .8rem; background: #0078d4; color: #fff; border-bottom: 4px dotted rgb(255 255 255 / .7); }
 .sheet .head b { flex: 1; font-size: 1.15rem; text-transform: capitalize; }
 .sheet .count { background: #fff; color: #0d1620; border-radius: 1rem; padding: 0 .55rem; font-size: .75rem; font-weight: 700; }
@@ -326,9 +326,13 @@ li.sheet { border-radius: .3rem .3rem .8rem .8rem; background: light-dark(#fff, 
 .sheet input:checked + span { text-decoration: line-through; color: var(--muted); }
 .sheet input { width: 1.1rem; height: 1.1rem; flex: none; padding: 0; accent-color: var(--orange); }
 
-li.ring { display: flex; align-items: center; gap: .9rem; padding: .8rem; border-radius: 3rem 1rem 1rem 3rem; background: #0d1620; color: #fff; }
-.dial { flex: none; width: 5.2rem; height: 5.2rem; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--orange) var(--left), #2d3a48 0); }
-.dial span { width: 4.2rem; height: 4.2rem; border-radius: 50%; display: grid; place-items: center; background: #0d1620; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+li.ring { display: flex; align-items: center; gap: 1rem; padding: 1.1rem .8rem .8rem; border-radius: 1rem; background: #0d1620; border: 1px solid #3a4a5c; color: #fff; }
+/* A stopwatch: a crown on top, a silver case, ticks, and a wedge of the time left. */
+.dial { position: relative; flex: none; width: 5.8rem; height: 5.8rem; border-radius: 50%; display: grid; place-items: center; border: .35rem solid #c9d1d9;
+  background: repeating-conic-gradient(from -1deg, #0d1620 0 2deg, transparent 2deg 30deg), conic-gradient(var(--orange) var(--left), #fff 0); }
+.dial::before { content: ""; position: absolute; bottom: calc(100% + .3rem); left: calc(50% - .45rem); width: .9rem; height: .5rem; border-radius: .15rem .15rem 0 0; background: #c9d1d9; }
+.dial::after { content: ""; position: absolute; inset: .45rem; border-radius: 50%; background: conic-gradient(var(--orange) var(--left), #fff 0); }
+.dial span { position: relative; z-index: 1; width: 3.2rem; height: 3.2rem; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #0d1620; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .ring .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ring small { color: var(--orange); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; }
 .ring .title { font-size: 1.05rem; font-weight: 600; }
