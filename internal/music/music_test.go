@@ -62,7 +62,7 @@ func TestPlayers(t *testing.T) {
 {"player_id":"g","name":"Downstairs","type":"group","available":true,"playback_state":"idle","volume_level":null,"group_volume":20,"current_media":{"uri":"x","title":"old"}},
 {"player_id":"n","name":"Amp","type":"player","available":true,"playback_state":"paused","volume_level":null,"current_media":null},
 {"player_id":"1","name":"Attic","available":false,"playback_state":"playing","volume_level":5},{"player_id":"2","name":"hidden","available":true,"hide_in_ui":true},
-{"player_id":"w","name":"Web (Firefox)","type":"player","available":true,"hide_in_ui":true,"private":true,"playback_state":"idle","volume_level":100},{"player_id":"5","name":"line-in","type":"source","available":true},{"player_id":"4","name":"disabled","available":true,"enabled":false}]`
+{"player_id":"w","name":"Web (Firefox)","type":"player","available":true,"hide_in_ui":true,"private":true,"playback_state":"idle","volume_level":100},{"player_id":"5","name":"line-in","type":"source","available":true},{"player_id":"6","name":"lamp","type":"light","available":true},{"player_id":"7","name":"knob","type":"controller","available":false},{"player_id":"4","name":"disabled","available":true,"enabled":false}]`
 	got, err := c.Players(t.Context())
 	want := []Player{
 		{ID: "k", Name: "Kitchen", State: "playing", Volume: 30, Title: "A (b)song", Artist: "Someone"},

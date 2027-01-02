@@ -39,6 +39,9 @@ var Kinds = []string{"track", "album", "artist", "playlist", "radio", "podcast",
 // Actions are what can be done to a speaker, besides playing something else.
 var Actions = []string{"play", "pause", "stop", "next", "previous"}
 
+// silent are the types of player that make no sound.
+var silent = []string{"display", "visualizer", "light", "source", "controller"}
+
 // Player is a speaker, or a group of them.
 type Player struct {
 	ID, Name             string
@@ -180,7 +183,7 @@ func (c *Client) Players(ctx context.Context) ([]Player, error) {
 	var out []Player
 	for _, p := range got {
 		// The server hides the player of a browser or app by itself, and calls it private.
-		if p.ID == "" || (p.Hidden && !p.Private) || (p.Enabled != nil && !*p.Enabled) || p.Type == "source" || p.Type == "visualizer" {
+		if p.ID == "" || (p.Hidden && !p.Private) || (p.Enabled != nil && !*p.Enabled) || slices.Contains(silent, p.Type) {
 			continue
 		}
 		one := Player{ID: p.ID, Name: plain(p.Name), Group: p.Type == "group", App: p.Private, Offline: !p.Available, State: plain(p.State), Volume: -1}
