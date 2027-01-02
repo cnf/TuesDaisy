@@ -27,7 +27,7 @@ const (
 	MailService = "mail "
 
 	// Of the file. Versions that knew only mail can still read one with only that.
-	version, versionCalendars, versionMail = 3, 2, 1
+	version, versionFolders, versionCalendars, versionMail = 4, 3, 2, 1
 
 	gmail = "imap.gmail.com"
 )
@@ -99,6 +99,7 @@ type Manager struct {
 	parts        map[string]part // the calendars in use
 	badCalendars map[string]string
 	badFolders   map[string]string
+	badMusic     string
 }
 
 // kept is what the file holds.
@@ -107,6 +108,7 @@ type kept struct {
 	Mail      []Mail     `json:"mail"`
 	Calendars []Calendar `json:"calendars,omitempty"`
 	Folders   []Folder   `json:"folders,omitempty"`
+	Music     *Music     `json:"music,omitempty"`
 }
 
 // Account is a mail account to use, from its settings.
@@ -190,6 +192,7 @@ func (m *Manager) use(all kept, gone assistant.Gone, fresh ...part) error {
 	}
 	m.useCalendars(all.Calendars, fresh, &links)
 	m.useFolders(all.Folders, &links)
+	m.useMusic(all.Music, &links)
 	m.all, m.boxes, m.bad = all, boxes, bad
 	m.mu.Unlock()
 	return m.Assistant.Replace(links, gone)
@@ -221,15 +224,17 @@ func (m *Manager) List() (out []Shown, problem error) {
 func (m *Manager) state() (kept, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return kept{Mail: slices.Clone(m.all.Mail), Calendars: slices.Clone(m.all.Calendars), Folders: slices.Clone(m.all.Folders)}, m.problem
+	return kept{Mail: slices.Clone(m.all.Mail), Calendars: slices.Clone(m.all.Calendars), Folders: slices.Clone(m.all.Folders), Music: m.all.Music}, m.problem
 }
 
 // save keeps these accounts and then puts them to use.
 func (m *Manager) save(all kept, gone assistant.Gone, fresh ...part) error {
 	// As low as will do, so that an older Tuesdaisy can still read it.
 	switch {
-	case len(all.Folders) > 0:
+	case all.Music != nil:
 		all.Version = version
+	case len(all.Folders) > 0:
+		all.Version = versionFolders
 	case len(all.Calendars) > 0:
 		all.Version = versionCalendars
 	default:

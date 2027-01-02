@@ -52,6 +52,7 @@ program and is exactly what will be done.
 - **To Photon,** the map: names of places and towns to find, towns of coming events if you set a home town, and where you
   are to about a kilometre if you tapped **I'm here**; the exact position only with **Keep this spot**.
 - **To Apple Maps:** which places you import, by themselves or in a guide.
+- **To Music Assistant,** if connected: what to search for and play. It passes searches on to your music services.
 - **To Google, Apple or another calendar server:** the changes to your calendars there.
 - **To your phone's push service** (Apple, Google or Mozilla): notifications, encrypted.
 

@@ -98,6 +98,11 @@ func mailServices(all []*mail.Account) (out []server.Service) {
 	return out
 }
 
+func musicService(on bool) server.Service {
+	return server.Service{ID: connect.MusicService, Name: "Music Assistant", For: "playing music on your speakers", On: on, Where: "connect it under ☰ Connections",
+		Guide: guides + "connections.md#music", Website: "https://www.music-assistant.io/"}
+}
+
 func parseService(on bool) server.Service {
 	_, host := place(os.Getenv("TUESDAISY_LITEPARSE_URL"))
 	return server.Service{ID: "liteparse", Name: "LiteParse", For: "reading documents and pictures", On: on, Detail: host,
@@ -142,6 +147,10 @@ func countConnections(meter *usage.Meter, c assistant.Connections) {
 	}
 	for _, f := range c.Documents {
 		f.Use(meter.Transport(connect.DocumentService+f.Name, http.StatusNotFound))
+	}
+	if c.Music != nil {
+		// A speaker can be gone or busy.
+		c.Music.Use(meter.Transport(connect.MusicService, http.StatusBadRequest, http.StatusNotFound, http.StatusConflict))
 	}
 	for _, m := range c.Mail {
 		m.Count = func(problem string) { meter.Note(connect.MailService+m.Name, problem) }
@@ -205,6 +214,7 @@ func services(asst *assistant.Assistant) []server.Service {
 		server.Service{ID: "photon", Name: "Photon", Logo: "photon.png", For: "finding places on the map, when you tap Find, Daisy adds one, you have a trip or tell where you are", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
 		server.Service{ID: "home", Name: "Home Assistant", Logo: "home-assistant", For: "whether you sleep and are at home", On: asst.Home != nil, Detail: homeHost,
 			Dashboard: homeRoot, Setting: "TUESDAISY_HOME_ASSISTANT_URL", Guide: guides + "connections.md#home-assistant", Website: "https://www.home-assistant.io/"},
+		musicService(links.Music != nil),
 		server.Service{ID: server.PushService, Name: "Notifications", For: "messages to your devices", Guide: guides + "getting-started.md#turn-on-notifications"},
 		server.Service{ID: "tailscale", Name: "Tailscale", Logo: "tailscale", For: "reaching Daisy from your devices", On: tailscale != "", Detail: tailscale,
 			Dashboard: "https://login.tailscale.com/admin/machines", Setting: "TUESDAISY_TAILSCALE", Uncounted: true,

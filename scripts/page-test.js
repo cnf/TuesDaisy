@@ -96,7 +96,11 @@ function newServer() {
       return [200, { messages: s.messages, more: false, noted: [], timers: s.messages.slice(0, 1).map((m) => ({ id: "t1", status: "pending", text: "tea", at: m.at, created_at: m.at })), proposals: [], fill: 0.3, waiting, seen: s.seen }];
     }
     if (url === "api/todos") return [200, { todos: s.todos }];
-    if (url === "api/connections") return [200, { mail: [], documents: [], calendars: s.calendars }];
+    if (url === "api/connections") return [200, { mail: [], documents: [], calendars: s.calendars || [], music: s.music }];
+    if (url === "api/connections/music") {
+      s.saved = [options.method, options.body && JSON.parse(options.body)];
+      return [200, {}];
+    }
     if (url === "api/connections/calendars/find") {
       s.asked = JSON.parse(options.body);
       return [200, { calendars: [{ name: "Family" }, { name: "Work" }] }];
@@ -259,6 +263,31 @@ async function sameAccount() {
   assert(text.includes("Now choose the calendar") && text.includes("Work") && !text.includes("Family"), text);
 }
 
+// Music Assistant is added once, and then shown with its address.
+async function music() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
+  const page = open(server, clock);
+  await page.wait();
+  page.el("connections").fire("click");
+  await page.wait();
+  const hits = page.el("hits");
+  const find = (node, fits) => (fits(node) ? node : node.children.map((kid) => find(kid, fits)).find(Boolean));
+  const press = (text) => find(hits, (n) => n.tag === "button" && n.textContent === text).fire("click");
+  press("Add music");
+  find(hits, (n) => n.tag === "input" && n.type === "url").value = " http://music:8095 ";
+  find(hits, (n) => n.tag === "input" && n.type === "password").value = "abc";
+  server.music = { url: "http://music:8095" };
+  press("Save");
+  await page.wait();
+  assert.deepEqual(server.saved, ["PUT", { url: "http://music:8095", token: "abc" }]);
+  assert(hits.textContent.includes("http://music:8095") && !hits.textContent.includes("Add music"), hits.textContent);
+  press("Remove");
+  press("Remove");
+  await page.wait();
+  assert.equal(server.saved[0], "DELETE");
+  assert.equal(page.el("status").textContent, "");
+}
+
 // Logs opens with the approvals, and has the links beside them.
 async function logs() {
   const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") }, at = "2026-12-31T10:00:00Z";
@@ -304,6 +333,7 @@ process.on("unhandledRejection", (err) => { console.error(err); process.exit(1);
   await services();
   await sameAccount();
   await logs();
+  await music();
   await newcomer();
   console.log("Page: loads, makes room and shows lists, places, parcels and services as it should.");
 })();

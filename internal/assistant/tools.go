@@ -143,6 +143,9 @@ type input struct {
 	Postcode     string          `json:"postcode"`
 	Here         bool            `json:"here"`
 	Km           int             `json:"km"`
+	Speaker      string          `json:"speaker"`
+	When         string          `json:"when"`
+	Volume       *int            `json:"volume"`
 }
 
 // turn is the state of one exchange.
@@ -235,7 +238,7 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list", "todo_list", "place_list", "parcel_list", "town_here", "explain_self", "read_guide", "file_find", "file_save", "file_change", "file_download", "file_read":
+	case "calendar_list", "todo_list", "place_list", "parcel_list", "town_here", "explain_self", "read_guide", "file_find", "file_save", "file_change", "file_download", "file_read", "music_status", "music_search", "music_play", "music_control":
 		return a.lookThrough(ctx, t, name, in)
 	case "show_card":
 		return a.showCard(t, in)

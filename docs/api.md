@@ -57,6 +57,8 @@ The other addresses are in [Getting started](getting-started.md).
 | `POST /api/connections/documents` | connect a folder with a `url`, `user` and `password`, if it can be listed over WebDAV |
 | `PUT /api/connections/documents/ID` | change one, by its name; without a `password` it keeps the old one, for the same address and user only |
 | `DELETE /api/connections/documents/ID` | disconnect it and forget its password |
+| `PUT /api/connections/music` | connect Music Assistant with a `url` and `token`, if its speakers can be listed; without a `token` it keeps the old one, for the same address only |
+| `DELETE /api/connections/music` | disconnect it and forget its token |
 | `POST /api/connections/reset` | set a file that cannot be opened aside, and start with none |
 | `GET /api/me` | whether this is the `owner` |
 | `GET /api/people` | who else has a Daisy here, those removed too; this and the next three are for the owner only |
