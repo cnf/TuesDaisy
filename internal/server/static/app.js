@@ -719,9 +719,9 @@ function riding(c, now) {
   return { ...out, rest: soon && `Leaves ${soon}`, time: [`${on}${first.depart} local time`, soon].filter(Boolean).join(", ") };
 }
 
-// themedCard draws timers, lists and mail as what they are.
+// themedCard draws timers, lists, mail and parcels as what they are.
 function themedCard(c) {
-  const draw = { todo: listSheet, mail: envelope, remind: ring, check: ring }[c.kind];
+  const draw = { todo: listSheet, mail: envelope, parcel: carton, remind: ring, check: ring }[c.kind];
   return draw && draw(c);
 }
 
@@ -761,6 +761,17 @@ function envelope(c) {
   open.type = "button";
   open.addEventListener("click", () => showMessage(c.source));
   return make("li", "themed envelope", make("div", "flap", make("small", "", "Pressing mail")), stamp, open, hideButton(c));
+}
+
+// carton is a parcel: a cardboard box with tape and a label. The marks are how far it is.
+function carton(c) {
+  const p = c.parcel, marks = make("div", "route-marks");
+  marks.setAttribute("aria-hidden", "true");
+  for (let i = 1; i <= 4; i++) marks.append(make("i", i <= p.step ? "done" : ""));
+  const label = make("div", "label", make("div", "title", c.name), make("div", p.bad ? "state bad" : "state", c.text), marks);
+  if (p.last) label.append(make("div", "when", [p.last, p.last_time].filter(Boolean).join(" · ")));
+  label.append(make("div", "number", [p.courier, p.number].filter(Boolean).join(" · ")));
+  return make("li", "themed carton", make("div", "tape", make("small", "", "Parcel")), label, hideButton(c));
 }
 
 // ringing is what a timer's ring shows: the share of the wait still to go.
@@ -841,8 +852,8 @@ function written(c, now) {
 
 // themed is what the themed cards show besides the rest.
 function themed(c, now) {
-  const { kind, title, items = [], more = 0, source = "", server = "" } = c;
-  return { kind, name: title, items, more, source, server, ...(c.since ? ringing(c, now) : {}) };
+  const { kind, title, items = [], more = 0, source = "", server = "", parcel = null } = c;
+  return { kind, name: title, items, more, source, server, parcel, ...(c.since ? ringing(c, now) : {}) };
 }
 
 function cardView(c, now) {
@@ -1139,7 +1150,7 @@ $("older").addEventListener("click", async () => {
   }
 });
 
-const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards + forgot.todos + forgot.places : 0);
+const erased = (forgot) => (forgot ? forgot.messages + forgot.notes + forgot.events + forgot.timers + forgot.cards + forgot.todos + forgot.places + forgot.parcels : 0);
 
 // exchange waits for a reply, and shows how it went.
 async function exchange(what, path, content) {
@@ -1154,7 +1165,7 @@ async function exchange(what, path, content) {
     const body = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(content) });
     if (erased(body.forgot)) {
       messages = []; // drop erased items from older pages too
-      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers, ${body.forgot.cards} cards, ${body.forgot.todos} list items and ${body.forgot.places} places.`;
+      line = `Erased ${body.forgot.messages} messages, ${body.forgot.notes} notes, ${body.forgot.events} events, ${body.forgot.timers} timers, ${body.forgot.cards} cards, ${body.forgot.todos} list items, ${body.forgot.places} places and ${body.forgot.parcels} parcels.`;
     }
   } catch (err) {
     if (erased(err.body?.forgot)) messages = [];
@@ -1482,7 +1493,7 @@ function serviceCount(s) {
 
 // What kind of service an ID is. Names the user gave follow the first word, and
 // what is not listed here is a calendar of theirs.
-const kinds = { mail: "mail", files: "page", brave: "search", pages: "page", firecrawl: "page", liteparse: "page", flightbyte: "flight", transitous: "train",
+const kinds = { mail: "mail", files: "page", brave: "search", pages: "page", firecrawl: "page", liteparse: "page", flightbyte: "flight", ship24: "parcel", transitous: "train",
   applemaps: "map", photon: "map", home: "home", push: "push", tailscale: "network", model: "model", alexandria: "data" };
 
 // titled is a name with the icon of its kind before it.

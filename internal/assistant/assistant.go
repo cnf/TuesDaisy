@@ -18,6 +18,7 @@ import (
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/parcels"
 	"tuesdaisy/internal/parse"
 	"tuesdaisy/internal/places"
 	"tuesdaisy/internal/results"
@@ -63,7 +64,7 @@ type Replier interface {
 }
 
 // Assistant holds the conversation. Exported fields other than Web, Flights,
-// Trains, Places, Apple, Home and Notify are required.
+// Parcels, Trains, Places, Apple, Home and Notify are required.
 type Assistant struct {
 	Store      *store.Store
 	Places     *places.Client
@@ -85,6 +86,7 @@ type Assistant struct {
 	Parser       *parse.LiteParse                       // a service that reads files, if the user runs one
 	Data         *alexandria.Client                     // a library of data, for the user's questions
 	Flights      *flights.Client                        // knows of delays and gates
+	Parcels      *parcels.Client                        // knows how parcels are doing
 	Trains       *trains.Client                         // finds journeys
 	Home         *home.Client                           // tells when the user sleeps and is at home
 	Notify       func(ctx context.Context, text string) // tells devices a timer sent something
@@ -137,6 +139,7 @@ type Forgotten struct {
 	Cards    int `json:"cards"`
 	Todos    int `json:"todos"`
 	Places   int `json:"places"`
+	Parcels  int `json:"parcels"`
 }
 
 // Exchange is the result of Send. User is set even if the reply failed.
@@ -340,8 +343,12 @@ func (a *Assistant) standing(now time.Time, due *store.Trigger) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	underWay, err := a.parcelLines()
+	if err != nil {
+		return "", err
+	}
 	proposals, err := a.proposalLines(now)
-	return a.zoneLine() + a.hereLine() + agenda + todos + places + timerLines(waiting, now.Location()) + cardLines(cards, now.Location()) + choice + signals + proposals, err
+	return a.zoneLine() + a.hereLine() + agenda + todos + places + underWay + timerLines(waiting, now.Location()) + cardLines(cards, now.Location()) + choice + signals + proposals, err
 }
 
 // prompt builds the request for one exchange: answering the newest message, or

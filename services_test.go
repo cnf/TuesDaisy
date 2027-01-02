@@ -38,7 +38,7 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	for name, value := range map[string]string{
 		"TUESDAISY_MODEL_URL": "http://me:hush@" + host + "/hush/v1", "TUESDAISY_MODEL": "m", "TUESDAISY_API_KEY": "hush",
 		"TUESDAISY_FIRECRAWL_URL": outside.URL + "/?key=hush",
-		"TUESDAISY_BRAVE_API_KEY": "hush", "TUESDAISY_FLIGHTBYTE_KEY": "hush", "TUESDAISY_HOME_ASSISTANT_URL": outside.URL + "/hush",
+		"TUESDAISY_BRAVE_API_KEY": "hush", "TUESDAISY_FLIGHTBYTE_KEY": "hush", "TUESDAISY_SHIP24_KEY": "hush", "TUESDAISY_HOME_ASSISTANT_URL": outside.URL + "/hush",
 		"TUESDAISY_HOME_ASSISTANT_TOKEN": "hush", "TUESDAISY_HOME_ASSISTANT_SLEEP": "a.b=hush", "TUESDAISY_CONFIG": "",
 	} {
 		t.Setenv(name, value)
@@ -98,7 +98,7 @@ func TestServicesShowNoSecrets(t *testing.T) {
 			t.Error(s.Dashboard)
 		}
 	}
-	for id, want := range map[string]int{"model": 0, "calendar TripIt": 1, "calendar 2": 1, "firecrawl": 1, "home": 1, "brave": 0, "flightbyte": 0} {
+	for id, want := range map[string]int{"model": 0, "calendar TripIt": 1, "calendar 2": 1, "firecrawl": 1, "home": 1, "brave": 0, "flightbyte": 0, "ship24": 0} {
 		if n, on := seen[id]; !on || n != want {
 			t.Errorf("%s: on %t, %d requests", id, on, n)
 		}

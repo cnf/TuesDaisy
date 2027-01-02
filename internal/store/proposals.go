@@ -37,7 +37,7 @@ func (p Proposal) Content() (c Change, err error) {
 	return c, nil
 }
 
-// touches lists the notes, events, list items and places that the change is about.
+// touches lists the notes, events, list items, places and parcels that the change is about.
 func (c Change) touches() (ids []string) {
 	for _, n := range c.Add {
 		ids = append(ids, n.ID)
@@ -60,6 +60,10 @@ func (c Change) touches() (ids []string) {
 	for _, e := range c.EditPlaces {
 		ids = append(ids, e.Was.ID)
 	}
+	for _, p := range c.AddParcels {
+		ids = append(ids, p.ID)
+	}
+	ids = append(ids, c.StopParcels...)
 	for _, t := range c.DropTodos {
 		ids = append(ids, t.ID)
 	}

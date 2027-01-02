@@ -63,6 +63,7 @@ func (a *Assistant) explainStart() []string {
 		{len(links.Mail) > 0, "Their mail is connected: 'anything important in my mail?' You cannot send mail.", "Their mail: they can add it under Connections. You only read it, unless they let you sort or write drafts."},
 		{a.Web.CanSearch(), "Search the web for them.", "Searching the web: the owner sets that up."},
 		{a.Flights != nil, "Follow flights for delays and gates.", "Following flights: the owner sets that up."},
+		{a.Parcels != nil, "Follow parcels: 'follow my keyboard, the number is ...'.", "Following parcels: the owner sets that up."},
 		{a.Trains != nil, "Find trains.", "Finding trains: the owner sets that up."},
 	} {
 		if one.on {

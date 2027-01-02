@@ -140,6 +140,26 @@ CREATE TABLE IF NOT EXISTS places (
 	created INTEGER NOT NULL,
 	source  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS parcels (
+	n         INTEGER PRIMARY KEY,
+	id        TEXT NOT NULL UNIQUE,
+	number    TEXT NOT NULL,
+	name      TEXT NOT NULL,
+	postcode  TEXT NOT NULL,
+	country   TEXT NOT NULL,
+	created   INTEGER NOT NULL,
+	source    TEXT NOT NULL,
+	tracker   TEXT NOT NULL,
+	phase     TEXT NOT NULL,
+	courier   TEXT NOT NULL,
+	due_from  TEXT NOT NULL,
+	due_to    TEXT NOT NULL,
+	last      TEXT NOT NULL,
+	last_time TEXT NOT NULL,
+	problem   TEXT NOT NULL,
+	checked   INTEGER NOT NULL,
+	done      INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS subscriptions (
 	endpoint TEXT PRIMARY KEY,
 	p256dh   TEXT NOT NULL,

@@ -115,12 +115,16 @@ func (a *Assistant) mailCards() ([]Card, error) {
 	return out, nil
 }
 
-// themedCards are the lists and mail.
+// themedCards are the lists, mail and parcels.
 func (a *Assistant) themedCards(now time.Time) ([]Card, error) {
 	lists, err := a.listCards(now)
 	if err != nil {
 		return nil, err
 	}
 	mails, err := a.mailCards()
-	return append(lists, mails...), err
+	if err != nil {
+		return nil, err
+	}
+	boxes, err := a.parcelCards(now)
+	return append(append(lists, mails...), boxes...), err
 }

@@ -47,7 +47,7 @@ func (a *Assistant) explain(topic string) (string, error) {
 
 func (a *Assistant) explainKept() []string {
 	return []string{
-		"Kept until the user has it forgotten: the whole chat; notes, also those dropped or replaced; events in the calendars 'own' and 'shared', old versions too; timers, also done and cancelled ones; list items, also done and removed ones; places; approvals and what was decided.",
+		"Kept until the user has it forgotten: the whole chat; notes, also those dropped or replaced; events in the calendars 'own' and 'shared', old versions too; timers, also done and cancelled ones; list items, also done and removed ones; places; parcels, also those delivered; approvals and what was decided.",
 		"Also kept: settings; the addresses and titles of web pages opened, and of mails their subject and folder (under Links); when the user got up or was still up; what Home Assistant reported, if it is set up; what each cleanup did, in numbers.",
 		"Cards are cleared out some time after they expire. The panel keeps one thing at a time.",
 		"The text of a mail is not stored as such. What was said about it in the chat is, and so is a draft that was put up for approval. Of watched accounts, a line per new mail waits for the next summary.",
@@ -64,8 +64,8 @@ func (a *Assistant) explainForgetting() []string {
 	return []string{
 		"It is done by asking for it in the chat. It cannot be undone, and is not possible after you read the web or mail in the same turn.",
 		"The user can put an emoji on a reply. It is saved with the message, shown to you with their next message and to the tidy-up, and it never approves anything.",
-		"Forgetting a message erases it, and what was made from it: notes, events, timers, cards, list items, places, approvals, and the record of pages opened for it. You also erase the reply to it.",
-		"Forgetting a note or event erases all its versions, the message it came from and the reply to that. Forgetting a timer, card, list item or place also takes the message it came from, and that reply.",
+		"Forgetting a message erases it, and what was made from it: notes, events, timers, cards, list items, places, parcels, approvals, and the record of pages opened for it. You also erase the reply to it.",
+		"Forgetting a note or event erases all its versions, the message it came from and the reply to that. Forgetting a timer, card, list item, place or parcel also takes the message it came from, and that reply.",
 		"Other messages that mention the same thing stay, unless they are found and forgotten too.",
 		"It is erased from the database for good, and restoring a backup does not bring it back.",
 		"But backup files made before still have the text in them, and nothing can be taken out of a backup. " + archive.Kept + " Copies kept elsewhere can last longer. Whoever can read those files can find it there.",
@@ -79,7 +79,7 @@ func (a *Assistant) explainActions() []string {
 		fmt.Sprintf("Ticking off or removing a list item takes it out of view. It is under Done or removed on the page for %d days, and stays stored until it is forgotten.", days(closedLasts)),
 		"Removing a place under Places erases it for good, like forgetting.",
 		"Dropping or correcting a note, or cancelling an event in 'own' or 'shared', takes it out of view. The old version stays stored.",
-		"Cancelling a timer stops it. It stays on record.",
+		"Cancelling a timer stops it. It stays on record. So does a parcel that is no longer followed.",
 		"Hiding a card only hides it.",
 		fmt.Sprintf("Approving carries out exactly what the text says. Rejecting closes it. What nobody taps expires after %d hours. All stay on record under Approvals.", int(proposalLasts.Hours())),
 		"Removing an account under Connections disconnects it and deletes its password here. What was said about it in the chat stays, and nothing changes in the account itself.",
@@ -115,6 +115,7 @@ func (a *Assistant) explainLeaves() []string {
 		{a.Web != nil && a.Web.FirecrawlURL != "", "Firecrawl gets the addresses of pages you open."},
 		{a.Data != nil, "Firecrawl Alexandria gets what data to find, and what you fill in for it."},
 		{a.Flights != nil, "FlightByte gets numbers, dates and airports of flights, also of those in the calendar."},
+		{a.Parcels != nil, "Ship24 gets the tracking numbers of parcels to follow, and the postcode and country they go to if given. It keeps them there, also when a parcel is stopped or forgotten here. You get a parcel's name and state."},
 		{a.Trains != nil, "Transitous gets stations and times of trains."},
 		{a.Places != nil, "Photon, the map, gets names of places and towns to find, the towns of coming events if a home town is set, and the position of I'm here to about a kilometre. It gets the exact one only when the user taps Keep this spot."},
 		{a.Apple != nil, "Apple Maps is asked about the places in a guide, when the user imports one."},

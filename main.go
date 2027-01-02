@@ -29,6 +29,7 @@ import (
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/parcels"
 	"tuesdaisy/internal/parse"
 	"tuesdaisy/internal/people"
 	"tuesdaisy/internal/places"
@@ -307,7 +308,7 @@ func ownSecrets() (*secrets.Scanner, error) {
 		return nil, fmt.Errorf("TUESDAISY_CONFIG: %w", err)
 	}
 	var out []string
-	for _, name := range []string{"TUESDAISY_API_KEY", "TUESDAISY_BRAVE_API_KEY", "BRAVE_API_KEY", "TUESDAISY_FLIGHTBYTE_KEY", "TUESDAISY_HOME_ASSISTANT_TOKEN"} {
+	for _, name := range []string{"TUESDAISY_API_KEY", "TUESDAISY_BRAVE_API_KEY", "BRAVE_API_KEY", "TUESDAISY_FLIGHTBYTE_KEY", "TUESDAISY_SHIP24_KEY", "TUESDAISY_HOME_ASSISTANT_TOKEN"} {
 		out = append(out, os.Getenv(name))
 	}
 	if file.Alexandria != nil {
@@ -372,6 +373,7 @@ func newAssistant(db *store.Store, arch *archive.Archive, id string) (*assistant
 		Places:  places.New(""),
 		Apple:   applemaps.New(),
 		Flights: flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
+		Parcels: parcels.New(os.Getenv("TUESDAISY_SHIP24_KEY"), ""),
 		Home:    hass}
 	if err := asst.LoadZone(); err != nil {
 		log.Printf("time zone: %v", err) // the page tells it again
