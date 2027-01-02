@@ -769,7 +769,7 @@ function carton(c) {
   marks.setAttribute("aria-hidden", "true");
   for (let i = 1; i <= 4; i++) marks.append(make("i", i <= p.step ? "done" : ""));
   const label = make("div", "label", make("div", "title", c.name), make("div", p.bad ? "state bad" : "state", c.text), marks);
-  if (p.last) label.append(make("div", "when", [p.last, p.last_time].filter(Boolean).join(" · ")));
+  if (p.last) label.append(make("div", "when", p.last, p.last_time ? " · " : "", make("span", "moment", p.last_time || "")));
   label.append(make("div", "number", [p.courier, p.number].filter(Boolean).join(" · ")));
   return make("li", "themed carton", make("div", "tape", make("small", "", "Parcel")), label, hideButton(c));
 }

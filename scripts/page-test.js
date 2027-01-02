@@ -213,7 +213,7 @@ async function parcel() {
   const page = open(server, clock);
   await page.wait();
   const text = page.el("deck").textContent;
-  for (const part of ["keyboard", "expected Mon 4 Jan", "Sorted · 2026-12-31 09:00", "zz-post · ZZ12345"]) assert(text.includes(part), `${part}: ${text}`);
+  for (const part of ["keyboard", "expected Mon 4 Jan", "Sorted", "2026-12-31 09:00", "zz-post · ZZ12345"]) assert(text.includes(part), `${part}: ${text}`);
 }
 
 // Only a chat in which nothing was ever said has the line for who is new.
