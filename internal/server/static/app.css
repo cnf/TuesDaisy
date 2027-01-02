@@ -312,14 +312,37 @@ li.ticket.next { border: 2px solid var(--orange); }
 }
 #welcome { margin: 30vh 1rem 0; text-align: center; color: var(--muted); }
 
-/* Cards that look like what they are: a torn sheet, a ring running down, an envelope. */
-li.themed { position: relative; display: flex; gap: .7rem; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); padding: .7rem .8rem; margin: .4rem 0; }
-.themed .body { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
-li.sheet { border-top: 2px dashed var(--line); }
-.sheet .tick { display: flex; gap: .5rem; padding: .25rem 0; border-bottom: 1px solid var(--line); }
-.sheet input { accent-color: var(--orange); }
-li.ring { border-radius: 2rem; }
-.dial { flex: none; width: 3.8rem; height: 3.8rem; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--orange) var(--left), var(--line) 0); }
-.dial span { width: 3.1rem; height: 3.1rem; border-radius: 50%; display: grid; place-items: center; background: var(--panel); font-size: .8rem; font-weight: 700; }
-li.envelope { padding: 0; border-bottom: 5px solid transparent; border-image: repeating-linear-gradient(135deg, var(--orange) 0 10px, var(--line) 10px 16px, var(--blue) 16px 26px, var(--line) 26px 32px) 5; }
-.letter { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; border: 0; background: none; padding: .7rem .8rem; overflow-wrap: anywhere; }
+/* Cards that look like what they are, each with a colour and shape of its own:
+   a ruled notepad, a watch face and an airmail envelope. */
+li.themed { position: relative; flex: none; margin: .6rem 0; overflow: hidden; overflow-wrap: anywhere; box-shadow: 0 .25rem .8rem rgb(0 0 0 / .22); }
+
+li.sheet { border-radius: .3rem .3rem .8rem .8rem; background: light-dark(#fff, #23272e); }
+.sheet .head { display: flex; align-items: center; gap: .5rem; padding: .55rem .8rem; background: #0078d4; color: #fff; border-bottom: 4px dotted rgb(255 255 255 / .7); }
+.sheet .head b { flex: 1; font-size: 1.15rem; text-transform: capitalize; }
+.sheet .count { background: #fff; color: #0d1620; border-radius: 1rem; padding: 0 .55rem; font-size: .75rem; font-weight: 700; }
+.sheet .lines { display: flex; flex-direction: column; padding: .2rem .8rem .6rem 0; }
+.sheet .tick, .sheet .rest { display: flex; gap: .7rem; padding: .4rem 0 .4rem .7rem; margin-left: 1.4rem; border-left: 2px solid #ff5a5a; border-bottom: 1px solid light-dark(#b9d6ee, #3d5266); }
+.sheet .rest { color: var(--muted); font-size: .85rem; }
+.sheet input { width: 1.1rem; height: 1.1rem; flex: none; padding: 0; accent-color: var(--orange); }
+
+li.ring { display: flex; align-items: center; gap: .9rem; padding: .8rem; border-radius: 3rem 1rem 1rem 3rem; background: #0d1620; color: #fff; }
+.dial { flex: none; width: 5.2rem; height: 5.2rem; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--orange) var(--left), #2d3a48 0); }
+.dial span { width: 4.2rem; height: 4.2rem; border-radius: 50%; display: grid; place-items: center; background: #0d1620; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ring .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ring small { color: var(--orange); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; }
+.ring .title { font-size: 1.05rem; font-weight: 600; }
+.ring time { color: #a9b6c3; font-size: .85rem; }
+
+li.envelope { border: 6px solid transparent; border-radius: 0; background: linear-gradient(light-dark(#eaf5ff, #173a58), light-dark(#eaf5ff, #173a58)) padding-box,
+  repeating-linear-gradient(135deg, #ff6700 0 12px, #fff 12px 20px, #0098ff 20px 32px, #fff 32px 40px) border-box; }
+.envelope .flap { height: 2.6rem; padding: .3rem .8rem; background: light-dark(#c6e3fb, #24527a); clip-path: polygon(0 0, 100% 0, 100% 35%, 50% 100%, 0 35%); }
+.envelope .flap small { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; }
+.envelope .stamp { position: absolute; top: .4rem; right: 2rem; display: grid; place-items: center; width: 2.4rem; height: 2.8rem; background: #fff; color: #0078d4; border: 3px dotted #0078d4; transform: rotate(5deg); }
+.stamp b { display: flex; }
+.stamp .icon { margin: 0; }
+.letter { display: flex; flex-direction: column; gap: .15rem; width: 100%; text-align: left; border: 0; background: none; padding: .3rem .8rem .8rem; }
+.letter .from { font-size: .85rem; color: var(--muted); }
+.letter .subject { font: 600 1.15rem/1.3 Georgia, "Times New Roman", serif; }
+.letter .go { font-size: .8rem; font-weight: 700; color: light-dark(#005f9f, #7cc8ff); }
+.envelope > .hide { position: absolute; top: .2rem; right: .2rem; }
+.themed .hide { color: inherit; }

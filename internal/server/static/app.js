@@ -739,30 +739,35 @@ function listSheet(c) {
     });
     return make("label", "tick", box, make("span", "", item.text));
   });
-  const more = c.more ? [make("span", "when", `and ${c.more} more`)] : [];
-  return make("li", "themed sheet", make("div", "body", make("b", "", c.name), ...rows, ...more), hideButton(c));
+  if (c.more) rows.push(make("span", "rest", `and ${c.more} more`));
+  const head = make("div", "head", make("b", "", c.name), make("span", "count", `${c.items.length + c.more} open`), hideButton(c));
+  return make("li", "themed sheet", head, make("div", "lines", ...rows));
 }
+
+const timerKinds = { remind: "Reminder", check: "Daisy checks" };
 
 function ring(c) {
   if (!c.left) return null;
   const dial = make("div", "dial", make("span", "", c.left));
   dial.style.setProperty("--left", `${c.share}%`);
-  return make("li", "themed ring", dial, make("div", "body", make("div", "title", c.name), make("span", "when", c.time)), hideButton(c));
+  const what = make("div", "body", make("small", "", timerKinds[c.kind]), make("div", "title", c.name), make("time", "", c.due));
+  return make("li", "themed ring", dial, what, hideButton(c));
 }
 
 function envelope(c) {
-  const open = make("button", "letter", titled("mail", c.text, mailLogo(c.server || "")), make("span", "title", c.name),
-    make("span", "when", "Open in the chat"));
+  const stamp = make("span", "stamp", titled("mail", "", mailLogo(c.server || "")));
+  const open = make("button", "letter", make("span", "from", c.text), make("span", "subject", c.name), make("span", "go", "Open in the chat \u2192"));
   open.type = "button";
   open.addEventListener("click", () => showMessage(c.source));
-  return make("li", "themed envelope", open, hideButton(c));
+  return make("li", "themed envelope", make("div", "flap", make("small", "", "Pressing mail")), stamp, open, hideButton(c));
 }
 
 // ringing is what a timer's ring shows: the share of the wait still to go.
 function ringing(c, now) {
   const at = new Date(c.at), since = new Date(c.since || now), minutes = Math.max(0, Math.ceil((at - now) / 60000));
   const share = at > since ? Math.round((100 * Math.max(0, at - now)) / (at - since)) : 0;
-  return { share, left: minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h` };
+  const due = `${day(at) === day(now) ? "at" : "tomorrow"} ${clock(at)}`;
+  return { share, due, left: minutes < 60 ? `${minutes}m` : `${Math.round(minutes / 60)}h` };
 }
 
 function cardItem(c, next) {
