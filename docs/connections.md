@@ -86,24 +86,32 @@ The airport's screens are right when they differ.
 
 ## Parcels
 
-With a key from [Ship24](https://www.ship24.com/tracking-api) in `TUESDAISY_SHIP24_KEY`, Daisy follows
-parcels of many couriers. Take a *per-shipment* plan there; the free one has 10 parcels a month.
+Daisy follows parcels of many couriers with a key from one of these, or both:
+
+- **[Ship24](https://www.ship24.com/tracking-api)** in `TUESDAISY_SHIP24_KEY`. Take the **Tracking API, per-shipment**
+  plan; the free one has 10 parcels a month. There is also a free *All-in-One* plan, which gives no key. If you are on
+  that one, unsubscribe first, or the dashboard does not show the others.
+- **[17TRACK](https://api.17track.net/)** in `TUESDAISY_17TRACK_KEY`. A new account gets 200 parcels, once. The key is
+  under Settings.
+
+With both, Ship24 goes first. 17TRACK gets a parcel if Ship24's month is used up or it does not take the number. Each
+parcel stays with the service that took it.
 
 - **Ask her:** "follow my keyboard, the number is ...". Or point her at the mail from the shop. What comes out
-  of a mail needs [your tap](using-daisy.md#approvals), as the number then goes to Ship24.
+  of a mail needs [your tap](using-daisy.md#approvals), as the number then goes to one of them.
 - **Postcode:** some couriers tell nothing without the postcode the parcel goes to, so give that too if nothing
   turns up.
 - **You get a message** when it is out for delivery, ready to be picked up or delivered, and when a delivery
   failed or there is a problem. Not for each stop on the way.
 - **A card** shows how far it is, the day it is expected if the courier says so, and the courier's last words.
   It goes six hours after delivery. At most three parcels are in view.
-- **How often:** once an hour, and every 15 minutes on the day it is out for delivery. Ship24 itself asks the
+- **How often:** once an hour, and every 15 minutes on the day it is out for delivery. The service itself asks the
   couriers, at its own pace.
-- **When the month's parcels are used up** she tells you, and tries again every few hours. In a household, all
-  share the plan.
+- **When all plans are used up** she tells you, and tries again every few hours. In a household, all
+  share the plans.
 - **After 60 days** without delivery she stops. You can also ask her to stop following one.
 - **What it sees:** the tracking number, and the postcode and country if given. Forgetting a parcel does not
-  erase it at Ship24. No model is involved in following.
+  erase it at the service. No model is involved in following.
 
 ## Trains
 

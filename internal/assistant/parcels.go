@@ -26,7 +26,7 @@ const (
 )
 
 var parcelTools = []json.RawMessage{
-	tool("parcel_add", "Follow a parcel that is on its way to the user, by its tracking number. The app then watches it, tells them when it is out for delivery, to be picked up, delivered or in trouble, and shows a card. Only when they ask, and only with a number from them or from the mail they mean. The number goes to Ship24, and the plan there has few parcels a month.",
+	tool("parcel_add", "Follow a parcel that is on its way to the user, by its tracking number. The app then watches it, tells them when it is out for delivery, to be picked up, delivered or in trouble, and shows a card. Only when they ask, and only with a number from them or from the mail they mean. The number goes to a tracking service, whose plan has few parcels.",
 		`"number":{"type":"string","description":"tracking number, exactly as given; not an order number"},"name":{"type":"string","description":"what is in it, or who sent it, in a few words"},`+
 			`"postcode":{"type":"string","description":"where it goes; some couriers, such as PostNL, tell nothing without it; leave out if not known"},"country":{"type":"string","description":"where it goes, two letters, such as BE"}`, `"number","name"`),
 	tool("parcel_stop", "Stop following a parcel. It stays on record; to erase it use forget.", `"id":{"type":"string"}`, `"id"`),
@@ -59,6 +59,14 @@ var phases = map[string]struct {
 	parcels.Pickup:    {text: "ready to be picked up", step: 3, told: true},
 	parcels.Delivered: {text: "delivered", step: 4, told: true},
 	parcels.Exception: {text: "there is a problem with it", step: 2, told: true, bad: true},
+}
+
+// parcelServices names who gets the tracking numbers.
+func (a *Assistant) parcelServices() string {
+	if a.Parcels == nil {
+		return ""
+	}
+	return a.Parcels.Names()
 }
 
 // dueText says when a parcel is expected, or "".
@@ -127,7 +135,7 @@ func (a *Assistant) planParcel(t *turn, in input) (out alteration, err error) {
 	if len(under) >= maxParcels {
 		return out, fmt.Errorf("at most %d parcels can be followed at once", maxParcels)
 	}
-	text := "Follow the parcel: " + p.Name + "\nShip24 gets its number " + p.Number
+	text := "Follow the parcel: " + p.Name + "\n" + a.Parcels.Names() + " gets its number " + p.Number
 	if where := strings.TrimSpace(p.Postcode + " " + p.Country); where != "" {
 		text += ", and where it goes: " + where
 	}
@@ -279,6 +287,8 @@ func parcelPause(p store.Parcel) time.Duration {
 		return 3 * time.Hour
 	case p.Phase == parcels.Out:
 		return 15 * time.Minute
+	case p.Phase == parcels.Pending && p.Checked.Sub(p.Created) < time.Hour:
+		return 5 * time.Minute // what a service finds can come in a little later
 	}
 	return time.Hour
 }

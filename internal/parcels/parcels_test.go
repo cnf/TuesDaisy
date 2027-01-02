@@ -27,7 +27,7 @@ func TestClient(t *testing.T) {
 		_, _ = io.WriteString(w, body)
 	}))
 	defer srv.Close()
-	c := New("secret", srv.URL)
+	c := New(Ship24("secret", srv.URL))
 	got, err := c.Add(t.Context(), Parcel{ID: "b1", Number: " ZZ 12345 ", Postcode: "9000", Country: "be"})
 	if err != nil || asked != "POST /trackers/track Bearer secret" || sent != `{"trackingNumber":"ZZ12345","clientTrackerId":"b1","destinationPostCode":"9000","destinationCountryCode":"BE"}` {
 		t.Fatal(asked, sent, err)
@@ -63,7 +63,7 @@ func TestClient(t *testing.T) {
 	if got, err := c.Look(t.Context(), "r"); err != nil || got != (Status{Tracker: "r", Phase: Pending}) {
 		t.Error(got, err)
 	}
-	if New("", "") != nil {
+	if New(Ship24("", "")) != nil {
 		t.Error("a client without a key")
 	}
 }

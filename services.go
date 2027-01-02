@@ -121,7 +121,9 @@ func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 		asst.Parser.Transport = meter.Transport("liteparse")
 	}
 	asst.Flights.Use(meter.Transport(server.FlightService, http.StatusNotFound))
-	asst.Parcels.Use(meter.Transport("ship24", http.StatusBadRequest, http.StatusNotFound))
+	asst.Parcels.Use(func(id string) http.RoundTripper {
+		return meter.Transport(id, http.StatusBadRequest, http.StatusNotFound)
+	})
 	asst.Trains.Use(meter.Transport("transitous"))
 	asst.Places.Use(meter.Transport("photon"))
 	asst.Apple.Use(meter.Transport("applemaps", http.StatusNotFound, http.StatusGone))
@@ -193,8 +195,10 @@ func services(asst *assistant.Assistant) []server.Service {
 		dataService(asst.Data),
 		server.Service{ID: server.FlightService, Name: "FlightByte", Logo: "flightbyte", For: "flight delays and gates", On: asst.Flights != nil,
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY", Guide: guides + "connections.md#flights", Website: "https://flightbyte.dev/"},
-		server.Service{ID: "ship24", Name: "Ship24", For: "following your parcels", On: asst.Parcels != nil,
+		server.Service{ID: "ship24", Name: "Ship24", For: "following your parcels", On: asst.Parcels.Has("ship24"),
 			Dashboard: "https://dashboard.ship24.com/", Setting: "TUESDAISY_SHIP24_KEY", Guide: guides + "connections.md#parcels", Website: "https://www.ship24.com/tracking-api"},
+		server.Service{ID: "17track", Name: "17TRACK", For: "following your parcels, if Ship24 does not", On: asst.Parcels.Has("17track"),
+			Dashboard: "https://api.17track.net/admin/settings", Setting: "TUESDAISY_17TRACK_KEY", Guide: guides + "connections.md#parcels", Website: "https://api.17track.net/"},
 		server.Service{ID: "transitous", Name: "Transitous", Logo: "transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
 			Guide: guides + "connections.md#trains", Website: "https://transitous.org/"},
 		server.Service{ID: "applemaps", Name: "Apple Maps", Logo: "apple-maps.png", For: "importing your guides, when you ask for it", On: true, Guide: guides + "using-daisy.md#import-from-apple-maps", Website: "https://maps.apple.com/"},

@@ -115,7 +115,7 @@ func (a *Assistant) explainLeaves() []string {
 		{a.Web != nil && a.Web.FirecrawlURL != "", "Firecrawl gets the addresses of pages you open."},
 		{a.Data != nil, "Firecrawl Alexandria gets what data to find, and what you fill in for it."},
 		{a.Flights != nil, "FlightByte gets numbers, dates and airports of flights, also of those in the calendar."},
-		{a.Parcels != nil, "Ship24 gets the tracking numbers of parcels to follow, and the postcode and country they go to if given. It keeps them there, also when a parcel is stopped or forgotten here. You get a parcel's name and state."},
+		{a.Parcels != nil, a.parcelServices() + " gets the tracking numbers of parcels to follow, and the postcode and country they go to if given. It keeps them there, also when a parcel is stopped or forgotten here. You get a parcel's name and state."},
 		{a.Trains != nil, "Transitous gets stations and times of trains."},
 		{a.Places != nil, "Photon, the map, gets names of places and towns to find, the towns of coming events if a home town is set, and the position of I'm here to about a kilometre. It gets the exact one only when the user taps Keep this spot."},
 		{a.Apple != nil, "Apple Maps is asked about the places in a guide, when the user imports one."},

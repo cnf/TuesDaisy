@@ -36,7 +36,7 @@ func withParcels(t *testing.T, f *fixture) *depot {
 	d := &depot{code: 200, phase: parcels.Transit}
 	srv := httptest.NewServer(d)
 	t.Cleanup(srv.Close)
-	f.Parcels = parcels.New("k", srv.URL)
+	f.Parcels = parcels.New(parcels.Ship24("k", srv.URL))
 	return d
 }
 

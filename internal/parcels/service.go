@@ -1,0 +1,165 @@
+package parcels
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+)
+
+var (
+	errBusy     = errors.New("it wants fewer requests for now")
+	errNoParcel = errors.New("its answer has no parcel in it")
+)
+
+// Service follows parcels. Trackers are its own.
+type Service interface {
+	id() string
+	name() string
+	add(ctx context.Context, p Parcel) (Status, error)
+	look(ctx context.Context, tracker string) (Status, error)
+	use(t http.RoundTripper)
+}
+
+// Client asks the services, the first one first. A nil Client has none.
+type Client struct{ services []Service }
+
+// New returns nil if all services are nil.
+func New(services ...Service) *Client {
+	services = slices.DeleteFunc(services, func(s Service) bool { return s == nil })
+	if len(services) == 0 {
+		return nil
+	}
+	return &Client{services}
+}
+
+// Use has other transports carry the requests, by the ID of the service.
+func (c *Client) Use(transport func(id string) http.RoundTripper) {
+	if c == nil {
+		return
+	}
+	for _, s := range c.services {
+		s.use(transport(s.id()))
+	}
+}
+
+// Has reports whether the service with that ID is set up.
+func (c *Client) Has(id string) bool {
+	return c != nil && slices.ContainsFunc(c.services, func(s Service) bool { return s.id() == id })
+}
+
+// Names says who can get to see a parcel's number.
+func (c *Client) Names() string {
+	var out []string
+	for _, s := range c.services {
+		out = append(out, s.name())
+	}
+	return strings.Join(out, " or ")
+}
+
+// refusals is why no service took a parcel. It counts as what is, which decides
+// whether trying again makes sense.
+type refusals struct {
+	text string
+	is   error
+}
+
+func (r refusals) Error() string { return r.text }
+func (r refusals) Unwrap() error { return r.is }
+
+// Add has a service follow a parcel, which its plan counts. The next one is asked
+// only if one says no, not if it cannot be reached, as it may have taken it.
+func (c *Client) Add(ctx context.Context, p Parcel) (Status, error) {
+	p, err := p.Clean()
+	if err != nil {
+		return Status{}, fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	var no refusals
+	for _, s := range c.services {
+		got, err := s.add(ctx, p)
+		if err == nil {
+			got.Tracker = mark(s, got.Tracker)
+			return got, nil
+		}
+		if errors.Is(err, ErrUnreachable) {
+			return Status{}, fmt.Errorf("%s: %w", s.name(), err)
+		}
+		no.text = strings.TrimPrefix(no.text+"; "+s.name()+": "+err.Error(), "; ")
+		// One that may take it later counts for more than one that never will.
+		if no.is == nil || errors.Is(no.is, ErrRefused) {
+			no.is = err
+		}
+	}
+	return Status{}, no
+}
+
+// mark has a tracker say which service it is of. Ship24's are bare.
+func mark(s Service, tracker string) string {
+	if s.id() == ship24ID {
+		return tracker
+	}
+	return s.id() + ":" + tracker
+}
+
+// Look asks how a parcel is doing that was added before. It costs nothing.
+func (c *Client) Look(ctx context.Context, tracker string) (Status, error) {
+	id, own, marked := strings.Cut(tracker, ":")
+	if !marked {
+		id, own = ship24ID, tracker
+	}
+	for _, s := range c.services {
+		if s.id() != id {
+			continue
+		}
+		got, err := s.look(ctx, own)
+		if err != nil {
+			return Status{}, fmt.Errorf("%s: %w", s.name(), err)
+		}
+		got.Tracker = mark(s, got.Tracker)
+		return got, nil
+	}
+	return Status{}, fmt.Errorf("the service that follows it, %s, is no longer set up", id)
+}
+
+// caller sends requests with a key.
+type caller struct {
+	base, header, key string
+	http              http.Client
+}
+
+func newCaller(base, header, key string) caller {
+	return caller{base: base, header: header, key: key, http: http.Client{Timeout: timeout,
+		// The key goes to the service and nowhere else.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+
+func (c *caller) use(t http.RoundTripper) { c.http.Transport = t }
+
+// call decodes an answer that went well, and else returns only its status.
+func (c *caller) call(ctx context.Context, method, path string, body []byte, into any) (status int, err error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set(c.header, c.key)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %w", ErrUnreachable, err)
+	}
+	defer func() { err = errors.Join(err, res.Body.Close()) }()
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated {
+		return res.StatusCode, nil
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(into); err != nil {
+		return res.StatusCode, fmt.Errorf("its answer: %w", err)
+	}
+	return res.StatusCode, nil
+}
