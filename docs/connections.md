@@ -173,6 +173,31 @@ at home. It reads the entities you name, once a minute, and never changes anythi
   provider. The address and token do not.
 - **To take it back,** remove the variables and delete the token in Home Assistant.
 
+## Music
+
+Daisy can play music on your speakers through [Music Assistant](https://www.music-assistant.io/), which has your music
+services behind it.
+
+1. In Music Assistant make a long-lived access token, under **Settings**, **Profile**, **Security**.
+2. Under **☰ Connections** tap **Add music**, and enter its address, such as `http://192.168.1.10:8095`, and the token.
+   The machine that Daisy runs on has to reach that address. If Music Assistant runs as an app in Home Assistant, its
+   port may have to be opened first. Outside your own network the address has to start with `https://`.
+
+Then ask: "what is playing?", "put on some jazz in the kitchen", "play this album next", "a bit softer", "pause".
+
+- **What you ask for in the chat** is done at once. After reading the web or mail, or in a check, it waits for
+  [your tap](using-daisy.md#approvals). She is told never to start music on her own idea.
+- **She only plays what a search found,** not any address on the web.
+- **Which speaker:** name it, or she takes the one that is playing.
+- **The token** can do all that its user can in Music Assistant. A user of its own there, with few rights, is safest. To
+  take it back, revoke it there.
+- **What the model sees:** the names of your speakers, what is playing, and what a search finds.
+- **Spotify:** its [developer policy](https://developer.spotify.com/policy) forbids making an AI assistant with its
+  platform, and feeding its content to an AI model. Daisy does not use Spotify's platform herself, but titles from it
+  reach the model this way. Whether you want that is up to you.
+
+An older Tuesdaisy cannot open your connections while music is among them.
+
 ## Documents
 
 Daisy can find files by name in a folder you connect over WebDAV (Synology, Nextcloud and others). She only reads what is in them where you tick that. The names, sizes and dates of what she finds go to the model.

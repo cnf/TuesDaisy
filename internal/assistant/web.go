@@ -56,6 +56,9 @@ func (a *Assistant) toolset() []json.RawMessage {
 		out = append(out, saveTool(links.Documents)...)
 		out = append(out, changeTool(links.Documents)...)
 	}
+	if links.Music != nil {
+		out = append(out, musicTools...)
+	}
 	// These need no folder: files are also added to the chat and attached to mail.
 	out = append(out, downloadTool, readTool)
 	if a.Flights != nil {

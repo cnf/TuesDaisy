@@ -1513,7 +1513,7 @@ function serviceCount(s) {
 // What kind of service an ID is. Names the user gave follow the first word, and
 // what is not listed here is a calendar of theirs.
 const kinds = { mail: "mail", files: "page", brave: "search", pages: "page", firecrawl: "page", liteparse: "page", flightbyte: "flight", ship24: "parcel", packy: "parcel", transitous: "train",
-  applemaps: "map", photon: "map", home: "home", push: "push", tailscale: "network", model: "model", alexandria: "data" };
+  applemaps: "map", photon: "map", home: "home", music: "music", push: "push", tailscale: "network", model: "model", alexandria: "data" };
 
 const kindOf = (s) => kinds[s.id.split(" ")[0]] || "calendar";
 
@@ -1524,6 +1524,7 @@ const serviceGroups = [
   ["Web and documents", ["search", "page", "data"]],
   ["Travel and places", ["flight", "train", "map"]],
   ["Parcels", ["parcel"]],
+  ["Music", ["music"]],
   ["Home and devices", ["home", "push", "network"]],
 ];
 
@@ -2359,6 +2360,25 @@ function folderItem(f) {
   return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.own ? "for Daisy's own use" : ACCESS[f.access || "read"] + (f.read ? ", and read them" : "")], folderForm);
 }
 
+// musicForm connects Music Assistant, or changes how.
+function musicForm(old) {
+  const form = make("fieldset", "connect"), note = make("div", "address");
+  note.setAttribute("role", "status");
+  const url = textField(old?.url || "", "url"), token = textField("", "password");
+  url.placeholder = "http://192.168.1.10:8095";
+  if (old) token.placeholder = "unchanged";
+  const save = () => busy(form, note, "Connecting\u2026", async () => {
+    await sendJSON("api/connections/music", "PUT", { url: url.value.trim(), token: token.value });
+    await showConnections("Music Assistant is connected.");
+  });
+  form.append(field("Address of Music Assistant", url), field("Access token", token),
+    make("div", "address", "Make a token in Music Assistant, under Settings, Profile, Security. What is playing and what Daisy finds goes to the model."),
+    make("div", "choice", button("Save", save, "approve"), button("Cancel", () => showConnections())), note);
+  return make("li", "fetched", make("b", "", old ? "Change Music Assistant" : "Add Music Assistant"), form);
+}
+
+const musicItem = (m) => connectionItem({ ...m, name: "Music Assistant" }, "music", "Music Assistant", [m.url, "Daisy plays what you ask for in the chat"], musicForm);
+
 function showForm(form) {
   $("found").textContent = "Connections";
   $("hits").replaceChildren(form);
@@ -2367,10 +2387,10 @@ function showForm(form) {
 // connectionItem lists an account. The about lines say what it is, and more are
 // buttons besides the usual ones.
 function connectionItem(m, kind, title, about, form, ...more) {
-  const logo = { mail: () => mailLogo(m.server), calendars: () => calendarLogo(m), documents: () => "" }[kind]();
+  const logo = { mail: () => mailLogo(m.server), calendars: () => calendarLogo(m), documents: () => "", music: () => "" }[kind]();
   const note = make("div", "address"), box = make("fieldset", "connect");
   const act = (text, run) => () => busy(box, note, text, run);
-  const path = `api/connections/${kind}/${encodeURIComponent(m.name)}`;
+  const path = `api/connections/${kind}${kind === "music" ? "" : `/${encodeURIComponent(m.name)}`}`; // there is one for music
   const row = make("div", "choice");
   const remove = button("Remove", () => {
     row.replaceChildren(make("span", "", "Forget how to get in, and disconnect?"), button("Remove", act("Removing\u2026", async () => {
@@ -2381,7 +2401,7 @@ function connectionItem(m, kind, title, about, form, ...more) {
   const change = button("Change", () => showForm(form(m)));
   row.append(change, ...more, remove);
   box.append(row, note);
-  const li = make("li", "fetched", titled({ mail: "mail", calendars: "calendar", documents: "page" }[kind], title, logo), ...about.map((line) => make("span", "address", line)));
+  const li = make("li", "fetched", titled({ mail: "mail", calendars: "calendar", documents: "page", music: "music" }[kind], title, logo), ...about.map((line) => make("span", "address", line)));
   if (m.problem) li.append(make("div", "", make("span", "state bad", m.problem)));
   li.append(box);
   return li;
@@ -2415,11 +2435,11 @@ function lockedItem(problem) {
 
 async function showConnections(news = "") {
   try {
-    const { mail, calendars, documents, locked, problem } = await api("api/connections");
+    const { mail, calendars, documents, music, locked, problem } = await api("api/connections");
     $("notify").hidden = true;
     $("found").textContent = news || "Connections. Passwords are kept encrypted and never shown.";
-    const top = locked ? [lockedItem(problem)] : problem ? [make("li", "fetched", make("span", "state bad", problem))] : [make("li", "add choice", button("Add mail", () => showForm(mailForm(null)), "approve"), button("Add a calendar", () => showForm(calendarForm(null)), "approve"), button("Add a folder", () => showForm(folderForm(null)), "approve"))];
-    $("hits").replaceChildren(...top, ...mail.map(mailItem), ...calendars.map(calendarItem), ...documents.map(folderItem), disclaimer());
+    const top = locked ? [lockedItem(problem)] : problem ? [make("li", "fetched", make("span", "state bad", problem))] : [make("li", "add choice", button("Add mail", () => showForm(mailForm(null)), "approve"), button("Add a calendar", () => showForm(calendarForm(null)), "approve"), button("Add a folder", () => showForm(folderForm(null)), "approve"), ...(music ? [] : [button("Add music", () => showForm(musicForm(null)), "approve")]))];
+    $("hits").replaceChildren(...top, ...mail.map(mailItem), ...calendars.map(calendarItem), ...documents.map(folderItem), ...(music ? [musicItem(music)] : []), disclaimer());
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {

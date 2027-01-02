@@ -379,7 +379,7 @@ func (a *Assistant) prompt(now time.Time, due *store.Trigger, aside string) ([]m
 		return nil, nil, err
 	}
 	system += settings
-	system += a.calendarRights() + a.mailRights() + a.documentRights() + a.dataRights() + a.pageWords() + explainRule
+	system += a.calendarRights() + a.mailRights() + a.documentRights() + a.musicRights() + a.dataRights() + a.pageWords() + explainRule
 	if a.Web.CanSearch() || a.Web.CanFetch() {
 		system += "\nUse the web for things that are current or that you are unsure of, and give the address you relied on."
 	}

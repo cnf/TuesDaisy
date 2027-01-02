@@ -63,6 +63,17 @@ type Change struct {
 	Data         *DataCall   `json:",omitempty"`
 	File         *FileSave   `json:",omitempty"`
 	Move         *FileMove   `json:",omitempty"`
+	Music        *MusicCall  `json:",omitempty"`
+}
+
+// MusicCall is something to do on a speaker. Like Remote it is only kept here, in
+// a proposal.
+type MusicCall struct {
+	Player, Name string // the speaker, and what it is called
+	Group        bool   `json:",omitempty"`
+	Action       string `json:",omitempty"` // or play URI
+	URI, When    string `json:",omitempty"`
+	Volume       int    `json:",omitempty"`
 }
 
 // FileMove moves or deletes a file in a connected folder.

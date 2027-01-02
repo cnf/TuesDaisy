@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -41,6 +43,13 @@ func TestConnections(t *testing.T) {
 	dav := func(secret, title string) string {
 		return `{"name":"family","type":"caldav","url":"` + cal.URL + `","user":"me@mail.test","for":"us","secret":"` + secret + `","calendar":"` + title + `"}`
 	}
+	speakers := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+hush {
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer speakers.Close()
 	for _, one := range []struct {
 		method, path, body string
 		code               int
@@ -66,6 +75,13 @@ func TestConnections(t *testing.T) {
 		{"PUT", "/api/connections/calendars/family", dav("", "Family"), 200, ""},
 		{"DELETE", "/api/connections/calendars/family", "", 200, ""},
 		{"DELETE", "/api/connections/calendars/family", "", 404, ""},
+		{"GET", "/api/connections", "", 200, `"music":null`},
+		{"PUT", "/api/connections/music", `{"url":"` + speakers.URL + `","token":"wrong"}`, 502, "token was refused"},
+		{"PUT", "/api/connections/music", `{"url":"` + speakers.URL + `","token":"` + hush + `"}`, 200, ""},
+		{"PUT", "/api/connections/music", `{"url":"http://music.example.org","token":"` + hush + `"}`, 400, "https://"},
+		{"GET", "/api/connections", "", 200, `"music":{"url":"` + speakers.URL + `"}`},
+		{"DELETE", "/api/connections/music", "", 200, ""},
+		{"DELETE", "/api/connections/music", "", 404, ""},
 		{"POST", "/api/connections/reset", "", 400, ""},
 		{"DELETE", "/api/connections/mail/personal", "", 200, ""},
 		{"DELETE", "/api/connections/mail/personal", "", 404, ""},
