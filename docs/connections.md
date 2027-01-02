@@ -188,6 +188,11 @@ Then ask: "what is playing?", "put on some jazz in the kitchen", "play this albu
 - **What you ask for in the chat** is done at once. After reading the web or mail, or in a check, it waits for
   [your tap](using-daisy.md#approvals). She is told never to start music on her own idea.
 - **She only plays what a search found,** not any address on the web.
+- **Now playing:** while music is on or paused there is a slim card for it, with the cover and a button to pause. Tap it
+  for the whole cover, and to go back, skip and set the volume; tap the cover again to
+  make it small. It shows all speakers that the user of the token may use, whoever started the music there. The buttons go
+  straight to Music Assistant, and the card to no model. **Hide** leaves only a line, **Show music**,
+  to bring it back. It also comes back with the next music, once that speaker has stopped.
 - **Which speaker:** name it, or she takes the one that is playing. A browser or app counts as one while it has Music
   Assistant open as a player.
 - **If a speaker is missing:** she does not list those that are disabled or hidden in Music Assistant, or that the user of

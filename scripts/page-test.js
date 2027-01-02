@@ -107,6 +107,10 @@ function newServer() {
     }
     if (url === "api/proposals") return [200, { proposals: s.proposals }];
     if (url === "api/fetches") return [200, { fetches: s.fetches }];
+    if (url === "api/music") {
+      if (options) (s.pressed ??= []).push(JSON.parse(options.body));
+      return [200, { playing: s.playing || [] }];
+    }
     if (url === "api/services") return [200, { services: s.services }];
     if (url === "api/places") return [200, { places: s.places }];
     return [200, { choice: null, cards: s.cards || [] }];
@@ -288,6 +292,71 @@ async function music() {
   assert.equal(page.el("status").textContent, "");
 }
 
+// The weather is one line until it is tapped, and the device remembers which.
+async function weather() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") }, kept = {};
+  server.cards = [{ id: "k1", kind: "note", title: "Ghent", text: "Light rain", as_of: "2026-12-31T10:50:00Z", expires_at: "2026-12-31T18:00:00Z", weather: { sky: "rain", temp: 7, high: 9, low: 4 } }];
+  let page = open(server, clock, kept);
+  await page.wait();
+  const sky = () => page.el("sky"), tap = () => sky().children[0].fire("click");
+  assert(sky().className === "w-rain folded" && ["7°", "Light rain", "↑9° ↓4°"].every((part) => sky().textContent.includes(part)), sky().textContent);
+  assert(!sky().textContent.includes("as of"), sky().textContent);
+  tap();
+  assert(sky().className === "w-rain" && sky().textContent.includes("as of"), sky().textContent);
+  page = open(server, clock, kept);
+  await page.wait();
+  assert.equal(sky().className, "w-rain", "still in full after a reload");
+  tap();
+  assert.equal(sky().className, "w-rain folded");
+}
+
+// What is on is a slim row, and opens to the cover with all buttons, one at a time.
+async function playing() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
+  server.playing = [{ id: "k", name: "Kitchen", state: "playing", title: "Blue", artist: "Someone", album: "", volume: 98, cover: "abc" }, { id: "a", name: "Amp", state: "paused", title: "", artist: "", album: "", volume: -1 }];
+  const page = open(server, clock);
+  await page.wait();
+  const cards = () => page.el("playing").children;
+  const find = (node, fits) => (fits(node) ? node : node.children.map((kid) => find(kid, fits)).find(Boolean));
+  const press = (card, label) => find(card, (n) => n.attrs["aria-label"] === label).fire("click");
+  const unfold = (card) => find(card, (n) => n.className === "unfold").fire("click");
+  const kinds = () => cards().map((c) => c.className).join();
+  assert.equal(kinds(), "record slim,record slim");
+  assert(["Blue", "Someone", "Kitchen"].every((part) => cards()[0].textContent.includes(part)), cards()[0].textContent);
+  assert.equal(find(cards()[0], (n) => n.tag === "img").src, "api/music/cover/abc");
+  assert(cards()[1].textContent.includes("Amp · paused") && !find(cards()[1], (n) => n.tag === "img"), cards()[1].textContent);
+  press(cards()[1], "Play");
+  unfold(cards()[1]);
+  assert.equal(kinds(), "record slim,record full");
+  assert(!find(cards()[1], (n) => n.tag === "input"), "no volume that cannot be set");
+  unfold(cards()[0]);
+  assert.equal(kinds(), "record full,record slim");
+  press(cards()[0], "Next");
+  const slider = find(cards()[0], (n) => n.tag === "input");
+  slider.fire("pointerdown");
+  server.playing = [{ ...server.playing[0], title: "Green" }, server.playing[1]];
+  await page.at("2026-12-31T12:00:10+01:00");
+  assert.equal(find(cards()[0], (n) => n.tag === "input"), slider, "not taken from under the finger");
+  slider.value = "40";
+  slider.fire("pointerup");
+  slider.fire("change");
+  await page.at("2026-12-31T12:00:20+01:00");
+  assert(kinds() === "record full,record slim" && cards()[0].textContent.includes("Green"), cards()[0].textContent);
+  assert.deepEqual(server.pressed, [{ id: "a", action: "play" }, { id: "k", action: "next" }, { id: "k", action: "volume", volume: 40 }]);
+  press(cards()[0], "Make it small again");
+  assert.equal(kinds(), "record slim,record slim");
+  server.playing = [{ ...server.playing[0], hidden: true }, server.playing[1]];
+  await page.at("2026-12-31T12:00:25+01:00");
+  assert(kinds() === "record slim,hidden-music" && cards()[1].textContent.includes("Show music: Kitchen"), cards()[1].textContent);
+  find(cards()[1], (n) => n.className === "unhide").fire("click");
+  await page.wait();
+  assert.deepEqual(server.pressed.at(-1), { id: "k", action: "show" });
+  server.playing = [];
+  await page.at("2026-12-31T12:00:30+01:00");
+  assert.equal(cards().length, 0, "gone once it stops");
+  assert.equal(page.el("status").textContent, "");
+}
+
 // Logs opens with the approvals, and has the links beside them.
 async function logs() {
   const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") }, at = "2026-12-31T10:00:00Z";
@@ -334,6 +403,8 @@ process.on("unhandledRejection", (err) => { console.error(err); process.exit(1);
   await sameAccount();
   await logs();
   await music();
+  await weather();
+  await playing();
   await newcomer();
   console.log("Page: loads, makes room and shows lists, places, parcels and services as it should.");
 })();

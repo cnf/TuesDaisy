@@ -94,6 +94,9 @@ func onlyPublic(ip netip.Addr) error {
 	return nil
 }
 
+// Public returns a transport that only connects to the public internet.
+func Public() *http.Transport { return (&Client{}).direct() }
+
 // direct makes connections itself, without a proxy. The check is on the address
 // really connected to, so that neither a redirect nor a name can get around it.
 func (c *Client) direct() *http.Transport {

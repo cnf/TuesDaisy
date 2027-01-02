@@ -827,14 +827,30 @@ function freshness(asOf, now) {
   return Math.round(Math.min(1, Math.max(0.4, 1 - (hours - 2) * 0.15)) * 20) / 20;
 }
 
+let weatherCard = null;
+const weatherFull = () => localStorage.getItem("weather") === "full"; // this device's own choice
+
+function foldSky() {
+  localStorage.setItem("weather", weatherFull() ? "small" : "full");
+  drawSky(weatherCard);
+}
+
+// drawSky shows the weather as one line, or in full. A tap goes from one to the other.
 function drawSky(c) {
+  weatherCard = c;
   $("sky").hidden = !c;
   if (!c) return;
   const w = c.weather;
-  $("sky").className = `w-${w.sky}`;
+  const full = weatherFull();
+  $("sky").className = `w-${w.sky}${full ? "" : " folded"}`;
   $("sky").style.opacity = c.fresh;
-  const degrees = make("div", "degrees", `${w.temp}° `, make("small", "", `↑${w.high}° ↓${w.low}°`));
-  $("sky").replaceChildren(skyIcon(w.sky), make("div", "", degrees, make("div", "", c.text || c.title)), small(c, [c.asOf]), hideButton(c));
+  const range = make("small", "", `↑${w.high}° ↓${w.low}°`), words = make("span", "words", c.text || c.title);
+  const face = button("", foldSky, "face");
+  face.title = full ? "Make it small" : "Show more";
+  face.setAttribute("aria-expanded", String(full));
+  if (full) face.replaceChildren(skyIcon(w.sky), make("span", "", make("span", "degrees", `${w.temp}° `, range), words));
+  else face.replaceChildren(skyIcon(w.sky), make("b", "", `${w.temp}°`), words, range);
+  $("sky").replaceChildren(face, ...(full ? [small(c, [c.asOf]), hideButton(c)] : []));
 }
 
 function drawStrip(first, weather, more, now) {
@@ -842,7 +858,7 @@ function drawStrip(first, weather, more, now) {
   const next = first
     ? make("span", "coming", make("b", "", first.title), make("span", "when", [first.time || first.text, more && `${more} more`].filter(Boolean).join(" · ")))
     : make("span", "coming", make("span", "when", "Nothing coming up"));
-  $("strip").replaceChildren(leaf, next);
+  $("strip").replaceChildren(leaf, next, musicChip);
   if (!weather) return;
   const chip = make("span", "chip", skyIcon(weather.weather.sky), `${weather.weather.temp}°`);
   chip.style.opacity = weather.fresh;
@@ -850,6 +866,8 @@ function drawStrip(first, weather, more, now) {
 }
 
 const nowLine = make("li", "now", make("span", ""));
+const musicChip = make("span", "chip", "\u266a"); // on a phone, where the card is folded away
+musicChip.hidden = true;
 let dealt = "";
 
 // written says when a card's text was written, and how fresh that is.
@@ -899,6 +917,125 @@ function drawCards(cards) {
   $("deck").replaceChildren(...deckItems(items, now));
   drawSky(weather);
   drawStrip(items[0], weather, items.length - 1, now);
+}
+
+// pressMusic sends a tap to the speaker, and then looks what came of it.
+async function pressMusic(p, action, volume) {
+  try {
+    await sendJSON("api/music", "POST", { id: p.id, action, volume });
+    statusLine.textContent = "";
+    if (action !== "hide" && action !== "show") await new Promise((done) => setTimeout(done, 700)); // the speaker takes a moment
+  } catch (err) {
+    statusLine.textContent = err.message;
+    musicDrawn = ""; // what was tapped did not happen
+  }
+  await refreshMusic();
+}
+
+function musicSign(id) {
+  const svg = document.createElementNS(SVG, "svg"), use = document.createElementNS(SVG, "use");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", `#music-${id}`);
+  svg.append(use);
+  return svg;
+}
+
+function musicButton(sign, label, act, name = "") {
+  const b = button("", act, name);
+  b.replaceChildren(sign);
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  return b;
+}
+
+function playButton(p) {
+  const act = p.state === "paused" ? "play" : "pause";
+  return musicButton(musicSign(act), act === "play" ? "Play" : "Pause", () => pressMusic(p, act), "main");
+}
+
+// coverOf is the picture, or a plain tile if there is none.
+function coverOf(p, name) {
+  const tile = () => {
+    const plain = make("span", `${name} tile`, "\u266a");
+    plain.setAttribute("aria-hidden", "true");
+    return plain;
+  };
+  if (!p.cover) return tile();
+  const img = make("img", name);
+  img.alt = "";
+  img.addEventListener("error", () => img.replaceWith(tile()));
+  img.src = `api/music/cover/${p.cover}`;
+  return img;
+}
+
+const musicText = (p) => make("span", "text", make("span", "song", p.title || "No title"), make("span", "by", p.artist),
+  make("span", "room", p.state === "paused" ? `${p.name} \u00b7 paused` : p.name));
+
+let playing = [], musicDrawn = "[]";
+let unfolded = ""; // the speaker whose card is open
+let sliding = false; // a finger is on the volume
+
+// unfold opens the card of a speaker, or with "" none.
+function unfold(id) {
+  unfolded = id;
+  drawMusic();
+  [...$("playing").children].find((li) => li.className === "record full")?.scrollIntoView?.({ block: "nearest" });
+}
+
+function slimCard(p) {
+  const open = button("", () => unfold(p.id), "unfold");
+  open.replaceChildren(coverOf(p, "thumb"), musicText(p));
+  open.title = "Show the cover and controls";
+  return make("li", "record slim", coverOf(p, "wash"), open, playButton(p));
+}
+
+function volumeRow(p) {
+  const slider = make("input", "");
+  Object.assign(slider, { type: "range", min: 0, max: 100, value: p.volume });
+  slider.setAttribute("aria-label", `Volume of ${p.name}`);
+  slider.addEventListener("pointerdown", () => { sliding = true; });
+  for (const end of ["pointerup", "pointercancel", "blur"]) slider.addEventListener(end, () => { sliding = false; });
+  slider.addEventListener("change", () => pressMusic(p, "volume", Number(slider.value)));
+  return make("div", "vol", musicSign("low"), slider, musicSign("high"));
+}
+
+function fullCard(p) {
+  const keys = make("div", "keys", musicButton(musicSign("prev"), "Previous", () => pressMusic(p, "previous")), playButton(p),
+    musicButton(musicSign("next"), "Next", () => pressMusic(p, "next")));
+  const over = make("div", "over", musicText(p), keys);
+  if (p.volume >= 0) over.append(volumeRow(p));
+  const away = button("Hide", () => pressMusic(p, "hide"), "away");
+  away.title = "Hide this card. A line to show it again stays.";
+  const back = (sign, name) => musicButton(sign, "Make it small again", () => unfold(""), name);
+  return make("li", "record full", back(coverOf(p, "cover"), "shut"), over, away, back(musicSign("fold"), "fold"));
+}
+
+// showAgain is what is left of cards that were hidden.
+function showAgain(hidden) {
+  return button(`\u266a Show music: ${hidden.map((p) => p.name).join(", ")}`, async () => {
+    for (const p of hidden) await pressMusic(p, "show");
+  }, "unhide");
+}
+
+function drawMusic() {
+  const hidden = playing.filter((p) => p.hidden), rows = playing.filter((p) => !p.hidden).map((p) => (p.id === unfolded ? fullCard(p) : slimCard(p)));
+  musicChip.hidden = !rows.length;
+  if (hidden.length) rows.push(make("li", "hidden-music", showAgain(hidden)));
+  keepBottom(() => $("playing").replaceChildren(...rows));
+}
+
+// refreshMusic shows what is on. Other cards do not wait for it.
+async function refreshMusic() {
+  try {
+    const got = await api("api/music");
+    const key = JSON.stringify(got.playing || []);
+    if (key === musicDrawn || sliding) return; // keeps the focus, and the slider under the finger
+    musicDrawn = key;
+    playing = got.playing || [];
+    drawMusic();
+  } catch {
+    // As with the cards.
+  }
 }
 
 async function refreshCards() {
@@ -1106,6 +1243,7 @@ $("strip").addEventListener("click", () => {
 // refresh picks up what other devices said, and what was forgotten.
 async function refresh(options) {
   refreshCards();
+  refreshMusic();
   refreshChoice();
   const body = await api("api/messages");
   const latest = body.messages;

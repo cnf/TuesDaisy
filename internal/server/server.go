@@ -94,6 +94,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.placeRoutes(mux)
 	s.importRoutes(mux)
 	s.hereRoutes(mux)
+	s.musicRoutes(mux)
 	mux.HandleFunc("POST /api/zone", s.setZone)
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /calendar.ics", s.calendar)

@@ -40,6 +40,9 @@ The other addresses are in [Getting started](getting-started.md).
 | `DELETE /api/places/ID` | erase it for good |
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |
+| `GET /api/music` | the speakers with music on, and what it is; none if Music Assistant cannot be reached |
+| `GET /api/music/cover/ID` | the picture with what is playing, by its `cover` |
+| `POST /api/music` `{"id": "...", "action": "pause"}` | press a button for one of those: `play`, `pause`, `stop`, `next`, `previous`, `volume` with a `volume` of 0 to 100, `hide` until the music there stops, or `show` to undo that |
 | `GET /api/choice` | what is in the panel: trains to pick from, a list, comparison or menu, or null |
 | `POST /api/choice/pick/ID` | pick an option, by its ID; it becomes a card |
 | `POST /api/choice/earlier/ID` | look up earlier options, by the choice's ID |

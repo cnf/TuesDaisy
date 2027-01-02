@@ -4,6 +4,7 @@ package music
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -49,8 +50,13 @@ type Player struct {
 	App                  bool   // a browser or app that plays, while it is open
 	Offline              bool   // known, but it cannot be used now
 	State                string // playing, paused or idle
+	Leader               string // ID of the group or speaker it plays along with, if any
 	Volume               int    // 0 to 100, or -1 if it has none
 	Title, Artist, Album string // what is on
+	Cover                string // the key of its picture, if it has one
+	Hidden               bool   // by the user, on the page
+
+	art string // the address of that
 }
 
 // Item is something that can be played.
@@ -65,6 +71,9 @@ type Client struct {
 
 	mu    sync.Mutex
 	found map[string]Item // by URI; only these can be played
+
+	seen watch
+	art  covers
 }
 
 // New takes the address of the server, as it is opened in a browser.
@@ -171,10 +180,13 @@ func (c *Client) Players(ctx context.Context) ([]Player, error) {
 		State     string `json:"playback_state"`
 		Volume    *int   `json:"volume_level"`
 		Loudest   *int   `json:"group_volume"`
+		InGroup   string `json:"active_group"`
+		SyncedTo  string `json:"synced_to"`
 		Media     *struct {
 			Title  string `json:"title"`
 			Artist string `json:"artist"`
 			Album  string `json:"album"`
+			Image  string `json:"image_url"`
 		} `json:"current_media"`
 	}
 	if err := c.call(ctx, "players/all", nil, &got); err != nil {
@@ -186,7 +198,7 @@ func (c *Client) Players(ctx context.Context) ([]Player, error) {
 		if p.ID == "" || (p.Hidden && !p.Private) || (p.Enabled != nil && !*p.Enabled) || slices.Contains(silent, p.Type) {
 			continue
 		}
-		one := Player{ID: p.ID, Name: plain(p.Name), Group: p.Type == "group", App: p.Private, Offline: !p.Available, State: plain(p.State), Volume: -1}
+		one := Player{ID: p.ID, Name: plain(p.Name), Group: p.Type == "group", App: p.Private, Offline: !p.Available, State: plain(p.State), Leader: cmp.Or(p.InGroup, p.SyncedTo), Volume: -1}
 		if one.Offline {
 			one.State = "offline"
 			out = append(out, one)
@@ -201,6 +213,7 @@ func (c *Client) Players(ctx context.Context) ([]Player, error) {
 		}
 		if p.Media != nil && one.State != "idle" {
 			one.Title, one.Artist, one.Album = plain(p.Media.Title), plain(p.Media.Artist), plain(p.Media.Album)
+			one.art, one.Cover = p.Media.Image, coverKey(p.Media.Image)
 		}
 		out = append(out, one)
 	}
