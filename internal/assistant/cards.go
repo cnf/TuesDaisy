@@ -47,7 +47,8 @@ type Card struct {
 	Flight  calendar.Flight `json:"flight,omitzero"`
 	Live    *flights.Status `json:"live,omitempty"` // how that flight is doing
 
-	Trip *trains.Journey `json:"trip,omitempty"`
+	Trip   *trains.Journey `json:"trip,omitempty"`
+	Parcel *ParcelCard     `json:"parcel,omitempty"`
 
 	Since  time.Time  `json:"since,omitzero"`   // when a timer was set
 	Items  []CardItem `json:"items,omitempty"`  // of a list
@@ -348,6 +349,8 @@ func (a *Assistant) removeCard(id string) (string, error) {
 func (c Card) rank() int {
 	switch {
 	case c.themed(): // asked for or pressing, so before the rest
+		return 0
+	case c.Parcel != nil && c.Parcel.Step > 2: // today, most likely
 		return 0
 	case c.AllDay:
 		return 2

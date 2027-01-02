@@ -140,6 +140,27 @@ CREATE TABLE IF NOT EXISTS places (
 	created INTEGER NOT NULL,
 	source  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS parcels (
+	n         INTEGER PRIMARY KEY,
+	id        TEXT NOT NULL UNIQUE,
+	number    TEXT NOT NULL,
+	name      TEXT NOT NULL,
+	postcode  TEXT NOT NULL,
+	country   TEXT NOT NULL,
+	created   INTEGER NOT NULL,
+	source    TEXT NOT NULL,
+	tracker   TEXT NOT NULL,
+	phase     TEXT NOT NULL,
+	courier   TEXT NOT NULL,
+	due_from  TEXT NOT NULL,
+	due_to    TEXT NOT NULL,
+	last      TEXT NOT NULL,
+	last_time TEXT NOT NULL,
+	problem   TEXT NOT NULL,
+	checked   INTEGER NOT NULL,
+	done      INTEGER NOT NULL,
+	link      TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS subscriptions (
 	endpoint TEXT PRIMARY KEY,
 	p256dh   TEXT NOT NULL,
@@ -286,6 +307,7 @@ func migrate(db *sql.DB) error {
 		{"cards", "high", "INTEGER NOT NULL DEFAULT 0"},
 		{"cards", "low", "INTEGER NOT NULL DEFAULT 0"},
 		{"cards", "trip", "TEXT NOT NULL DEFAULT ''"},
+		{"parcels", "link", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		var n int
 		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", c.table, c.column).Scan(&n); err != nil {

@@ -250,6 +250,7 @@ Later days have a heading of their own.
 Some cards look like what they are. A timer or reminder is a ring that runs down. A list you ask to see is a sheet
 for an hour, where you can tick things off; so is a list with the name of a place of yours while "I'm here" puts you
 there. Mail that was pressing is an envelope for twelve hours, and opens its message in the chat.
+A [parcel](connections.md#parcels) is a box with a label. If you hide it, it shows again once its state changes.
 
 ## Approvals
 

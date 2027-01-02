@@ -13,7 +13,7 @@ var topics = []string{"start", "kept", "forgetting", "actions", "who_sees", "lea
 // that explain_self has for it under kept.
 var tablesTold = map[string]string{
 	"messages": "the whole chat", "messages_fts": "the whole chat", "notes": "notes, also those dropped", "events": "events in the calendars",
-	"fetches": "web pages opened", "triggers": "timers, also done", "todos": "list items", "lists": "list items", "places": "places;",
+	"fetches": "web pages opened", "triggers": "timers, also done", "todos": "list items", "lists": "list items", "places": "places;", "parcels": "parcels, also",
 	"subscriptions": "which devices get notifications", "cards": "Cards are cleared", "hidden_cards": "Cards are cleared", "settings": "settings;",
 	"wakings": "when the user got up", "signals": "Home Assistant reported", "proposals": "approvals and what was decided",
 	"state": "For its own working", "request_days": "how often each service", "request_last": "how often each service",

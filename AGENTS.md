@@ -1,7 +1,7 @@
 # Working on Tuesdaisy
 
-- After changing Go or JavaScript, and before a commit, run
-  `devenv shell --no-tui -- code-check` and report the result.
+- Before a commit, run `devenv shell --no-tui -- code-check` once and report the result. Not
+  after every change: while working, run only the tests of the packages you touched.
 - It holds functions to a complexity of 15. Older ones above that have a ceiling in
   `complexity.json` and may not get worse. It also checks the import rules in
   `pitlord.json`.

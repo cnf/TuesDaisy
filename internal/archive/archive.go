@@ -1,7 +1,7 @@
 // Package archive handles backups, restores and the forget journal.
 //
 // A backup is JSON Lines: a header, one line per record (message, note,
-// event, fetch, timer, card, setting, waking, signal, list item, proposal or cleanup), and an end line with the record count. It does not mirror the
+// event, fetch, timer, card, setting, waking, signal, list item, place, parcel, proposal or cleanup), and an end line with the record count. It does not mirror the
 // database schema. Older versions, with fewer
 // record types, still restore.
 //
@@ -30,7 +30,7 @@ import (
 
 const (
 	format      = "assistant-backup"
-	version     = 20
+	version     = 21
 	prefix      = "backup-"
 	suffix      = ".jsonl"
 	nameLayout  = "2006-01-02_150405"
@@ -68,6 +68,7 @@ type line struct {
 	Todo      *store.Todo     `json:"todo,omitempty"`
 	List      *store.List     `json:"list,omitempty"`
 	Place     *store.Place    `json:"place,omitempty"`
+	Parcel    *store.Parcel   `json:"parcel,omitempty"`
 	Proposal  *store.Proposal `json:"proposal,omitempty"`
 	Cleanup   *store.Cleanup  `json:"cleanup,omitempty"`
 }
@@ -184,7 +185,7 @@ func (a *Archive) Backup(now time.Time) (path string, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	snap, err := a.Store.Snapshot()
-	if err != nil || len(snap.Messages)+len(snap.Notes)+len(snap.Events)+len(snap.Triggers)+len(snap.Todos)+len(snap.Lists)+len(snap.Places) == 0 {
+	if err != nil || len(snap.Messages)+len(snap.Notes)+len(snap.Events)+len(snap.Triggers)+len(snap.Todos)+len(snap.Lists)+len(snap.Places)+len(snap.Parcels) == 0 {
 		return "", err
 	}
 	data, err := encode(snap, now)
@@ -236,6 +237,7 @@ func (a *Archive) Restore(path string) (store.Snapshot, error) {
 	snap.Signals = slices.DeleteFunc(snap.Signals, func(s store.Signal) bool { return gone(s.ID) })
 	snap.Todos = slices.DeleteFunc(snap.Todos, func(t store.Todo) bool { return gone(t.ID) || gone(t.Source) })
 	snap.Places = slices.DeleteFunc(snap.Places, func(p store.Place) bool { return gone(p.ID) || gone(p.Source) })
+	snap.Parcels = slices.DeleteFunc(snap.Parcels, func(p store.Parcel) bool { return gone(p.ID) || gone(p.Source) })
 	snap.Proposals = slices.DeleteFunc(snap.Proposals, func(p store.Proposal) bool { return gone(p.ID) || gone(p.Source) })
 	if err := a.Store.Load(snap); err != nil {
 		return store.Snapshot{}, err
@@ -288,7 +290,7 @@ func (a *Archive) RestoreOne(path, id string) (bool, error) {
 	return a.restoreKept(snap, id)
 }
 
-// restoreKept is for list items and places.
+// restoreKept is for list items, places and parcels.
 func (a *Archive) restoreKept(snap store.Snapshot, id string) (bool, error) {
 	for _, t := range snap.Todos {
 		if t.ID == id {
@@ -298,6 +300,11 @@ func (a *Archive) restoreKept(snap store.Snapshot, id string) (bool, error) {
 	for _, p := range snap.Places {
 		if p.ID == id {
 			return a.Store.PutPlace(p)
+		}
+	}
+	for _, p := range snap.Parcels {
+		if p.ID == id {
+			return a.Store.PutParcel(p)
 		}
 	}
 	return false, ErrNotFound
@@ -316,7 +323,7 @@ func (a *Archive) load(path string) (store.Snapshot, map[string]time.Time, error
 	return snap, entries, err
 }
 
-// kept has the lines for shared lists, list items and places.
+// kept has the lines for shared lists, list items, places and parcels.
 func kept(snap store.Snapshot) (lines []line) {
 	for i := range snap.Lists {
 		lines = append(lines, line{Type: "list", List: &snap.Lists[i]})
@@ -326,6 +333,9 @@ func kept(snap store.Snapshot) (lines []line) {
 	}
 	for i := range snap.Places {
 		lines = append(lines, line{Type: "place", Place: &snap.Places[i]})
+	}
+	for i := range snap.Parcels {
+		lines = append(lines, line{Type: "parcel", Parcel: &snap.Parcels[i]})
 	}
 	return lines
 }
@@ -474,6 +484,8 @@ func listed(l line, snap *store.Snapshot) bool {
 		snap.Lists = append(snap.Lists, *l.List)
 	case l.Type == "place" && l.Place != nil && l.Place.ID != "":
 		snap.Places = append(snap.Places, *l.Place)
+	case l.Type == "parcel" && l.Parcel != nil && l.Parcel.ID != "":
+		snap.Parcels = append(snap.Parcels, *l.Parcel)
 	default:
 		return false
 	}
@@ -484,7 +496,7 @@ func same(a, b store.Snapshot) bool {
 	return slices.Equal(a.Messages, b.Messages) && slices.Equal(a.Notes, b.Notes) && slices.Equal(a.Events, b.Events) &&
 		slices.Equal(a.Fetches, b.Fetches) && slices.Equal(a.Triggers, b.Triggers) && slices.Equal(a.Cards, b.Cards) &&
 		slices.Equal(a.Settings, b.Settings) && slices.Equal(a.Wakings, b.Wakings) && slices.Equal(a.Signals, b.Signals) &&
-		slices.Equal(a.Proposals, b.Proposals) && slices.Equal(a.Todos, b.Todos) && slices.Equal(a.Lists, b.Lists) && slices.Equal(a.Places, b.Places) &&
+		slices.Equal(a.Proposals, b.Proposals) && slices.Equal(a.Todos, b.Todos) && slices.Equal(a.Lists, b.Lists) && slices.Equal(a.Places, b.Places) && slices.Equal(a.Parcels, b.Parcels) &&
 		slices.Equal(a.Cleanups, b.Cleanups)
 }
 

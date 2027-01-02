@@ -40,12 +40,14 @@ program and is exactly what will be done.
 - **To your model's provider:** the recent conversation, notes, the calendars, timers and
   cards in view, what she looks up in the log, on the web and in your mail, and the latest state of the
   Home Assistant entities you chose. If your model runs at home, none of this leaves it.
-- **To Brave:** search queries. She is told to keep private details out of them.
+- **To Brave:** search queries. She is told to keep private details out of them. Also the tracking number of a parcel that
+  neither Ship24 nor Packy follows.
 - **To the sites she reads:** a request from your own internet address, unless you use
   Firecrawl.
 - **To Firecrawl,** if set up: the addresses of the pages to read.
 - **To Firecrawl Alexandria,** if set up: what data to find, and what she fills in for it.
 - **To FlightByte:** the numbers, dates and airports of flights to look up.
+- **To Ship24 or Packy:** the tracking numbers of parcels to follow. Ship24 also gets the postcode and country they go to, if given.
 - **To Transitous:** the stations and times of trains to look up.
 - **To Photon,** the map: names of places and towns to find, towns of coming events if you set a home town, and where you
   are to about a kilometre if you tapped **I'm here**; the exact position only with **Keep this spot**.

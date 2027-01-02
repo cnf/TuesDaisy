@@ -61,6 +61,9 @@ func (a *Assistant) toolset() []json.RawMessage {
 	if a.Flights != nil {
 		out = append(out, flightTool)
 	}
+	if a.Parcels != nil {
+		out = append(out, parcelTools...)
+	}
 	if a.Trains != nil {
 		out = append(out, trainTool, suggestTool)
 	}

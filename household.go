@@ -45,6 +45,7 @@ func background(ctx context.Context, asst *assistant.Assistant) {
 	asst.Timers(ctx)
 	asst.Listen(ctx)
 	asst.Track(ctx)
+	asst.TrackParcels(ctx)
 	asst.Watch(ctx)
 }
 

@@ -33,7 +33,7 @@ var tools = []json.RawMessage{
 			`"until":{"type":"string","description":"last day it matters, yyyy-mm-dd; omit if no foreseeable end"},"replaces":{"type":"string","description":"note id"}`, `"text","kind"`),
 	tool("drop_note", "Take a note out of view because it is wrong, finished or cancelled. The log keeps the history.",
 		`"id":{"type":"string"},"reason":{"type":"string"}`, `"id","reason"`),
-	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event, timer, card, list item and place ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
+	tool("forget", "Permanently erase, only when the user asks for it. Takes note, event, timer, card, list item, place and parcel ids and message references; a message goes with its reply, a note or event with the message it came from. Search first so no mention is left, and include the reference of the current message if it repeats what is to be erased.",
 		`"items":{"type":"array","items":{"type":"string"}}`, `"items"`),
 	tool("calendar_add", "Put a dated thing in a calendar. Times are local: yyyy-mm-dd for all day, else yyyy-mm-dd HH:MM.",
 		`"title":{"type":"string"},"start":{"type":"string"},"end":{"type":"string","description":"same form; for all day, the last day; omit if the user gave none"},`+
@@ -139,6 +139,8 @@ type input struct {
 	Visited      string          `json:"visited"`
 	Find         string          `json:"find"`
 	Near         string          `json:"near"`
+	Number       string          `json:"number"`
+	Postcode     string          `json:"postcode"`
 	Here         bool            `json:"here"`
 	Km           int             `json:"km"`
 }
@@ -229,11 +231,11 @@ func (a *Assistant) run(ctx context.Context, t *turn, name, arguments string, fo
 	switch name {
 	case "search_log":
 		return a.search(t, in.Query)
-	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel", "todo_add", "todo_change", "list_share", "place_add", "place_change":
+	case "remember", "drop_note", "calendar_add", "calendar_change", "calendar_cancel", "todo_add", "todo_change", "list_share", "place_add", "place_change", "parcel_add", "parcel_stop":
 		return a.alter(ctx, t, name, in)
 	case "forget":
 		return a.forget(t, in.Items, forgot)
-	case "calendar_list", "todo_list", "place_list", "town_here", "explain_self", "read_guide", "file_find", "file_save", "file_change", "file_download", "file_read":
+	case "calendar_list", "todo_list", "place_list", "parcel_list", "town_here", "explain_self", "read_guide", "file_find", "file_save", "file_change", "file_download", "file_read":
 		return a.lookThrough(ctx, t, name, in)
 	case "show_card":
 		return a.showCard(t, in)
@@ -360,6 +362,8 @@ func (f *Forgotten) count(id string) {
 		f.Todos++
 	case "l":
 		f.Places++
+	case "b":
+		f.Parcels++
 	case "u", "w", "s", "p":
 		// Pages, wakings, signals and proposals are not worth a mention.
 	default:

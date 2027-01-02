@@ -37,7 +37,7 @@ rest fade, and can search everything that was ever said.
 - [Using Daisy](docs/using-daisy.md): memory, timers, the brief, cards, approvals
 - [Calendars](docs/calendars.md): yours, hers, and Google
 - [Mail](docs/mail.md)
-- [Web, flights, trains and Home Assistant](docs/connections.md)
+- [Web, flights, parcels, trains and Home Assistant](docs/connections.md)
 - [Safety and privacy](docs/safety.md): what she may do, and what the model sees
 - [Configuration](docs/configuration.md): all variables, and backups
 - [Nix](nix/README.md): home-manager and NixOS modules

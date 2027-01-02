@@ -21,10 +21,12 @@ those by telling her.
 | `TUESDAISY_KEY_FILE` | `~/.config/tuesdaisy/connections.key` | [the key](#the-key-file) to the accounts connected on the page; never in the data folder |
 | `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
 | `TUESDAISY_CONFIG` | none | path of the [configuration file](#configuration-file) |
-| `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
+| `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search, and [links to couriers](connections.md#parcels) |
 | `TUESDAISY_FIRECRAWL_URL` | none | reads pages through [Firecrawl](connections.md#web) instead of the built-in reader |
 | `TUESDAISY_LITEPARSE_URL` | none | reads documents and pictures through a [LiteParse](connections.md#liteparse) server |
 | `TUESDAISY_FLIGHTBYTE_KEY` | none | enables [flight tracking](connections.md#flights) |
+| `TUESDAISY_SHIP24_KEY` | none | enables [following parcels](connections.md#parcels) |
+| `TUESDAISY_PACKY_KEY` | none | the same, as another or second service |
 | `TUESDAISY_TRAINS` | none | `transitous` enables [finding trains](connections.md#trains) |
 | `TUESDAISY_HOME_ASSISTANT_URL` | none | see [Home Assistant](connections.md#home-assistant) |
 | `TUESDAISY_HOME_ASSISTANT_TOKEN` | none | access token |
@@ -44,7 +46,7 @@ the names of the variables that do. In a container, mount it as well.
 
 ## Secrets
 
-These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_BRAVE_API_KEY` (or `BRAVE_API_KEY`), the variables you name in the configuration file, `TUESDAISY_FLIGHTBYTE_KEY` and `TUESDAISY_HOME_ASSISTANT_TOKEN`.
+These hold secrets: `TUESDAISY_API_KEY`, `TUESDAISY_BRAVE_API_KEY` (or `BRAVE_API_KEY`), the variables you name in the configuration file, `TUESDAISY_FLIGHTBYTE_KEY`, `TUESDAISY_SHIP24_KEY`, `TUESDAISY_PACKY_KEY` and `TUESDAISY_HOME_ASSISTANT_TOKEN`.
 [secretspec](https://secretspec.dev) can keep them in your keyring:
 
     secretspec set BRAVE_API_KEY

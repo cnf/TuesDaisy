@@ -313,7 +313,7 @@ li.ticket.next { border: 2px solid var(--orange); }
 #welcome { margin: 30vh 1rem 0; text-align: center; color: var(--muted); }
 
 /* Cards that look like what they are, each with a colour and shape of its own:
-   a ruled notepad, a watch face and an airmail envelope. */
+   a ruled notepad, a watch face, an airmail envelope and a cardboard box. */
 li.themed { position: relative; flex: none; margin: .6rem 0; overflow: hidden; overflow-wrap: anywhere; box-shadow: 0 .25rem .8rem rgb(0 0 0 / .22); }
 
 li.sheet { color-scheme: light; border: 1px solid #c9bd9c; border-radius: .3rem .3rem .8rem .8rem; background: #f6efd9; color: #0d1620; --muted: #56616c; }
@@ -350,6 +350,21 @@ li.envelope { border: 6px solid transparent; border-radius: 0; background: linea
 .letter .subject { font: 600 1.15rem/1.3 Georgia, "Times New Roman", serif; }
 .letter .go { font-size: .8rem; font-weight: 700; color: light-dark(#005f9f, #7cc8ff); }
 .envelope > .hide { position: absolute; top: .2rem; right: .2rem; }
+
+li.carton { color-scheme: light; border: 1px solid #a67c4a; border-radius: .2rem; background: #d3a873; color: #0d1620; --muted: #56616c; }
+.carton .tape { padding: .3rem .8rem; background: repeating-linear-gradient(90deg, #ead3ae 0 14px, #e3c89c 14px 28px); border-bottom: 1px solid #a67c4a; }
+.carton .tape small { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; }
+.carton .label { margin: .7rem .8rem .8rem; padding: .5rem .7rem; background: #fff; border-radius: .15rem; }
+.carton .title { font-size: 1.1rem; font-weight: 700; }
+.carton .state { color: #0d1620; }
+.carton .state.bad { display: inline-block; }
+.route-marks { display: flex; gap: .25rem; margin: .45rem 0; }
+.route-marks i { flex: 1; height: .4rem; border-radius: .2rem; background: #d9dfe5; }
+.route-marks i.done { background: #0078d4; }
+.carton .track { display: inline-block; margin: .45rem 0; padding: .3rem .8rem; border-radius: .5rem; background: #0078d4; color: #fff; font-weight: 700; text-decoration: none; }
+.carton .number { font: .78rem ui-monospace, monospace; color: var(--muted); }
+.carton .moment { white-space: nowrap; }
+.carton > .hide { position: absolute; top: .1rem; right: .2rem; }
 .themed .hide { color: inherit; }
 /* In the corner, so that it takes no column of its own. */
 li.ring > .hide { position: absolute; top: .3rem; right: .3rem; }

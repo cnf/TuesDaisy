@@ -22,6 +22,7 @@ import (
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/google/googletest"
 	"tuesdaisy/internal/mail"
+	"tuesdaisy/internal/parcels"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/usage"
@@ -38,7 +39,7 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	for name, value := range map[string]string{
 		"TUESDAISY_MODEL_URL": "http://me:hush@" + host + "/hush/v1", "TUESDAISY_MODEL": "m", "TUESDAISY_API_KEY": "hush",
 		"TUESDAISY_FIRECRAWL_URL": outside.URL + "/?key=hush",
-		"TUESDAISY_BRAVE_API_KEY": "hush", "TUESDAISY_FLIGHTBYTE_KEY": "hush", "TUESDAISY_HOME_ASSISTANT_URL": outside.URL + "/hush",
+		"TUESDAISY_BRAVE_API_KEY": "hush", "TUESDAISY_FLIGHTBYTE_KEY": "hush", "TUESDAISY_SHIP24_KEY": "hush", "TUESDAISY_PACKY_KEY": "hush", "TUESDAISY_HOME_ASSISTANT_URL": outside.URL + "/hush",
 		"TUESDAISY_HOME_ASSISTANT_TOKEN": "hush", "TUESDAISY_HOME_ASSISTANT_SLEEP": "a.b=hush", "TUESDAISY_CONFIG": "",
 	} {
 		t.Setenv(name, value)
@@ -54,6 +55,8 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The page asks Ship24 how much is used, and a test must not.
+	asst.Parcels = parcels.New(parcels.Ship24("hush", outside.URL), parcels.Packy("hush", outside.URL))
 	links := assistant.Connections{Calendars: calendar.NewFeeds("TripIt=" + outside.URL + "/hush.ics," + outside.URL + "/hush2.ics")}
 	countConnections(meter, links)
 	asst.Connect(links)
@@ -94,11 +97,14 @@ func TestServicesShowNoSecrets(t *testing.T) {
 		if s.ID == "flightbyte" && s.Allowance != "0 of 120 free lookups used this month" {
 			t.Error(s.Allowance)
 		}
+		if s.ID == "packy" && !strings.HasPrefix(s.Allowance, "0 added this month") {
+			t.Error(s.Allowance)
+		}
 		if (s.ID == "home" || s.ID == "model") && s.Dashboard != outside.URL {
 			t.Error(s.Dashboard)
 		}
 	}
-	for id, want := range map[string]int{"model": 0, "calendar TripIt": 1, "calendar 2": 1, "firecrawl": 1, "home": 1, "brave": 0, "flightbyte": 0} {
+	for id, want := range map[string]int{"model": 0, "calendar TripIt": 1, "calendar 2": 1, "firecrawl": 1, "home": 1, "brave": 0, "flightbyte": 0, "ship24": 0, "packy": 0} {
 		if n, on := seen[id]; !on || n != want {
 			t.Errorf("%s: on %t, %d requests", id, on, n)
 		}

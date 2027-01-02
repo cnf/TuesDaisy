@@ -357,6 +357,8 @@ func (a *Assistant) lookThrough(ctx context.Context, t *turn, name string, in in
 		return a.listTodos(in)
 	case "place_list":
 		return a.listPlaces(ctx, t, in)
+	case "parcel_list":
+		return a.listParcels(ctx, t)
 	case "town_here":
 		return a.townHere(ctx, t)
 	case "explain_self":

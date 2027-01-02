@@ -129,13 +129,17 @@ func placeText(p store.Place) string {
 	return out
 }
 
-// planKept works out changes to the lists and places.
+// planKept works out changes to the lists, places and parcels.
 func (a *Assistant) planKept(ctx context.Context, t *turn, name string, in input) (alteration, error) {
 	switch name {
 	case "place_add":
 		return a.planPlace(ctx, t, in)
 	case "place_change":
 		return a.planPlaceChange(ctx, t, in)
+	case "parcel_add":
+		return a.planParcel(t, in)
+	case "parcel_stop":
+		return a.planParcelStop(in)
 	}
 	return a.planTodos(t, name, in)
 }

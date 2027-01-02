@@ -121,6 +121,9 @@ func count(asst *assistant.Assistant, db *store.Store) *usage.Meter {
 		asst.Parser.Transport = meter.Transport("liteparse")
 	}
 	asst.Flights.Use(meter.Transport(server.FlightService, http.StatusNotFound))
+	asst.Parcels.Use(func(id string) http.RoundTripper {
+		return meter.Transport(id, http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity)
+	})
 	asst.Trains.Use(meter.Transport("transitous"))
 	asst.Places.Use(meter.Transport("photon"))
 	asst.Apple.Use(meter.Transport("applemaps", http.StatusNotFound, http.StatusGone))
@@ -184,7 +187,7 @@ func services(asst *assistant.Assistant) []server.Service {
 		out = append(out, server.Service{ID: connect.DocumentService + f.Name, Name: "Folder " + f.Name, For: "finding your files", On: true, Guide: guides + "connections.md#documents"})
 	}
 	return append(out,
-		server.Service{ID: "brave", Name: "Brave", Logo: "brave", For: "searching the web", On: asst.Web.CanSearch(),
+		server.Service{ID: "brave", Name: "Brave", Logo: "brave", For: "searching the web, and the courier of a parcel that nothing else follows", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY", Guide: guides + "connections.md#web", Website: "https://brave.com/search/api/"},
 		server.Service{ID: "firecrawl", Name: "Firecrawl", Logo: "firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL",
 			Guide: guides + "connections.md#web", Website: "https://docs.firecrawl.dev/contributing/self-host"},
@@ -192,6 +195,10 @@ func services(asst *assistant.Assistant) []server.Service {
 		dataService(asst.Data),
 		server.Service{ID: server.FlightService, Name: "FlightByte", Logo: "flightbyte", For: "flight delays and gates", On: asst.Flights != nil,
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY", Guide: guides + "connections.md#flights", Website: "https://flightbyte.dev/"},
+		server.Service{ID: "ship24", Name: "Ship24", For: "following your parcels", On: asst.Parcels.Has("ship24"),
+			Dashboard: "https://dashboard.ship24.com/", Setting: "TUESDAISY_SHIP24_KEY", Guide: guides + "connections.md#parcels", Website: "https://www.ship24.com/tracking-api"},
+		server.Service{ID: "packy", Name: "Packy", For: "following your parcels, if Ship24 does not", On: asst.Parcels.Has("packy"),
+			Dashboard: "https://lk.parceltracking.app/", Setting: "TUESDAISY_PACKY_KEY", Guide: guides + "connections.md#parcels", Website: "https://packyapp.com/tracking-api"},
 		server.Service{ID: "transitous", Name: "Transitous", Logo: "transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
 			Guide: guides + "connections.md#trains", Website: "https://transitous.org/"},
 		server.Service{ID: "applemaps", Name: "Apple Maps", Logo: "apple-maps.png", For: "importing your guides, when you ask for it", On: true, Guide: guides + "using-daisy.md#import-from-apple-maps", Website: "https://maps.apple.com/"},
