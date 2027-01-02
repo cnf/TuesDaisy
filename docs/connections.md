@@ -188,7 +188,10 @@ Then ask: "what is playing?", "put on some jazz in the kitchen", "play this albu
 - **What you ask for in the chat** is done at once. After reading the web or mail, or in a check, it waits for
   [your tap](using-daisy.md#approvals). She is told never to start music on her own idea.
 - **She only plays what a search found,** not any address on the web.
-- **Which speaker:** name it, or she takes the one that is playing.
+- **Which speaker:** name it, or she takes the one that is playing. A browser or app counts as one while it has Music
+  Assistant open as a player.
+- **If a speaker is missing:** she does not list those that are disabled or hidden in Music Assistant, or that the user of
+  the token may not use there. Those that are offline she lists as such.
 - **The token** can do all that its user can in Music Assistant. A user of its own there, with few rights, is safest. To
   take it back, revoke it there.
 - **What the model sees:** the names of your speakers, what is playing, and what a search finds.

@@ -26,7 +26,7 @@ func withMusic(t *testing.T, f *fixture) *[]string {
 		}
 		switch in.Command {
 		case "players/all":
-			_, _ = io.WriteString(w, `[{"player_id":"k","name":"Kitchen","available":true,"playback_state":"playing","volume_level":30,"current_media":{"title":"Blue","artist":"Someone"}},{"player_id":"o","name":"Office","available":true,"playback_state":"idle"}]`)
+			_, _ = io.WriteString(w, `[{"player_id":"k","name":"Kitchen","available":true,"playback_state":"playing","volume_level":30,"current_media":{"title":"Blue","artist":"Someone"}},{"player_id":"o","name":"Office","available":true,"playback_state":"idle"},{"player_id":"a","name":"Attic","available":false},{"player_id":"w","name":"Web","available":true,"private":true,"hide_in_ui":true,"playback_state":"idle"}]`)
 		case "music/search":
 			_, _ = io.WriteString(w, `{"tracks":[{"uri":"x://track/1","name":"Song","artists":[{"name":"One"}]}]}`)
 		case "player_queues/get_active_queue":
@@ -51,7 +51,7 @@ func TestMusic(t *testing.T) {
 		t.Fatal(got)
 	}
 	did := withMusic(t, f)
-	if got := f.do(t, "music_status", `{}`); !strings.Contains(got, "- 'Kitchen': playing, Blue, by Someone, volume 30\n- 'Office': idle\n") {
+	if got := f.do(t, "music_status", `{}`); !strings.Contains(got, "- 'Kitchen': playing, Blue, by Someone, volume 30\n- 'Office': idle\n- 'Attic': offline\n- 'Web': idle (a browser or app") {
 		t.Fatal(got)
 	}
 	if got := f.do(t, "music_play", `{"id":"x://track/1"}`); !strings.Contains(got, "search for it first") {
@@ -63,6 +63,7 @@ func TestMusic(t *testing.T) {
 	for _, one := range []struct{ name, in, want string }{
 		{"music_play", `{"id":"x://track/1","speaker":"office","when":"now"}`, `player_queues/play_media {"media":"x://track/1","queue_id":"o"}`},
 		{"music_play", `{"id":"x://track/1","when":"add"}`, `player_queues/play_media {"media":"x://track/1","option":"add","queue_id":"k"}`},
+		{"music_control", `{"action":"play","speaker":"web"}`, `players/cmd/play {"player_id":"w"}`},
 		{"music_control", `{"action":"pause"}`, `players/cmd/pause {"player_id":"k"}`},
 		{"music_control", `{"action":"volume","volume":0,"speaker":"Office"}`, `players/cmd/volume_set {"player_id":"o","volume_level":0}`},
 	} {
@@ -72,7 +73,7 @@ func TestMusic(t *testing.T) {
 		}
 	}
 	*did = nil
-	for _, in := range []string{`{"action":"pause","speaker":"Garage"}`, `{"action":"volume"}`, `{"action":"volume","volume":101}`, `{"action":"explode"}`} {
+	for _, in := range []string{`{"action":"pause","speaker":"Garage"}`, `{"action":"pause","speaker":"Attic"}`, `{"action":"volume"}`, `{"action":"volume","volume":101}`, `{"action":"explode"}`} {
 		if got := f.do(t, "music_control", in); strings.HasPrefix(got, "sent to") {
 			t.Error(in, got)
 		}

@@ -93,6 +93,9 @@ func musicStatus(ctx context.Context, c *music.Client) (string, error) {
 		if p.Group {
 			b.WriteString(" (a group of speakers)")
 		}
+		if p.App {
+			b.WriteString(" (a browser or app that has Music Assistant open)")
+		}
 		b.WriteString("\n")
 	}
 	return fromMusic(b.String()), nil
@@ -137,6 +140,7 @@ func speaker(ctx context.Context, c *music.Client, name string) (music.Player, e
 	if err != nil {
 		return music.Player{}, err
 	}
+	all = slices.DeleteFunc(all, func(p music.Player) bool { return p.Offline })
 	fits := slices.DeleteFunc(slices.Clone(all), func(p music.Player) bool {
 		if name == "" {
 			return p.State != "playing"
@@ -153,7 +157,7 @@ func speaker(ctx context.Context, c *music.Client, name string) (music.Player, e
 	for _, p := range all {
 		names = append(names, "'"+p.Name+"'")
 	}
-	return music.Player{}, fmt.Errorf("it is not clear which speaker; there are: %s", strings.Join(names, ", "))
+	return music.Player{}, fmt.Errorf("it is not clear which speaker; those that can be used now: %s", strings.Join(names, ", "))
 }
 
 // planMusic works out what to do, and how to put it to the user.

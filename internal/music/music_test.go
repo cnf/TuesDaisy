@@ -61,13 +61,15 @@ func TestPlayers(t *testing.T) {
 {"player_id":"k","name":"Kitchen","type":"player","available":true,"enabled":true,"playback_state":"playing","volume_level":30,"current_media":{"uri":"x","title":"A <b>song","artist":"Someone","album":null}},
 {"player_id":"g","name":"Downstairs","type":"group","available":true,"playback_state":"idle","volume_level":null,"group_volume":20,"current_media":{"uri":"x","title":"old"}},
 {"player_id":"n","name":"Amp","type":"player","available":true,"playback_state":"paused","volume_level":null,"current_media":null},
-{"player_id":"1","name":"off","available":false},{"player_id":"2","name":"hidden","available":true,"hide_in_ui":true},
-{"player_id":"3","name":"private","available":true,"private":true},{"player_id":"4","name":"disabled","available":true,"enabled":false}]`
+{"player_id":"1","name":"Attic","available":false,"playback_state":"playing","volume_level":5},{"player_id":"2","name":"hidden","available":true,"hide_in_ui":true},
+{"player_id":"w","name":"Web (Firefox)","type":"player","available":true,"hide_in_ui":true,"private":true,"playback_state":"idle","volume_level":100},{"player_id":"5","name":"line-in","type":"source","available":true},{"player_id":"4","name":"disabled","available":true,"enabled":false}]`
 	got, err := c.Players(t.Context())
 	want := []Player{
 		{ID: "k", Name: "Kitchen", State: "playing", Volume: 30, Title: "A (b)song", Artist: "Someone"},
 		{ID: "g", Name: "Downstairs", Group: true, State: "idle", Volume: 20},
 		{ID: "n", Name: "Amp", State: "paused", Volume: -1},
+		{ID: "1", Name: "Attic", Offline: true, State: "offline", Volume: -1},
+		{ID: "w", Name: "Web (Firefox)", App: true, State: "idle", Volume: 100},
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("%+v %v", got, err)

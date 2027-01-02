@@ -43,6 +43,8 @@ var Actions = []string{"play", "pause", "stop", "next", "previous"}
 type Player struct {
 	ID, Name             string
 	Group                bool
+	App                  bool   // a browser or app that plays, while it is open
+	Offline              bool   // known, but it cannot be used now
 	State                string // playing, paused or idle
 	Volume               int    // 0 to 100, or -1 if it has none
 	Title, Artist, Album string // what is on
@@ -152,7 +154,8 @@ func plain(text string) string {
 	return text
 }
 
-// Players lists the speakers that can be used now.
+// Players lists the speakers, those that are offline too. Left out are those that
+// the user disabled or hid, and what makes no sound.
 func (c *Client) Players(ctx context.Context) ([]Player, error) {
 	var got []struct {
 		ID        string `json:"player_id"`
@@ -176,10 +179,16 @@ func (c *Client) Players(ctx context.Context) ([]Player, error) {
 	}
 	var out []Player
 	for _, p := range got {
-		if p.ID == "" || !p.Available || p.Hidden || p.Private || (p.Enabled != nil && !*p.Enabled) {
+		// The server hides the player of a browser or app by itself, and calls it private.
+		if p.ID == "" || (p.Hidden && !p.Private) || (p.Enabled != nil && !*p.Enabled) || p.Type == "source" || p.Type == "visualizer" {
 			continue
 		}
-		one := Player{ID: p.ID, Name: plain(p.Name), Group: p.Type == "group", State: plain(p.State), Volume: -1}
+		one := Player{ID: p.ID, Name: plain(p.Name), Group: p.Type == "group", App: p.Private, Offline: !p.Available, State: plain(p.State), Volume: -1}
+		if one.Offline {
+			one.State = "offline"
+			out = append(out, one)
+			continue
+		}
 		volume := p.Volume
 		if one.Group {
 			volume = p.Loudest
