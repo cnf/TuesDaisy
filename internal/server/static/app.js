@@ -341,7 +341,7 @@ function shownAs(m, at) {
   if (!m.role) return [aside(`Remembered: ${m.text}`)];
   const li = bubble(m, label(clock(at), m));
   if (m.id === waiting.unanswered && pending !== m.id) {
-    li.append(failedNote(waiting.started ? "No reply, but she had started on it" : "No reply", ["Retry", () => answerAgain(m.id)]));
+    li.append(failedNote(waiting.started ? "No reply, but Daisy had started on it" : "No reply", ["Retry", () => answerAgain(m.id)]));
   }
   if (!m.list) return [li];
   // While it is kept above the message box, it is not here as well.
@@ -1186,7 +1186,7 @@ async function exchange(what, path, content) {
   await refresh({ stick: true }).catch(() => draw({ stick: true }));
   if (waiting.answering && line) {
     dropped = true;
-    statusLine.textContent = "The connection dropped. She is still answering.";
+    statusLine.textContent = "The connection dropped. Daisy is still answering.";
   }
 }
 
@@ -2147,15 +2147,15 @@ function allowed(old, folders) {
   const chosen = old?.folders || ["INBOX"];
   const boxes = [...new Set([...chosen, ...folders])].map((name) => ({ name, ...tick(name, chosen.includes(name)) }));
   const use = textField(old?.for || ""), check = pickOne(CHECKS, old?.check || "asked");
-  const write = tick("She may sort mail and write drafts. She can never send or delete.", old?.access === "write");
+  const write = tick("Daisy may sort mail and write drafts, but can never send or delete.", old?.access === "write");
   const free = tick("Adding a label that exists needs no tap. All the rest always does.", Boolean(old?.ask) && old.ask !== "always");
   const show = () => (free.row.hidden = !write.box.checked);
   write.box.addEventListener("change", show);
   show();
   use.placeholder = "such as: my personal mail";
   return {
-    rows: [make("div", "field", make("span", "", "Folders she may open, at most 10"), make("div", "folders", ...boxes.map((b) => b.row))),
-      field("What it is for", use), field("When she looks", check), write.row, free.row],
+    rows: [make("div", "field", make("span", "", "Folders Daisy may open, at most 10"), make("div", "folders", ...boxes.map((b) => b.row))),
+      field("What it is for", use), field("When Daisy looks", check), write.row, free.row],
     values: () => ({
       folders: boxes.filter((b) => b.box.checked).map((b) => b.name), for: use.value, check: check.value, access: write.box.checked ? "write" : "read",
       ask: !write.box.checked ? "" : free.box.checked ? (old?.ask === "never" ? "never" : "smart") : "always",
@@ -2184,7 +2184,7 @@ function mailForm(old) {
   const connect = () => busy(form, note, "Connecting\u2026", async () => {
     const { folders } = await sendJSON("api/connections/folders", "POST", { name: old?.name || "", ...login.values() });
     show(folders);
-    note.textContent = "It works. Now say what she may do.";
+    note.textContent = "It works. Now say what Daisy may do.";
   });
   if (old) show([]);
   form.append(...(old ? [] : [field("Name, in small letters", name)]), ...login.rows, make("div", "choice", button(old ? "Connect again, to see all folders" : "Connect", connect), button("Cancel", () => showConnections())), note, rest);
@@ -2193,7 +2193,7 @@ function mailForm(old) {
 
 // Kinds of calendar. Those with a url are CalDAV.
 const CALENDARS = {
-  apple: { name: "Apple (iCloud)", type: "caldav", url: "https://caldav.icloud.com", hint: "Needs an app-specific password, under Sign-In and Security.", link: "https://account.apple.com/" },
+  apple: { name: "Apple (iCloud)", type: "caldav", url: "https://caldav.icloud.com", hint: "The email address is the one you sign in to your iPhone or account.apple.com with. It need not end in icloud.com. The password is an app-specific one, not your usual one: make it under Sign-In and Security.", link: "https://account.apple.com/" },
   caldav: { name: "Other CalDAV server", type: "caldav", url: "", hint: "The address starts with https://. Many servers want an app password." },
   ics: { name: "Link (.ics), read only", type: "ics", hint: "In Google Calendar it is called the secret address in iCal format. TripIt has one too. Whoever has the link can read the calendar." },
   google: { name: "Google, also to write", type: "google", hint: "Needs a service account that the calendar is shared with. The steps are in the docs, under Calendars." },
@@ -2216,7 +2216,7 @@ function calendarPlace(old, changed) {
   if (old) password.placeholder = link.placeholder = "unchanged";
   const hint = make("div", "address"), rows = make("div", "rest");
   const parts = {
-    caldav: () => [...(kind.value === "apple" ? [] : [field("Server", url)]), field("Address you sign in with", user), field("Password", password)],
+    caldav: () => [...(kind.value === "apple" ? [] : [field("Server", url)]), field(kind.value === "apple" ? "Email address of your Apple Account" : "User name or email address there", user), field(kind.value === "apple" ? "App-specific password" : "Password", password)],
     ics: () => [field("Link", link)],
     google: () => [field("Calendar ID", id), field("Key of the service account", key)],
   };
@@ -2245,7 +2245,7 @@ function calendarPlace(old, changed) {
 function calendarRules(type, old, found) {
   const names = [...new Set([...(old?.calendar ? [old.calendar] : []), ...found.map((c) => c.name)])];
   const which = pickOne(Object.fromEntries(names.map((name) => [name, name])), old?.calendar || names[0]);
-  const use = textField(old?.for || ""), write = tick("She may add, change and remove events", old ? old.access === "write" : false);
+  const use = textField(old?.for || ""), write = tick("Daisy may add, change and remove events", old ? old.access === "write" : false);
   const ask = pickOne(ASKS, old?.ask || "always"), asks = field("When that needs my tap", ask);
   const show = () => {
     const fixed = type === "ics" || Boolean(found.find((c) => c.name === which.value)?.read_only);
@@ -2319,8 +2319,8 @@ function folderForm(old) {
   const name = textField(old?.name || ""), url = textField(old?.url || "", "url");
   const user = textField(old?.user || ""), password = textField("", "password"), use = textField(old?.for || "");
   const access = pickOne(ACCESS, old?.access || "read");
-  const read = tick("She may read what is in the files. The text she reads goes to the model.", Boolean(old?.read));
-  const own = tick("This folder is for her own use, with full access: files you add to the chat are put here.", Boolean(old?.own));
+  const read = tick("Daisy may read what is in the files. The text goes to the model.", Boolean(old?.read));
+  const own = tick("This folder is for Daisy's own use, with full access: files you add to the chat are put here.", Boolean(old?.own));
   name.placeholder = "such as: papers";
   url.placeholder = "https://nas.example:5006/documents";
   if (old) password.placeholder = "unchanged";
@@ -2330,14 +2330,14 @@ function folderForm(old) {
     await showConnections(old ? `${old.name} is changed.` : `${body.name} is connected.`);
   });
   form.append(...(old ? [] : [field("Name, in small letters", name)]), field("WebDAV address of the folder", url), field("User", user),
-    field("Password", password), field("What is in it (optional)", use), field("What she may do", access), read.row, own.row,
+    field("Password", password), field("What is in it (optional)", use), field("What Daisy may do", access), read.row, own.row,
     make("div", "address", "A user that only reaches this folder is safest."),
     make("div", "choice", button("Save", save, "approve"), button("Cancel", () => showConnections())), note);
   return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a folder"), form);
 }
 
 function folderItem(f) {
-  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.own ? "for her own use" : ACCESS[f.access || "read"] + (f.read ? ", and read them" : "")], folderForm);
+  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.own ? "for Daisy's own use" : ACCESS[f.access || "read"] + (f.read ? ", and read them" : "")], folderForm);
 }
 
 function showForm(form) {
@@ -2370,14 +2370,14 @@ function connectionItem(m, kind, title, about, form) {
 const toYou = (text) => text.replaceAll(" I ", " you ").replace("tell me", "tells you").replace("my tap", "your tap");
 
 function mailItem(m) {
-  const may = m.access === "write" ? "she can sort and write drafts" : "she can only read";
+  const may = m.access === "write" ? "Daisy can sort and write drafts" : "Daisy can only read";
   return connectionItem(m, "mail", `Mail ${m.name}`, [[m.user, m.server, m.for].filter(Boolean).join(" \u00b7 "),
     `${m.folders.join(", ")} \u00b7 ${may} \u00b7 looks ${toYou(CHECKS[m.check])}`], mailForm);
 }
 
 function calendarItem(c) {
   const where = { caldav: [c.calendar, c.user, c.url], ics: ["link"], google: ["Google", c.id] }[c.type] || [];
-  const may = c.access === "write" ? `she can change it; ${toYou(ASKS[c.ask])}` : "she can only read";
+  const may = c.access === "write" ? `Daisy can change it; ${toYou(ASKS[c.ask])}` : "Daisy can only read";
   return connectionItem(c, "calendars", `Calendar ${c.name}`, [[...where, c.for].filter(Boolean).join(" \u00b7 "), may], calendarForm);
 }
 

@@ -51,7 +51,7 @@ func outsideServices(all []assistant.Outside) (out []server.Service) {
 			each.Detail = "exactly what you ask for is done at once, after a check"
 		}
 		if o.ReadOnly {
-			each.For, each.Detail = "reading your calendar", "she cannot change it"
+			each.For, each.Detail = "reading your calendar", "Daisy cannot change it"
 		}
 		out = append(out, each)
 	}
@@ -91,7 +91,7 @@ func mailServices(all []*mail.Account) (out []server.Service) {
 			when = "new mail every 10 minutes while you are awake, and when you ask"
 		}
 		if m.Sorts {
-			when += "; she can sort it and write drafts"
+			when += "; Daisy can sort it and write drafts"
 		}
 		out = append(out, server.Service{ID: connect.MailService + m.Name, Name: "Mail " + m.Name, Logo: mailLogo(m.Server), Website: mailSite[mailLogo(m.Server)], Guide: guides + "mail.md", For: "reading your mail", On: true, Detail: when})
 	}
@@ -108,7 +108,7 @@ func dataService(c *alexandria.Client) server.Service {
 	out := server.Service{ID: "alexandria", Name: "Firecrawl Alexandria", Logo: "firecrawl", For: "data for your questions", On: c != nil,
 		Dashboard: "https://www.firecrawl.dev/app", Setting: "TUESDAISY_CONFIG", Guide: guides + "connections.md#alexandria", Website: "https://www.firecrawl.dev/"}
 	if c != nil {
-		out.Detail = fmt.Sprintf("up to %d credits a day and %d a month, then she asks", c.Daily, c.Monthly)
+		out.Detail = fmt.Sprintf("up to %d credits a day and %d a month, then Daisy asks", c.Daily, c.Monthly)
 	}
 	return out
 }
@@ -202,7 +202,7 @@ func services(asst *assistant.Assistant) []server.Service {
 		server.Service{ID: "transitous", Name: "Transitous", Logo: "transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
 			Guide: guides + "connections.md#trains", Website: "https://transitous.org/"},
 		server.Service{ID: "applemaps", Name: "Apple Maps", Logo: "apple-maps.png", For: "importing your guides, when you ask for it", On: true, Guide: guides + "using-daisy.md#import-from-apple-maps", Website: "https://maps.apple.com/"},
-		server.Service{ID: "photon", Name: "Photon", Logo: "photon.png", For: "finding places on the map, when you tap Find, she adds one, you have a trip or tell where you are", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
+		server.Service{ID: "photon", Name: "Photon", Logo: "photon.png", For: "finding places on the map, when you tap Find, Daisy adds one, you have a trip or tell where you are", On: true, Guide: guides + "using-daisy.md#places", Website: "https://photon.komoot.io/"},
 		server.Service{ID: "home", Name: "Home Assistant", Logo: "home-assistant", For: "whether you sleep and are at home", On: asst.Home != nil, Detail: homeHost,
 			Dashboard: homeRoot, Setting: "TUESDAISY_HOME_ASSISTANT_URL", Guide: guides + "connections.md#home-assistant", Website: "https://www.home-assistant.io/"},
 		server.Service{ID: server.PushService, Name: "Notifications", For: "messages to your devices", Guide: guides + "getting-started.md#turn-on-notifications"},
