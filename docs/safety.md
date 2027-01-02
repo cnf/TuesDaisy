@@ -51,7 +51,7 @@ program and is exactly what will be done.
 - **To Transitous:** the stations and times of trains to look up.
 - **To Photon,** the map: names of places and towns to find, towns of coming events if you set a home town, and where you
   are to about a kilometre if you tapped **I'm here**; the exact position only with **Keep this spot**.
-- **To Apple Maps:** which places are in a guide that you import.
+- **To Apple Maps:** which places you import, by themselves or in a guide.
 - **To Google, Apple or another calendar server:** the changes to your calendars there.
 - **To your phone's push service** (Apple, Google or Mozilla): notifications, encrypted.
 

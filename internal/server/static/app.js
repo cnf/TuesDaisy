@@ -1880,8 +1880,8 @@ async function importOne(guide, item) {
 
 // failedItem says which place it was, by a link if the guide has no name for it.
 function failedItem({ item, why, at }) {
-  const name = item.name || `Place ${at} in the guide`;
-  const li = make("li", "", item.id ? outside(name, `https://maps.apple.com/place?auid=${item.id}`) : make("span", "", name), " ");
+  const name = item.name || `Place ${at} in the link`;
+  const li = make("li", "", item.id ? outside(name, `https://maps.apple.com/place?${item.id.startsWith("I") ? "place-id" : "auid"}=${item.id}`) : make("span", "", name), " ");
   li.append(make("span", "state bad", why));
   return li;
 }
@@ -1891,7 +1891,7 @@ function failedItem({ item, why, at }) {
 async function runImport(li, guide, items) {
   const note = make("span", ""), failed = [];
   let added = 0, there = 0, stop = false, inRow = 0;
-  li.replaceChildren(make("b", "", guide.name), note, button("Stop", () => { stop = true; }));
+  li.replaceChildren(make("b", "", guide.name || "From Apple Maps"), note, button("Stop", () => { stop = true; }));
   for (const [i, item] of items.entries()) {
     if (stop || !li.isConnected) break;
     note.textContent = `${i + 1} of ${items.length}\u2026 Keep this page open.`;
@@ -1910,15 +1910,15 @@ async function runImport(li, guide, items) {
   const rest = failed.map((f) => f.item).concat(items.slice(items.length - left));
   const row = make("div", "choice", button("Show places", () => showPlaces(), "approve"));
   if (rest.length) row.append(button("Try the rest again", () => runImport(li, guide, rest)));
-  li.replaceChildren(make("b", "", guide.name), note, ...(failed.length ? [make("ol", "closed", ...failed.map(failedItem))] : []), row);
+  li.replaceChildren(make("b", "", guide.name || "From Apple Maps"), note, ...(failed.length ? [make("ol", "closed", ...failed.map(failedItem))] : []), row);
 }
 
-// guideItem imports a guide of Apple Maps from its link.
+// guideItem imports a place or a guide of Apple Maps from its link.
 function guideItem() {
   const li = make("li", ""), start = button("Import from Apple Maps", () => {
     const link = textField("", "url"), send = make("button", "approve", "Read"), note = make("span", "state bad");
-    link.placeholder = "Link to a guide";
-    link.setAttribute("aria-label", "Link to a guide");
+    link.placeholder = "Link to a place or guide";
+    link.setAttribute("aria-label", "Link to a place or guide");
     note.hidden = true;
     const form = make("form", "connect adder", link, send, button("Cancel", () => { li.className = ""; li.replaceChildren(start); }));
     form.noValidate = true; // it can be text with a link in it
@@ -1928,6 +1928,7 @@ function guideItem() {
       note.hidden = true;
       try {
         const guide = await sendJSON("api/places/guide", "POST", { link: link.value });
+        if (guide.single) return await runImport(li, { ...guide, name: "" }, guide.items);
         const slow = guide.items.filter((i) => i.id).length;
         li.replaceChildren(make("b", "", guide.name || "Guide"), make("span", "", `${guide.items.length} places. This takes about ${Math.max(1, Math.ceil(slow / 30))} min.`),
           make("div", "choice", button("Import", () => runImport(li, guide, guide.items), "approve"), button("Cancel", () => showPlaces())));
@@ -1938,7 +1939,7 @@ function guideItem() {
       }
     });
     li.className = "fetched";
-    li.replaceChildren(make("span", "address", "In Apple Maps open a guide, tap Share and copy the link."), form, note);
+    li.replaceChildren(make("span", "address", "In Apple Maps open a place or a guide, tap Share and copy the link."), form, note);
     link.focus();
   });
   li.append(start);

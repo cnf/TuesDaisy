@@ -183,8 +183,8 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
 
 ### Import from Apple Maps
 
-In Apple Maps open one of your guides, tap **Share** and copy the link. Under **☰ Places** tap **Import from Apple Maps**
-and paste it. You see how many places are in it before anything is kept.
+In Apple Maps open a place or one of your guides, tap **Share** and copy the link. Under **☰ Places** tap **Import from
+Apple Maps** and paste it. A single place is kept at once. Of a guide you first see how many places are in it.
 
 - The name of the guide becomes a tag, so that you can filter by it. A place in several guides gets the tag of each.
 - Keep the page open until it is done. It takes a second or two per place. If it is broken off, import the guide again:
