@@ -2205,15 +2205,18 @@ function calendarKind(c) {
   return c.url === CALENDARS.apple.url ? "apple" : "caldav";
 }
 
-// calendarPlace is the part of the form that says where the calendar is.
-function calendarPlace(old, changed) {
-  const kind = pickOne(Object.fromEntries(Object.entries(CALENDARS).map(([key, c]) => [key, c.name])), old ? calendarKind(old) : "apple");
-  const url = textField(old?.url || "", "url"), user = textField(old?.user || "", "email"), password = textField("", "password");
+// calendarPlace is the part of the form that says where the calendar is. An account
+// is one that is connected already, for another of its calendars.
+function calendarPlace(old, changed, account) {
+  const from = old || account;
+  const kind = pickOne(Object.fromEntries(Object.entries(CALENDARS).map(([key, c]) => [key, c.name])), from ? calendarKind(from) : "apple");
+  const url = textField(from?.url || "", "url"), user = textField(from?.user || "", "email"), password = textField("", "password");
   const link = textField("", "password"), id = textField(old?.id || ""), key = make("textarea", "");
   key.rows = 3;
   key.spellcheck = false;
   key.placeholder = old ? "unchanged" : "the whole text of the JSON file";
   if (old) password.placeholder = link.placeholder = "unchanged";
+  if (account) password.placeholder = "the same as before";
   const hint = make("div", "address"), rows = make("div", "rest");
   const parts = {
     caldav: () => [...(kind.value === "apple" ? [] : [field("Server", url)]), field(kind.value === "apple" ? "Email address of your Apple Account" : "User name or email address there", user), field(kind.value === "apple" ? "App-specific password" : "Password", password)],
@@ -2267,8 +2270,9 @@ function calendarRules(type, old, found) {
   };
 }
 
-// calendarForm adds a calendar, or changes one.
-function calendarForm(old) {
+// calendarForm adds a calendar, or changes one. With an account it adds another from
+// there, and leaves out those that are taken.
+function calendarForm(old, account, taken = []) {
   const form = make("fieldset", "connect"), note = make("div", "address"), rest = make("div", "rest"), first = make("div", "choice");
   note.setAttribute("role", "status");
   const name = textField(old?.name || "");
@@ -2287,7 +2291,10 @@ function calendarForm(old) {
   const connect = () => busy(form, note, "Connecting\u2026", async () => {
     const { calendars } = await sendJSON("api/connections/calendars/find", "POST", { name: old?.name || "", ...place.values() });
     if (!calendars.length) throw new Error("There are no calendars in this account.");
-    show(calendars);
+    const same = account && place.values().url === account.url && place.values().user === account.user;
+    const free = calendars.filter((c) => !same || !taken.includes(c.name));
+    if (!free.length) throw new Error("All calendars of this account are connected already.");
+    show(free);
     note.textContent = "It works. Now choose the calendar.";
   });
   // Only CalDAV has to be asked first which calendars there are.
@@ -2299,9 +2306,10 @@ function calendarForm(old) {
     rest.replaceChildren();
     if (old || !asks) show([]);
   };
-  const place = calendarPlace(old, start);
+  const place = calendarPlace(old, start, account);
   start();
   form.append(...(old ? [] : [field("Name, in small letters", name)]), ...place.rows, first, note, rest);
+  if (account) connect();
   return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a calendar"), form);
 }
 
@@ -2345,8 +2353,9 @@ function showForm(form) {
   $("hits").replaceChildren(form);
 }
 
-// connectionItem lists an account. The about lines say what it is.
-function connectionItem(m, kind, title, about, form) {
+// connectionItem lists an account. The about lines say what it is, and more are
+// buttons besides the usual ones.
+function connectionItem(m, kind, title, about, form, ...more) {
   const logo = { mail: () => mailLogo(m.server), calendars: () => calendarLogo(m), documents: () => "" }[kind]();
   const note = make("div", "address"), box = make("fieldset", "connect");
   const act = (text, run) => () => busy(box, note, text, run);
@@ -2356,10 +2365,10 @@ function connectionItem(m, kind, title, about, form) {
     row.replaceChildren(make("span", "", "Forget how to get in, and disconnect?"), button("Remove", act("Removing\u2026", async () => {
       await api(path, { method: "DELETE" });
       await showConnections(`${m.name} is removed.`);
-    })), button("Cancel", () => row.replaceChildren(change, remove)));
+    })), button("Cancel", () => row.replaceChildren(change, ...more, remove)));
   });
   const change = button("Change", () => showForm(form(m)));
-  row.append(change, remove);
+  row.append(change, ...more, remove);
   box.append(row, note);
   const li = make("li", "fetched", titled({ mail: "mail", calendars: "calendar", documents: "page" }[kind], title, logo), ...about.map((line) => make("span", "address", line)));
   if (m.problem) li.append(make("div", "", make("span", "state bad", m.problem)));
@@ -2375,10 +2384,12 @@ function mailItem(m) {
     `${m.folders.join(", ")} \u00b7 ${may} \u00b7 looks ${toYou(CHECKS[m.check])}`], mailForm);
 }
 
-function calendarItem(c) {
+function calendarItem(c, _, all) {
+  const taken = all.filter((o) => o.type === c.type && o.url === c.url && o.user === c.user).map((o) => o.calendar);
+  const more = c.type === "caldav" ? [button("Add another from this account", () => showForm(calendarForm(null, c, taken)))] : [];
   const where = { caldav: [c.calendar, c.user, c.url], ics: ["link"], google: ["Google", c.id] }[c.type] || [];
   const may = c.access === "write" ? `Daisy can change it; ${toYou(ASKS[c.ask])}` : "Daisy can only read";
-  return connectionItem(c, "calendars", `Calendar ${c.name}`, [[...where, c.for].filter(Boolean).join(" \u00b7 "), may], calendarForm);
+  return connectionItem(c, "calendars", `Calendar ${c.name}`, [[...where, c.for].filter(Boolean).join(" \u00b7 "), may], calendarForm, ...more);
 }
 
 function lockedItem(problem) {

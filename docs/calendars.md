@@ -38,6 +38,8 @@ read. What the choices mean is under [When a change needs your tap](#when-a-chan
 - **It works at once,** and is only kept if the calendar could be read.
 - **Passwords, links and keys** are kept [encrypted](configuration.md#the-key-file) and never shown again.
 - **Removing one** calls off what waits for your tap there. The events themselves stay where they are.
+- **Another calendar of the same account,** such as a second one in iCloud: tap **Add another from this account** at
+  the first. It needs no password again. If that password changes later, change it at each of them.
 - **Several calendars** each have a name and what belongs in them. Events cannot move from one to another. If one
   cannot be read, the rest still work.
 
