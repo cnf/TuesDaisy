@@ -1421,7 +1421,7 @@ function serviceCount(s) {
 
 // What kind of service an ID is. Names the user gave follow the first word, and
 // what is not listed here is a calendar of theirs.
-const kinds = { mail: "mail", files: "page", brave: "search", pages: "page", firecrawl: "page", flightbyte: "flight", transitous: "train",
+const kinds = { mail: "mail", files: "page", brave: "search", pages: "page", firecrawl: "page", liteparse: "page", flightbyte: "flight", transitous: "train",
   applemaps: "map", photon: "map", home: "home", push: "push", tailscale: "network", model: "model", alexandria: "data" };
 
 // titled is a name with the icon of its kind before it.

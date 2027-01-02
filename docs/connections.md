@@ -178,3 +178,10 @@ in a folder; she cannot read it yet.
 Tick "for her own use" on one folder and added or downloaded files are held there, without a tap. Once saved, only
 the saved file is left (what was held goes to `Trash` if it was saved to another folder). Without
 such a folder they are kept by Daisy for a day, and are not in backups. Forgetting the message does not remove a file.
+
+## LiteParse
+
+The built-in readers do PDF and plain text. A [LiteParse server](https://github.com/run-llama/liteparse-server) that
+you run can also read office files, scans and pictures, depending on what is installed with it. Set
+`TUESDAISY_LITEPARSE_URL` to its address. Every PDF, office file or picture she reads then goes to it whole, so use a
+server you trust. If it fails, the built-in reader is tried.

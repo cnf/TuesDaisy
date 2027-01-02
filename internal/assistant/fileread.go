@@ -102,7 +102,12 @@ func (a *Assistant) readFile(ctx context.Context, t *turn, in input) (string, er
 
 // readers are the extractors, made once.
 func (a *Assistant) readers() parse.Extractors {
-	a.parsing.Do(func() { a.parsers = parse.Local() })
+	a.parsing.Do(func() {
+		a.parsers = parse.Local()
+		if a.Parser != nil {
+			a.parsers = append(parse.Extractors{a.Parser}, a.parsers...)
+		}
+	})
 	return a.parsers
 }
 

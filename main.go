@@ -29,6 +29,7 @@ import (
 	"tuesdaisy/internal/flights"
 	"tuesdaisy/internal/home"
 	"tuesdaisy/internal/model"
+	"tuesdaisy/internal/parse"
 	"tuesdaisy/internal/people"
 	"tuesdaisy/internal/places"
 	"tuesdaisy/internal/push"
@@ -359,7 +360,11 @@ func newAssistant(db *store.Store, arch *archive.Archive, id string) (*assistant
 	if err != nil {
 		return nil, nil, fmt.Errorf("TUESDAISY_TRAINS: %w", err)
 	}
-	asst := &assistant.Assistant{Store: db, Archive: arch, Chat: client, Tidy: tidy, TidyAt: at, Window: client.Window, Now: time.Now,
+	parser, err := parse.NewLiteParse(os.Getenv("TUESDAISY_LITEPARSE_URL"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("TUESDAISY_LITEPARSE_URL: %w", err)
+	}
+	asst := &assistant.Assistant{Parser: parser, Store: db, Archive: arch, Chat: client, Tidy: tidy, TidyAt: at, Window: client.Window, Now: time.Now,
 		Secrets: own,
 		Web:     &web.Client{BraveKey: env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), FirecrawlURL: os.Getenv("TUESDAISY_FIRECRAWL_URL")},
 		Data:    data,

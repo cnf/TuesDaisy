@@ -37,10 +37,29 @@ func Local() Extractors { return Extractors{&PDF{}, Text{}} }
 
 // Extract reads the file with the first extractor that can.
 func (all Extractors) Extract(ctx context.Context, name string, data []byte, pages []int) (Document, error) {
+	var failed error
 	for _, e := range all {
-		if e.Reads(name, data) {
-			return e.Extract(ctx, data, pages)
+		if !e.Reads(name, data) {
+			continue
 		}
+		var doc Document
+		var err error
+		// A service tells the kind of a file by its name.
+		if service, ok := e.(*LiteParse); ok {
+			doc, err = service.extract(ctx, "file"+strings.ToLower(path.Ext(name)), data, pages)
+		} else {
+			doc, err = e.Extract(ctx, data, pages)
+		}
+		if err == nil {
+			if failed != nil {
+				doc.Note += "; the parsing service failed, so this is the built-in reader"
+			}
+			return doc, nil
+		}
+		failed = errors.Join(failed, err)
+	}
+	if failed != nil {
+		return Document{}, failed
 	}
 	return Document{}, ErrUnreadable
 }
@@ -58,7 +77,8 @@ func (Text) Reads(name string, data []byte) bool {
 	case ".rtf", ".eml":
 		return false
 	}
-	return utf8.Valid(data) && !bytes.ContainsRune(data, 0)
+	// A damaged PDF is not text to show.
+	return !bytes.HasPrefix(data, []byte("%PDF-")) && utf8.Valid(data) && !bytes.ContainsRune(data, 0)
 }
 
 // Extract cuts the text into pages.

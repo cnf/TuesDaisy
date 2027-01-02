@@ -82,6 +82,7 @@ type Assistant struct {
 	Uploads      string           // folder for files given in the chat
 	parsing      sync.Once
 	parsers      parse.Extractors
+	Parser       *parse.LiteParse                       // a service that reads files, if the user runs one
 	Data         *alexandria.Client                     // a library of data, for the user's questions
 	Flights      *flights.Client                        // knows of delays and gates
 	Trains       *trains.Client                         // finds journeys
