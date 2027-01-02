@@ -18,7 +18,7 @@ type Connections struct {
 	Outside   []Outside       // calendars on a service, most to write to
 	Mail      []*mail.Account
 	Documents []*documents.Folder // can only be looked through
-	Music     *music.Client       // or nil
+	Music     music.Service       // or nil
 }
 
 // Connect uses these from now on, also while the assistant runs. A call that is
@@ -29,7 +29,7 @@ func (a *Assistant) Connect(c Connections) { a.links.Store(&c) }
 // calendar.
 type Gone struct {
 	Mail, Calendars, Folders []string
-	Music                    bool
+	Music, Plex              bool // Music Assistant, and Plex
 }
 
 // concerns reports whether a change is for something that is gone.
@@ -38,6 +38,9 @@ func (g Gone) concerns(c store.Change) bool {
 		return slices.Contains(g.Folders, f.Folder) || slices.Contains(g.Mail, f.Account)
 	}
 	if c.Music != nil {
+		if music.OfPlex(c.Music.Player) {
+			return g.Plex
+		}
 		return g.Music
 	}
 	if m := c.Move; m != nil {
@@ -53,7 +56,7 @@ func (a *Assistant) Replace(c Connections, gone Gone) error {
 	a.deciding.Lock()
 	defer a.deciding.Unlock()
 	a.Connect(c)
-	if len(gone.Mail)+len(gone.Calendars)+len(gone.Folders) == 0 && !gone.Music {
+	if len(gone.Mail)+len(gone.Calendars)+len(gone.Folders) == 0 && !gone.Music && !gone.Plex {
 		return nil
 	}
 	stored, err := a.Store.Proposals()

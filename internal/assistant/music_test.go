@@ -134,7 +134,7 @@ func TestMusicGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"": "g", "kitchen": "k"} {
-		if p, err := speaker(t.Context(), c, name); err != nil || p.ID != want {
+		if p, err := speaker(t.Context(), c, name, ""); err != nil || p.ID != want {
 			t.Error(name, p, err)
 		}
 	}

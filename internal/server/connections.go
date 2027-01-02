@@ -17,8 +17,11 @@ func (s *Server) connectionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/connections/documents", s.saveFolder(false))
 	mux.HandleFunc("PUT /api/connections/documents/{name}", s.saveFolder(true))
 	mux.HandleFunc("DELETE /api/connections/documents/{name}", s.removeFolder)
-	mux.HandleFunc("PUT /api/connections/music", s.saveMusic)
-	mux.HandleFunc("DELETE /api/connections/music", s.removeMusic)
+	mux.HandleFunc("PUT /api/connections/music", s.saveMusic(connect.MusicService))
+	mux.HandleFunc("DELETE /api/connections/music", s.removeMusic(connect.MusicService))
+	mux.HandleFunc("PUT /api/connections/plex", s.saveMusic(connect.PlexService))
+	mux.HandleFunc("DELETE /api/connections/plex", s.removeMusic(connect.PlexService))
+	mux.HandleFunc("POST /api/connections/plex/signin", s.signInPlex)
 	mux.HandleFunc("POST /api/connections/folders", s.mailFolders)
 	mux.HandleFunc("POST /api/connections/mail", s.addMail)
 	mux.HandleFunc("PUT /api/connections/mail/{name}", s.changeMail)
@@ -83,11 +86,15 @@ func (s *Server) connections(w http.ResponseWriter, _ *http.Request) {
 	for i, one := range folders {
 		folders[i].Problem = cmp.Or(one.Problem, trouble(used[connect.DocumentService+one.Name]))
 	}
-	music := s.Connections.Music()
-	if music != nil {
-		music.Problem = cmp.Or(music.Problem, trouble(used[connect.MusicService]))
+	servers := map[string]*connect.ShownMusic{}
+	for _, service := range []string{connect.MusicService, connect.PlexService} {
+		one := s.Connections.Music(service)
+		if one != nil {
+			one.Problem = cmp.Or(one.Problem, trouble(used[service]))
+		}
+		servers[service] = one
 	}
-	out := map[string]any{"mail": all, "calendars": calendars, "documents": folders, "music": music, "locked": errors.Is(problem, connect.ErrLocked)}
+	out := map[string]any{"mail": all, "calendars": calendars, "documents": folders, "music": servers[connect.MusicService], "plex": servers[connect.PlexService], "locked": errors.Is(problem, connect.ErrLocked)}
 	if problem != nil {
 		out["problem"] = problem.Error()
 	}
@@ -113,14 +120,25 @@ func (s *Server) removeFolder(w http.ResponseWriter, r *http.Request) {
 	connected(w, s.Connections.RemoveFolder(r.PathValue("name")), map[string]string{})
 }
 
-func (s *Server) saveMusic(w http.ResponseWriter, r *http.Request) {
-	if in, ok := accountIn[connect.Music](w, r); ok {
-		connected(w, s.Connections.SaveMusic(r.Context(), in), map[string]string{})
+func (s *Server) saveMusic(service string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if in, ok := accountIn[connect.Music](w, r); ok {
+			connected(w, s.Connections.SaveMusic(r.Context(), service, in), map[string]string{})
+		}
 	}
 }
 
-func (s *Server) removeMusic(w http.ResponseWriter, _ *http.Request) {
-	connected(w, s.Connections.RemoveMusic(), map[string]string{})
+func (s *Server) removeMusic(service string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		connected(w, s.Connections.RemoveMusic(service), map[string]string{})
+	}
+}
+
+func (s *Server) signInPlex(w http.ResponseWriter, r *http.Request) {
+	if in, ok := accountIn[connect.Music](w, r); ok {
+		page, err := s.Connections.SignInPlex(r.Context(), in)
+		connected(w, err, map[string]string{"page": page})
+	}
 }
 
 func (s *Server) mailFolders(w http.ResponseWriter, r *http.Request) {

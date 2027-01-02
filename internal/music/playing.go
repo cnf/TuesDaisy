@@ -34,7 +34,7 @@ func Leading(all []Player) []Player {
 // Playing returns the speakers with music on, paused or not, and marks the hidden
 // ones. If the server cannot be reached there are none, and it is left alone for a
 // minute.
-func (c *Client) Playing(ctx context.Context) []Player {
+func (c *shared) Playing(ctx context.Context) []Player {
 	c.seen.mu.Lock()
 	defer c.seen.mu.Unlock()
 	if time.Now().After(c.seen.until) {
@@ -47,11 +47,11 @@ func (c *Client) Playing(ctx context.Context) []Player {
 	return out
 }
 
-func (c *Client) look(ctx context.Context) {
+func (c *shared) look(ctx context.Context) {
 	// A page that is closed meanwhile does not make the server unreachable.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), seenWait)
 	defer cancel()
-	all, err := c.Players(ctx)
+	all, err := c.list(ctx)
 	if err != nil {
 		c.seen.players, c.seen.until = nil, time.Now().Add(seenAgain)
 		return
@@ -66,21 +66,21 @@ func (c *Client) look(ctx context.Context) {
 }
 
 // LookAgain has the next Playing ask the server.
-func (c *Client) LookAgain() {
+func (c *shared) LookAgain() {
 	c.seen.mu.Lock()
 	defer c.seen.mu.Unlock()
 	c.seen.until = time.Time{}
 }
 
 // Show undoes Hide.
-func (c *Client) Show(id string) {
+func (c *shared) Show(id string) {
 	c.seen.mu.Lock()
 	defer c.seen.mu.Unlock()
 	delete(c.seen.hidden, id)
 }
 
 // Hide marks a speaker as hidden until the music there stops.
-func (c *Client) Hide(id string) {
+func (c *shared) Hide(id string) {
 	c.seen.mu.Lock()
 	defer c.seen.mu.Unlock()
 	if c.seen.hidden == nil {

@@ -18,6 +18,7 @@ import (
 	"tuesdaisy/internal/assistant"
 	"tuesdaisy/internal/config"
 	"tuesdaisy/internal/mail"
+	"tuesdaisy/internal/music"
 	"tuesdaisy/internal/secrets"
 	"tuesdaisy/internal/vault"
 )
@@ -27,7 +28,7 @@ const (
 	MailService = "mail "
 
 	// Of the file. Versions that knew only mail can still read one with only that.
-	version, versionFolders, versionCalendars, versionMail = 4, 3, 2, 1
+	version, versionMusic, versionFolders, versionCalendars, versionMail = 5, 4, 3, 2, 1
 
 	gmail = "imap.gmail.com"
 )
@@ -88,7 +89,10 @@ type Manager struct {
 	TLS *tls.Config // only set by tests
 	API string      // of Google, only set by tests
 
-	changing sync.Mutex // one change at a time; it can take as long as a server does
+	PlexTV string // its address, only set by tests
+
+	changing sync.Mutex      // one change at a time; it can take as long as a server does
+	signing  *music.PlexLink // begun and not finished, or nil; guarded by changing
 
 	mu      sync.Mutex // guards what follows
 	all     kept
@@ -99,7 +103,7 @@ type Manager struct {
 	parts        map[string]part // the calendars in use
 	badCalendars map[string]string
 	badFolders   map[string]string
-	badMusic     string
+	badMusic     map[string]string // by service
 }
 
 // kept is what the file holds.
@@ -108,7 +112,8 @@ type kept struct {
 	Mail      []Mail     `json:"mail"`
 	Calendars []Calendar `json:"calendars,omitempty"`
 	Folders   []Folder   `json:"folders,omitempty"`
-	Music     *Music     `json:"music,omitempty"`
+	Music     *Music     `json:"music,omitempty"` // Music Assistant
+	Plex      *Music     `json:"plex,omitempty"`
 }
 
 // Account is a mail account to use, from its settings.
@@ -192,7 +197,7 @@ func (m *Manager) use(all kept, gone assistant.Gone, fresh ...part) error {
 	}
 	m.useCalendars(all.Calendars, fresh, &links)
 	m.useFolders(all.Folders, &links)
-	m.useMusic(all.Music, &links)
+	m.useMusic(all, &links)
 	m.all, m.boxes, m.bad = all, boxes, bad
 	m.mu.Unlock()
 	return m.Assistant.Replace(links, gone)
@@ -224,15 +229,17 @@ func (m *Manager) List() (out []Shown, problem error) {
 func (m *Manager) state() (kept, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return kept{Mail: slices.Clone(m.all.Mail), Calendars: slices.Clone(m.all.Calendars), Folders: slices.Clone(m.all.Folders), Music: m.all.Music}, m.problem
+	return kept{Mail: slices.Clone(m.all.Mail), Calendars: slices.Clone(m.all.Calendars), Folders: slices.Clone(m.all.Folders), Music: m.all.Music, Plex: m.all.Plex}, m.problem
 }
 
 // save keeps these accounts and then puts them to use.
 func (m *Manager) save(all kept, gone assistant.Gone, fresh ...part) error {
 	// As low as will do, so that an older Tuesdaisy can still read it.
 	switch {
-	case all.Music != nil:
+	case all.Plex != nil:
 		all.Version = version
+	case all.Music != nil:
+		all.Version = versionMusic
 	case len(all.Folders) > 0:
 		all.Version = versionFolders
 	case len(all.Calendars) > 0:

@@ -176,10 +176,12 @@ at home. It reads the entities you name, once a minute, and never changes anythi
 ## Music
 
 Daisy can play music on your speakers through [Music Assistant](https://www.music-assistant.io/), which has your music
-services behind it.
+services behind it, or from your own [Plex](#plex) server. You can connect both.
+
+For Music Assistant:
 
 1. In Music Assistant make a long-lived access token, under **Settings**, **Profile**, **Security**.
-2. Under **☰ Connections** tap **Add music**, and enter its address, such as `http://192.168.1.10:8095`, and the token.
+2. Under **☰ Connections** tap **Add Music Assistant**, and enter its address, such as `http://192.168.1.10:8095`, and the token.
    The machine that Daisy runs on has to reach that address. If Music Assistant runs as an app in Home Assistant, its
    port may have to be opened first. Outside your own network the address has to start with `https://`.
 
@@ -191,7 +193,7 @@ Then ask: "what is playing?", "put on some jazz in the kitchen", "play this albu
 - **Now playing:** while music is on or paused there is a slim card for it, with the cover and a button to pause. Tap it
   for the whole cover, and to go back, skip and set the volume; tap the cover again to
   make it small. It shows all speakers that the user of the token may use, whoever started the music there. The buttons go
-  straight to Music Assistant, and the card to no model. **Hide** leaves only a line, **Show music**,
+  straight to the music server, and the card to no model. **Hide** leaves only a line, **Show music**,
   to bring it back. It also comes back with the next music, once that speaker has stopped.
 - **Which speaker:** name it, or she takes the one that is playing. A browser or app counts as one while it has Music
   Assistant open as a player.
@@ -205,6 +207,23 @@ Then ask: "what is playing?", "put on some jazz in the kitchen", "play this albu
   reach the model this way. Whether you want that is up to you.
 
 An older Tuesdaisy cannot open your connections while music is among them.
+
+### Plex
+
+Daisy can play the music on your own Plex server on your Plex players, such as Plexamp.
+
+1. Under **☰ Connections** tap **Add Plex**, and enter the address of the server, such as `http://192.168.1.10:32400`.
+2. Tap **Sign in with Plex**, open the link, and sign in as the owner of the server. Then come back and tap **Save**.
+
+- **It works as above:** the same questions, the same card and the same approvals.
+- **To control a player,** the machine that Daisy runs on has to reach it on your own network. The player has to be open,
+  and may have a setting to allow remote control. If she cannot reach it, she still shows what is playing there, without
+  the volume.
+- **Next, or at the end of the queue,** only works while that player has music on.
+- **She finds** tracks, albums, artists and playlists of music. Films and series are left out.
+- **With Music Assistant as well,** each plays what it found itself on its own speakers.
+- **The token** is that of your Plex account, and is kept encrypted. Players get one that does not last. To take it back,
+  remove Tuesdaisy from the authorized devices in your Plex account.
 
 ## Documents
 

@@ -40,7 +40,7 @@ The other addresses are in [Getting started](getting-started.md).
 | `DELETE /api/places/ID` | erase it for good |
 | `GET /api/cards` | the cards to show now, in order |
 | `DELETE /api/cards/ID` | hide a card |
-| `GET /api/music` | the speakers with music on, and what it is; none if Music Assistant cannot be reached |
+| `GET /api/music` | the speakers with music on, and what it is; none if the music server cannot be reached |
 | `GET /api/music/cover/ID` | the picture with what is playing, by its `cover` |
 | `POST /api/music` `{"id": "...", "action": "pause"}` | press a button for one of those: `play`, `pause`, `stop`, `next`, `previous`, `volume` with a `volume` of 0 to 100, `hide` until the music there stops, or `show` to undo that |
 | `GET /api/choice` | what is in the panel: trains to pick from, a list, comparison or menu, or null |
@@ -62,6 +62,9 @@ The other addresses are in [Getting started](getting-started.md).
 | `DELETE /api/connections/documents/ID` | disconnect it and forget its password |
 | `PUT /api/connections/music` | connect Music Assistant with a `url` and `token`, if its speakers can be listed; without a `token` it keeps the old one, for the same address only |
 | `DELETE /api/connections/music` | disconnect it and forget its token |
+| `POST /api/connections/plex/signin` | begin a sign-in for the Plex server at `url`; returns the `page` of Plex on which to finish it |
+| `PUT /api/connections/plex` | connect Plex with a `url`, if its players can be listed; without a `token` it uses the finished sign-in, or the old token for the same address |
+| `DELETE /api/connections/plex` | disconnect it and forget its token |
 | `POST /api/connections/reset` | set a file that cannot be opened aside, and start with none |
 | `GET /api/me` | whether this is the `owner` |
 | `GET /api/people` | who else has a Daisy here, those removed too; this and the next three are for the owner only |
