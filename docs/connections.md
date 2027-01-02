@@ -98,12 +98,17 @@ parcels a month.
 With both, Ship24 goes first. Packy gets a parcel if Ship24's month is used up or it does not take the number. Each
 parcel stays with the service that took it.
 
+**[Brave](#web)** is the last one, if its key is set for searching the web. It does not follow parcels: it finds the
+courier, and the card gets a button to the courier's page. She sends one message to say so and none after that, so tell
+her when it has arrived. It takes two requests per parcel, and a Brave plan with rich results. Every six hours she
+sees whether Ship24 or Packy takes the parcel after all.
+
 **How many are used** is under ☰ Services, and you can ask her. Ship24 tells it itself. Packy does not, so that is
 Daisy's own count, per calendar month. Packy also charges for a number whose courier it does not recognise, so she
 first asks it whether it does, which is free.
 
 - **Ask her:** "follow my keyboard, the number is ...". Or point her at the mail from the shop. What comes out
-  of a mail needs [your tap](using-daisy.md#approvals), as the number then goes to one of them.
+  of a mail needs [your tap](using-daisy.md#approvals), as the number then goes to one or more of them.
 - **Postcode:** some couriers tell nothing without the postcode the parcel goes to, so give that too if nothing
   turns up.
 - **You get a message** when it is out for delivery, ready to be picked up or delivered, and when a delivery
@@ -115,7 +120,7 @@ first asks it whether it does, which is free.
 - **When all plans are used up** she tells you, and tries again every few hours. In a household, all
   share the plans.
 - **After 60 days** without delivery she stops. You can also ask her to stop following one.
-- **What it sees:** the tracking number, and the postcode and country if given. Forgetting a parcel does not
+- **What they see:** the tracking number. Ship24 also gets the postcode and country, if given. Forgetting a parcel does not
   erase it at the service. No model is involved in following.
 
 ## Trains

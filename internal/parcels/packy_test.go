@@ -59,7 +59,7 @@ func TestPacky(t *testing.T) {
 	}
 	code = 200
 	got, err = c.Look(t.Context(), "packy:2f8b")
-	if want := (Status{"packy:2f8b", Out, "Near Post", "", "", "On the (b)van, Ghent", "2027-01-05 08:12"}); err != nil || got != want || asked[1] != "GET /trackings/2f8b Bearer secret" {
+	if want := (Status{"packy:2f8b", Out, "Near Post", "", "", "On the (b)van, Ghent", "2027-01-05 08:12", ""}); err != nil || got != want || asked[1] != "GET /trackings/2f8b Bearer secret" {
 		t.Fatalf("%+v %v %v", got, asked, err)
 	}
 

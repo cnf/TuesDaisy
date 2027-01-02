@@ -41,8 +41,6 @@ func (s *packy) name() string { return "Packy" }
 
 func (s *packy) onCharge(tell func()) { s.charged = tell }
 
-var errCourier = fmt.Errorf("%w: the courier is not recognised", ErrRefused)
-
 type packySummary struct {
 	ID     string `json:"id"`
 	Number string `json:"tracking_number"`

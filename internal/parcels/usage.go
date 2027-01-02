@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -57,6 +58,11 @@ func (c *Client) Usage(ctx context.Context, id string) (Usage, error) {
 		return got, err
 	}
 	return Usage{}, ErrNoUsage
+}
+
+// Counts reports whether a service has a plan that counts parcels.
+func (c *Client) Counts(id string) bool {
+	return c != nil && slices.ContainsFunc(c.services, func(s Service) bool { return s.id() == id && follows(s) })
 }
 
 // OnCharge has tell called for each parcel charged by a service that does not

@@ -361,6 +361,7 @@ li.carton { color-scheme: light; border: 1px solid #a67c4a; border-radius: .2rem
 .route-marks { display: flex; gap: .25rem; margin: .45rem 0; }
 .route-marks i { flex: 1; height: .4rem; border-radius: .2rem; background: #d9dfe5; }
 .route-marks i.done { background: #0078d4; }
+.carton .track { display: inline-block; margin: .45rem 0; padding: .3rem .8rem; border-radius: .5rem; background: #0078d4; color: #fff; font-weight: 700; text-decoration: none; }
 .carton .number { font: .78rem ui-monospace, monospace; color: var(--muted); }
 .carton .moment { white-space: nowrap; }
 .carton > .hide { position: absolute; top: .1rem; right: .2rem; }

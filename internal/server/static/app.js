@@ -763,12 +763,21 @@ function envelope(c) {
   return make("li", "themed envelope", make("div", "flap", make("small", "", "Pressing mail")), stamp, open, hideButton(c));
 }
 
+// courierLink is for a parcel that is not followed: there is no progress to show.
+function courierLink(p) {
+  const link = make("a", "track", `Track at ${p.courier || "the courier"}`);
+  link.href = p.link;
+  link.target = "_blank";
+  link.rel = "noreferrer noopener";
+  return link;
+}
+
 // carton is a parcel: a cardboard box with tape and a label. The marks are how far it is.
 function carton(c) {
   const p = c.parcel, marks = make("div", "route-marks");
   marks.setAttribute("aria-hidden", "true");
   for (let i = 1; i <= 4; i++) marks.append(make("i", i <= p.step ? "done" : ""));
-  const label = make("div", "label", make("div", "title", c.name), make("div", p.bad ? "state bad" : "state", c.text), marks);
+  const label = make("div", "label", make("div", "title", c.name), make("div", p.bad ? "state bad" : "state", c.text), /^https?:\/\//i.test(p.link || "") ? courierLink(p) : marks);
   if (p.last) label.append(make("div", "when", p.last, p.last_time ? " · " : "", make("span", "moment", p.last_time || "")));
   label.append(make("div", "number", [p.courier, p.number].filter(Boolean).join(" · ")));
   return make("li", "themed carton", make("div", "tape", make("small", "", "Parcel")), label, hideButton(c));

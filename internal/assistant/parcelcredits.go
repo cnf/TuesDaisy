@@ -65,6 +65,9 @@ func (a *Assistant) creditLines(ctx context.Context) (string, error) {
 	}
 	var b strings.Builder
 	for _, s := range a.Parcels.Services() {
+		if !a.Parcels.Counts(s.ID) {
+			continue
+		}
 		text, err := a.ParcelCredits(ctx, s.ID)
 		if err != nil {
 			return "", err

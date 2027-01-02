@@ -187,7 +187,7 @@ func services(asst *assistant.Assistant) []server.Service {
 		out = append(out, server.Service{ID: connect.DocumentService + f.Name, Name: "Folder " + f.Name, For: "finding your files", On: true, Guide: guides + "connections.md#documents"})
 	}
 	return append(out,
-		server.Service{ID: "brave", Name: "Brave", Logo: "brave", For: "searching the web", On: asst.Web.CanSearch(),
+		server.Service{ID: "brave", Name: "Brave", Logo: "brave", For: "searching the web, and the courier of a parcel that nothing else follows", On: asst.Web.CanSearch(),
 			Dashboard: "https://api-dashboard.search.brave.com/", Setting: "TUESDAISY_BRAVE_API_KEY", Guide: guides + "connections.md#web", Website: "https://brave.com/search/api/"},
 		server.Service{ID: "firecrawl", Name: "Firecrawl", Logo: "firecrawl", For: "reading web pages", On: crawl, Detail: crawlHost, Setting: "TUESDAISY_FIRECRAWL_URL",
 			Guide: guides + "connections.md#web", Website: "https://docs.firecrawl.dev/contributing/self-host"},

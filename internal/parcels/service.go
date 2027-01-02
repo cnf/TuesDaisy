@@ -16,6 +16,7 @@ import (
 var (
 	errBusy     = errors.New("it wants fewer requests for now")
 	errNoParcel = errors.New("its answer has no parcel in it")
+	errCourier  = fmt.Errorf("%w: the courier is not recognised", ErrRefused)
 )
 
 // Service follows parcels. Trackers are its own.
@@ -25,6 +26,14 @@ type Service interface {
 	add(ctx context.Context, p Parcel) (Status, error)
 	look(ctx context.Context, tracker string) (Status, error)
 	use(t http.RoundTripper)
+}
+
+// linking is a service that only finds the courier's page.
+type linking interface{ onlyLinks() }
+
+func follows(s Service) bool {
+	_, only := s.(linking)
+	return !only
 }
 
 // Client asks the services, the first one first. A nil Client has none.
@@ -92,15 +101,33 @@ type refusals struct {
 func (r refusals) Error() string { return r.text }
 func (r refusals) Unwrap() error { return r.is }
 
-// Add has a service follow a parcel, which its plan counts. The next one is asked
-// only if one says no, not if it cannot be reached, as it may have taken it.
+// Follows reports whether any service follows parcels, rather than only link to
+// the courier.
+func (c *Client) Follows() bool { return slices.ContainsFunc(c.services, follows) }
+
+// OnlyLink reports whether a tracker is of a parcel that no service follows.
+func OnlyLink(tracker string) bool { return strings.HasPrefix(tracker, braveID+":") }
+
+// Add has a service follow a parcel, which its plan counts, or else finds the
+// courier's page.
 func (c *Client) Add(ctx context.Context, p Parcel) (Status, error) {
+	return c.offer(ctx, p, c.services)
+}
+
+// Follow is Add with only the services that follow.
+func (c *Client) Follow(ctx context.Context, p Parcel) (Status, error) {
+	return c.offer(ctx, p, slices.DeleteFunc(slices.Clone(c.services), func(s Service) bool { return !follows(s) }))
+}
+
+// offer asks the next service only if one says no, not if it cannot be reached, as
+// it may have taken the parcel.
+func (c *Client) offer(ctx context.Context, p Parcel, services []Service) (Status, error) {
 	p, err := p.Clean()
 	if err != nil {
 		return Status{}, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
-	var no refusals
-	for _, s := range c.services {
+	no := refusals{}
+	for _, s := range services {
 		got, err := c.try(ctx, s, p)
 		if err == nil {
 			got.Tracker = mark(s, got.Tracker)
@@ -114,6 +141,9 @@ func (c *Client) Add(ctx context.Context, p Parcel) (Status, error) {
 		if no.is == nil || errors.Is(no.is, ErrRefused) {
 			no.is = err
 		}
+	}
+	if no.is == nil {
+		return Status{}, errors.New("no service follows parcels")
 	}
 	return Status{}, no
 }

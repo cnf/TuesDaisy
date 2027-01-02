@@ -66,7 +66,7 @@ func (s *Server) more(ctx context.Context, state *serviceState) (err error) {
 		devices, err := s.Store.Subscriptions()
 		state.On, state.Detail = len(devices) > 0, fmt.Sprintf("devices: %d", len(devices))
 		return err
-	case s.Assistant.Parcels.Has(state.ID):
+	case s.Assistant.Parcels.Counts(state.ID):
 		state.Allowance, err = s.Assistant.ParcelCredits(ctx, state.ID)
 		return err
 	case state.ID == FlightService && state.On:

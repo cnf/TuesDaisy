@@ -21,7 +21,7 @@ those by telling her.
 | `TUESDAISY_KEY_FILE` | `~/.config/tuesdaisy/connections.key` | [the key](#the-key-file) to the accounts connected on the page; never in the data folder |
 | `TUESDAISY_BACKUP_DIR` | `$TUESDAISY_DATA/backups` | ideally on another machine |
 | `TUESDAISY_CONFIG` | none | path of the [configuration file](#configuration-file) |
-| `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search |
+| `TUESDAISY_BRAVE_API_KEY` | `BRAVE_API_KEY` | enables web search, and [links to couriers](connections.md#parcels) |
 | `TUESDAISY_FIRECRAWL_URL` | none | reads pages through [Firecrawl](connections.md#web) instead of the built-in reader |
 | `TUESDAISY_LITEPARSE_URL` | none | reads documents and pictures through a [LiteParse](connections.md#liteparse) server |
 | `TUESDAISY_FLIGHTBYTE_KEY` | none | enables [flight tracking](connections.md#flights) |

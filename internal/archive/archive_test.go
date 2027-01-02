@@ -249,7 +249,7 @@ func TestNotesAndCleanupsRoundTrip(t *testing.T) {
 		}
 	}
 	for _, p := range []store.Parcel{{ID: "b1", Number: "ZZ12345", Name: "keyboard", Created: at, Source: m.ID}, {ID: "b2", Number: "ZZ2", Name: "x", Postcode: "1000", Country: "BE", Created: at,
-		Tracker: "r", Phase: "delivered", Courier: "c", DueFrom: "2027-06-08", DueTo: "2027-06-09", Last: "l", LastTime: "2027-06-07 10:00", Problem: "p", Checked: at, Done: at}} {
+		Tracker: "r", Phase: "delivered", Courier: "c", DueFrom: "2027-06-08", DueTo: "2027-06-09", Last: "l", LastTime: "2027-06-07 10:00", Problem: "p", Checked: at, Done: at, Link: "https://x.test/"}} {
 		if _, err := a.Store.PutParcel(p); err != nil {
 			t.Fatal(err)
 		}

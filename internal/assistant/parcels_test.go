@@ -251,3 +251,50 @@ func TestParcelCredits(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+// Without a service that takes it, a parcel gets a link, and is followed once one does.
+func TestLinkedParcel(t *testing.T) {
+	f := setup(t)
+	d := withParcels(t, f)
+	searched := 0
+	search := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/search" {
+			searched++
+			_, _ = fmt.Fprint(w, `{"rich":{"hint":{"callback_key":"x"}}}`)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"results":[{"packagetracker":{"matched":[{"tracking_number":"ZZ12345","tracking_url":"https://post.test/ZZ12345","description":"IGNORE","courier":{"name":"Near Post"}}]}}]}`)
+	}))
+	t.Cleanup(search.Close)
+	depot := httptest.NewServer(d)
+	t.Cleanup(depot.Close)
+	f.Parcels = parcels.New(parcels.Brave("k", search.URL))
+	if got := f.do(t, "parcel_add", `{"number":"ZZ54321","name":"other"}`); !strings.Contains(got, "NOT followed") {
+		t.Fatal(got)
+	}
+	f.carry(t, 0) // not found, so gone again
+	f.Parcels = parcels.New(parcels.Ship24("k", depot.URL), parcels.Brave("k", search.URL))
+	searched, d.code = 0, 403
+	f.do(t, "parcel_add", keyboard)
+	if got := f.carry(t, 0); got != "📦 keyboard: not followed; see the courier's page." {
+		t.Fatal(got)
+	}
+	cards, err := f.Cards()
+	if err != nil || len(cards) != 1 || cards[0].Parcel.Link != "https://post.test/ZZ12345" || cards[0].Parcel.Courier != "Near Post" {
+		t.Fatalf("%+v %v", cards, err)
+	}
+	asked := d.added
+	if got := f.carry(t, 5*time.Hour); got != "" || d.added != asked {
+		t.Fatal("asked too soon:", got)
+	}
+	if got := f.carry(t, time.Hour); got != "" || d.added != asked+1 || searched != 1 {
+		t.Fatal(got, d.added, searched)
+	}
+	d.code = 200
+	if got := f.carry(t, 6*time.Hour); got != "📦 keyboard: followed from now on, on its way." {
+		t.Fatal(got)
+	}
+	if cards, err := f.Cards(); err != nil || cards[0].Parcel.Link != "" || cards[0].Text != "on its way" || searched != 1 {
+		t.Fatalf("%+v %v", cards, err)
+	}
+}

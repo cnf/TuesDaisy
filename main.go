@@ -373,8 +373,9 @@ func newAssistant(db *store.Store, arch *archive.Archive, id string) (*assistant
 		Places:  places.New(""),
 		Apple:   applemaps.New(),
 		Flights: flights.New(os.Getenv("TUESDAISY_FLIGHTBYTE_KEY"), ""),
-		Parcels: parcels.New(parcels.Ship24(os.Getenv("TUESDAISY_SHIP24_KEY"), ""), parcels.Packy(os.Getenv("TUESDAISY_PACKY_KEY"), "")),
-		Home:    hass}
+		Parcels: parcels.New(parcels.Ship24(os.Getenv("TUESDAISY_SHIP24_KEY"), ""), parcels.Packy(os.Getenv("TUESDAISY_PACKY_KEY"), ""),
+			parcels.Brave(env("TUESDAISY_BRAVE_API_KEY", os.Getenv("BRAVE_API_KEY")), "")), // the last, as it only links
+		Home: hass}
 	if err := asst.LoadZone(); err != nil {
 		log.Printf("time zone: %v", err) // the page tells it again
 	}

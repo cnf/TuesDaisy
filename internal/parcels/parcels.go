@@ -26,6 +26,7 @@ const (
 	Pickup    = "available_for_pickup"
 	Delivered = "delivered"
 	Exception = "exception"
+	Linked    = "linked" // not followed; only the courier's page is known. Our own word
 )
 
 var (
@@ -77,6 +78,7 @@ type Status struct {
 	DueTo    string
 	Last     string // the courier's own words on the latest event
 	LastTime string // as DueFrom
+	Link     string // the courier's page, if that is all there is
 }
 
 // phase takes over where a service says it is, if that is known here.

@@ -17,6 +17,7 @@ import (
 
 const (
 	parcelPeriod    = time.Minute
+	parcelRetry     = 6 * time.Hour       // for one that no service follows
 	parcelLasts     = 60 * 24 * time.Hour // then it is given up on
 	parcelCardAfter = 6 * time.Hour       // how long a delivered one stays in view
 	maxParcelCards  = 3
@@ -26,10 +27,10 @@ const (
 )
 
 var parcelTools = []json.RawMessage{
-	tool("parcel_add", "Follow a parcel that is on its way to the user, by its tracking number. The app then watches it, tells them when it is out for delivery, to be picked up, delivered or in trouble, and shows a card. Only when they ask, and only with a number from them or from the mail they mean. The number goes to a tracking service, whose plan has few parcels.",
+	tool("parcel_add", "Follow a parcel that is on its way to the user, by its tracking number. The app then watches it, tells them when it is out for delivery, to be picked up, delivered or in trouble, and shows a card. If only its courier is found, the card has a link to the courier's page, and there are no such messages. Only when they ask, and only with a number from them or from the mail they mean. The number goes to a tracking service, whose plan has few parcels.",
 		`"number":{"type":"string","description":"tracking number, exactly as given; not an order number"},"name":{"type":"string","description":"what is in it, or who sent it, in a few words"},`+
 			`"postcode":{"type":"string","description":"where it goes; some couriers, such as PostNL, tell nothing without it; leave out if not known"},"country":{"type":"string","description":"where it goes, two letters, such as BE"}`, `"number","name"`),
-	tool("parcel_stop", "Stop following a parcel. It stays on record; to erase it use forget.", `"id":{"type":"string"}`, `"id"`),
+	tool("parcel_stop", "Stop following a parcel, or take one that is only linked off when it has arrived. It stays on record; to erase it use forget.", `"id":{"type":"string"}`, `"id"`),
 	tool("parcel_list", "Look at the user's parcels in detail, with what the courier last said, and at those that came before. Also tells how many parcels of each tracking service's plan are used. The context already has the state of those under way.", ``, ``),
 }
 
@@ -41,6 +42,7 @@ type ParcelCard struct {
 	Courier  string `json:"courier,omitempty"`
 	Last     string `json:"last,omitempty"`
 	LastTime string `json:"last_time,omitempty"`
+	Link     string `json:"link,omitempty"` // the courier's page
 }
 
 // phases are the states of a parcel. Those that are told are worth a message.
@@ -59,6 +61,7 @@ var phases = map[string]struct {
 	parcels.Pickup:    {text: "ready to be picked up", step: 3, told: true},
 	parcels.Delivered: {text: "delivered", step: 4, told: true},
 	parcels.Exception: {text: "there is a problem with it", step: 2, told: true, bad: true},
+	parcels.Linked:    {text: "not followed; see the courier's page", told: true},
 }
 
 // parcelServices names who gets the tracking numbers.
@@ -139,8 +142,11 @@ func (a *Assistant) planParcel(t *turn, in input) (out alteration, err error) {
 	if where := strings.TrimSpace(p.Postcode + " " + p.Country); where != "" {
 		text += ", and where it goes: " + where
 	}
-	return alteration{change: store.Change{AddParcels: []store.Parcel{p}}, text: text,
-		done: "followed as " + p.ID + "; it is looked up within a few minutes, and then shows on its card. Nothing is known of it yet"}, nil
+	done := "followed as " + p.ID + "; it is looked up within a few minutes, and then shows on its card. Nothing is known of it yet"
+	if !a.Parcels.Follows() {
+		done = "kept as " + p.ID + "; within a few minutes its card gets a link to the courier's page, if that is found. It is NOT followed, as no service for that is set up: they get no messages, and have to say when it has arrived"
+	}
+	return alteration{change: store.Change{AddParcels: []store.Parcel{p}}, text: text, done: done}, nil
 }
 
 func (a *Assistant) planParcelStop(in input) (out alteration, err error) {
@@ -181,7 +187,10 @@ func (a *Assistant) listParcels(ctx context.Context, t *turn) (string, error) {
 		}
 		fmt.Fprintf(&b, "- [%s] %s, number %s: %s", p.ID, p.Name, p.Number, state)
 		if p.Last != "" {
-			fmt.Fprintf(&b, " | %s: %s (%s)", cmp.Or(p.Courier, "courier"), p.Last, p.LastTime)
+			fmt.Fprintf(&b, " | %s: %s (%s)", cmp.Or(p.Courier, "courier"), p.Last, cmp.Or(p.LastTime, "time not known"))
+		}
+		if p.Link != "" {
+			b.WriteString(" | " + p.Link)
 		}
 		if !p.Checked.IsZero() {
 			b.WriteString(" | checked " + p.Checked.In(a.Now().Location()).Format(stamp))
@@ -237,7 +246,7 @@ func (a *Assistant) parcelCards(now time.Time) ([]Card, error) {
 		// The state is part of the ID, so a hidden one shows again when that changes.
 		out = append(out, Card{ID: p.ID + "-" + cmp.Or(p.Phase, "new"), Kind: "parcel", Title: p.Name, Text: parcelState(p), Expires: expires,
 			Parcel: &ParcelCard{Step: phases[p.Phase].step, Bad: phases[p.Phase].bad || (p.Problem != "" && p.Phase == ""),
-				Number: p.Number, Courier: p.Courier, Last: p.Last, LastTime: p.LastTime}})
+				Number: p.Number, Courier: p.Courier, Last: p.Last, LastTime: p.LastTime, Link: p.Link}})
 	}
 	slices.SortStableFunc(out, func(x, y Card) int { return cmp.Compare(y.Parcel.Step, x.Parcel.Step) })
 	return out[:min(len(out), maxParcelCards)], nil
@@ -286,6 +295,8 @@ func (a *Assistant) trackParcels(ctx context.Context) error {
 // parcelPause is how long what is known will do.
 func parcelPause(p store.Parcel) time.Duration {
 	switch {
+	case parcels.OnlyLink(p.Tracker):
+		return parcelRetry
 	case p.Problem == parcels.ErrUnreachable.Error():
 		return 15 * time.Minute
 	case p.Problem != "":
@@ -299,6 +310,9 @@ func parcelPause(p store.Parcel) time.Duration {
 }
 
 func (a *Assistant) followParcel(ctx context.Context, p store.Parcel) error {
+	if parcels.OnlyLink(p.Tracker) {
+		return a.followLinked(ctx, p)
+	}
 	var got parcels.Status
 	var err error
 	if p.Tracker == "" {
@@ -319,6 +333,25 @@ func (a *Assistant) followParcel(ctx context.Context, p store.Parcel) error {
 	}
 	if p.Done.IsZero() && now.Sub(p.Created) > parcelLasts {
 		p.Done, news = p.Checked, fmt.Sprintf("not delivered after %d days, so no longer followed", days(parcelLasts))
+	}
+	return a.tellParcel(ctx, p, news)
+}
+
+// followLinked sees whether a service takes a parcel by now that none took before,
+// such as in a new month. If not, its link stays.
+func (a *Assistant) followLinked(ctx context.Context, p store.Parcel) error {
+	got, err := a.Parcels.Follow(ctx, parcels.Parcel{ID: p.ID, Number: p.Number, Postcode: p.Postcode, Country: p.Country})
+	if ctx.Err() != nil {
+		return nil
+	}
+	now, news := a.Now(), ""
+	p.Checked = now.UTC().Truncate(time.Millisecond)
+	if err == nil {
+		if news = parcelNews(&p, got); news == "" {
+			news = "followed from now on, " + parcelState(p)
+		}
+	} else if now.Sub(p.Created) > parcelLasts {
+		p.Done = p.Checked // it must have come by now
 	}
 	return a.tellParcel(ctx, p, news)
 }
@@ -348,11 +381,11 @@ func parcelTrouble(p *store.Parcel, err error) string {
 func parcelNews(p *store.Parcel, got parcels.Status) string {
 	was := p.Phase
 	p.Tracker, p.Problem = got.Tracker, ""
-	if got.Phase == parcels.Pending && was != "" {
+	if got.Phase == parcels.Pending && was != "" && was != parcels.Linked {
 		return "" // what was known stays so
 	}
 	p.Phase, p.DueFrom, p.DueTo = got.Phase, got.DueFrom, got.DueTo
-	p.Courier, p.Last, p.LastTime = got.Courier, got.Last, got.LastTime
+	p.Courier, p.Last, p.LastTime, p.Link = got.Courier, got.Last, got.LastTime, got.Link
 	if p.Phase == parcels.Delivered {
 		p.Done = p.Checked
 	}

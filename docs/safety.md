@@ -40,7 +40,8 @@ program and is exactly what will be done.
 - **To your model's provider:** the recent conversation, notes, the calendars, timers and
   cards in view, what she looks up in the log, on the web and in your mail, and the latest state of the
   Home Assistant entities you chose. If your model runs at home, none of this leaves it.
-- **To Brave:** search queries. She is told to keep private details out of them.
+- **To Brave:** search queries. She is told to keep private details out of them. Also the tracking number of a parcel that
+  neither Ship24 nor Packy follows.
 - **To the sites she reads:** a request from your own internet address, unless you use
   Firecrawl.
 - **To Firecrawl,** if set up: the addresses of the pages to read.

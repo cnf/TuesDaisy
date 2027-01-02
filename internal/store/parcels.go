@@ -25,16 +25,17 @@ type Parcel struct {
 	DueTo    string    `json:"due_to,omitempty"`
 	Last     string    `json:"last,omitempty"` // the courier's words
 	LastTime string    `json:"last_time,omitempty"`
+	Link     string    `json:"link,omitempty"` // the courier's page, if it is not followed
 	Problem  string    `json:"problem,omitempty"`
 	Checked  time.Time `json:"checked_at,omitzero"`
 	Done     time.Time `json:"done_at,omitzero"` // no longer followed
 }
 
-const parcelColumns = "id, number, name, postcode, country, created, source, tracker, phase, courier, due_from, due_to, last, last_time, problem, checked, done"
+const parcelColumns = "id, number, name, postcode, country, created, source, tracker, phase, courier, due_from, due_to, last, last_time, problem, checked, done, link"
 
 func putParcel(x execer, p Parcel) (bool, error) {
-	return inserted(x.Exec("INSERT INTO parcels ("+parcelColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-		p.ID, p.Number, p.Name, p.Postcode, p.Country, millis(p.Created), p.Source, p.Tracker, p.Phase, p.Courier, p.DueFrom, p.DueTo, p.Last, p.LastTime, p.Problem, millis(p.Checked), millis(p.Done)))
+	return inserted(x.Exec("INSERT INTO parcels ("+parcelColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+		p.ID, p.Number, p.Name, p.Postcode, p.Country, millis(p.Created), p.Source, p.Tracker, p.Phase, p.Courier, p.DueFrom, p.DueTo, p.Last, p.LastTime, p.Problem, millis(p.Checked), millis(p.Done), p.Link))
 }
 
 // PutParcel adds a parcel. It reports false if present.
@@ -43,8 +44,8 @@ func (s *Store) PutParcel(p Parcel) (bool, error) { return putParcel(s.db, p) }
 // UpdateParcel keeps what the service said. It reports false if the parcel is no
 // longer there or followed.
 func (s *Store) UpdateParcel(p Parcel) (bool, error) {
-	return inserted(s.db.Exec("UPDATE parcels SET tracker = ?, phase = ?, courier = ?, due_from = ?, due_to = ?, last = ?, last_time = ?, problem = ?, checked = ?, done = ? WHERE id = ? AND done = 0",
-		p.Tracker, p.Phase, p.Courier, p.DueFrom, p.DueTo, p.Last, p.LastTime, p.Problem, millis(p.Checked), millis(p.Done), p.ID))
+	return inserted(s.db.Exec("UPDATE parcels SET tracker = ?, phase = ?, courier = ?, due_from = ?, due_to = ?, last = ?, last_time = ?, problem = ?, checked = ?, done = ?, link = ? WHERE id = ? AND done = 0",
+		p.Tracker, p.Phase, p.Courier, p.DueFrom, p.DueTo, p.Last, p.LastTime, p.Problem, millis(p.Checked), millis(p.Done), p.Link, p.ID))
 }
 
 // Parcels returns all of them, oldest first.
@@ -57,7 +58,7 @@ func (s *Store) Parcels() (out []Parcel, err error) {
 	for rows.Next() {
 		var p Parcel
 		var created, checked, done int64
-		if err := rows.Scan(&p.ID, &p.Number, &p.Name, &p.Postcode, &p.Country, &created, &p.Source, &p.Tracker, &p.Phase, &p.Courier, &p.DueFrom, &p.DueTo, &p.Last, &p.LastTime, &p.Problem, &checked, &done); err != nil {
+		if err := rows.Scan(&p.ID, &p.Number, &p.Name, &p.Postcode, &p.Country, &created, &p.Source, &p.Tracker, &p.Phase, &p.Courier, &p.DueFrom, &p.DueTo, &p.Last, &p.LastTime, &p.Problem, &checked, &done, &p.Link); err != nil {
 			return nil, err
 		}
 		p.Created, p.Checked, p.Done = fromMillis(created), fromMillis(checked), fromMillis(done)

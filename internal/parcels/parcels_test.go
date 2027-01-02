@@ -32,7 +32,7 @@ func TestClient(t *testing.T) {
 	if err != nil || asked != "POST /trackers/track Bearer secret" || sent != `{"trackingNumber":"ZZ12345","clientTrackerId":"b1","destinationPostCode":"9000","destinationCountryCode":"BE"}` {
 		t.Fatal(asked, sent, err)
 	}
-	if want := (Status{"26148317-7502", Out, "zz-post", "2027-01-05 14:00", "2027-01-05 16:00", "On the (b)van, Ghent", "2027-01-05 08:12"}); got != want {
+	if want := (Status{"26148317-7502", Out, "zz-post", "2027-01-05 14:00", "2027-01-05 16:00", "On the (b)van, Ghent", "2027-01-05 08:12", ""}); got != want {
 		t.Fatalf("%+v", got)
 	}
 	code = 200

@@ -209,11 +209,12 @@ async function places() {
 
 async function parcel() {
   const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
-  server.cards = [{ id: "b1-in_transit", kind: "parcel", title: "keyboard", text: "on its way, expected Mon 4 Jan", expires_at: "2027-03-01T00:00:00Z", parcel: { step: 2, number: "ZZ12345", courier: "zz-post", last: "Sorted", last_time: "2026-12-31 09:00" } }];
+  server.cards = [{ id: "b1-in_transit", kind: "parcel", title: "keyboard", text: "on its way, expected Mon 4 Jan", expires_at: "2027-03-01T00:00:00Z", parcel: { step: 2, number: "ZZ12345", courier: "zz-post", last: "Sorted", last_time: "2026-12-31 09:00" } },
+    { id: "b2-linked", kind: "parcel", title: "books", text: "not followed", expires_at: "2027-03-01T00:00:00Z", parcel: { step: 0, number: "ZZ9", courier: "Near Post", link: "https://post.test/ZZ9" } }];
   const page = open(server, clock);
   await page.wait();
   const text = page.el("deck").textContent;
-  for (const part of ["keyboard", "expected Mon 4 Jan", "Sorted", "2026-12-31 09:00", "zz-post · ZZ12345"]) assert(text.includes(part), `${part}: ${text}`);
+  for (const part of ["keyboard", "expected Mon 4 Jan", "Sorted", "2026-12-31 09:00", "zz-post · ZZ12345", "Track at Near Post"]) assert(text.includes(part), `${part}: ${text}`);
 }
 
 // Only a chat in which nothing was ever said has the line for who is new.
