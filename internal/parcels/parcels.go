@@ -16,7 +16,7 @@ const (
 	maxText = 120
 )
 
-// Where a parcel can be. These are Ship24's own words.
+// Where a parcel can be. These are the words of both Ship24 and Packy.
 const (
 	Pending   = "pending" // nothing is known yet
 	Announced = "info_received"
@@ -79,6 +79,15 @@ type Status struct {
 	LastTime string // as DueFrom
 }
 
+// phase takes over where a service says it is, if that is known here.
+func phase(milestone string) string {
+	switch milestone {
+	case Announced, Transit, Out, Failed, Pickup, Delivered, Exception:
+		return milestone
+	}
+	return Pending
+}
+
 // moment reads a time as the clock there showed it, or gives "". A time at
 // midnight, or one in UTC, only tells the day.
 func moment(text string) string {
@@ -89,7 +98,7 @@ func moment(text string) string {
 	if _, err := time.Parse(time.DateOnly, day); err != nil {
 		return ""
 	}
-	rest := strings.TrimPrefix(text[len(day):], "T")
+	rest := strings.TrimLeft(text[len(day):], "T ")
 	if len(rest) < 5 || strings.HasSuffix(rest, "Z") {
 		return day
 	}

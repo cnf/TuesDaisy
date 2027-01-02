@@ -80,7 +80,7 @@ func (a ship24Answer) status() (out Status, err error) {
 		return out, errNoParcel
 	}
 	one := a.Data.Trackings[0]
-	out = Status{Tracker: one.Tracker.ID, Phase: ship24Phase(one.Shipment.Milestone)}
+	out = Status{Tracker: one.Tracker.ID, Phase: phase(one.Shipment.Milestone)}
 	due := one.Shipment.Delivery
 	out.DueFrom, out.DueTo = moment(due.Courier.From), moment(due.Courier.To)
 	if out.DueFrom == "" && out.DueTo == "" {
@@ -93,14 +93,6 @@ func (a ship24Answer) status() (out Status, err error) {
 		out.Last, out.LastTime, out.Courier = happened(e.Status, e.Location), moment(e.At), short(e.Courier)
 	}
 	return out, nil
-}
-
-func ship24Phase(milestone string) string {
-	switch milestone {
-	case Announced, Transit, Out, Failed, Pickup, Delivered, Exception:
-		return milestone
-	}
-	return Pending
 }
 
 func (s *ship24) ask(ctx context.Context, method, path string, body []byte) (Status, error) {

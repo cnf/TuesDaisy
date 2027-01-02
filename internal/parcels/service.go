@@ -129,6 +129,7 @@ func (c *Client) Look(ctx context.Context, tracker string) (Status, error) {
 // caller sends requests with a key.
 type caller struct {
 	base, header, key string
+	also              int // a status besides the good ones whose answer is read
 	http              http.Client
 }
 
@@ -140,7 +141,8 @@ func newCaller(base, header, key string) caller {
 
 func (c *caller) use(t http.RoundTripper) { c.http.Transport = t }
 
-// call decodes an answer that went well, and else returns only its status.
+// call decodes an answer that went well or has the status also, and else returns
+// only its status.
 func (c *caller) call(ctx context.Context, method, path string, body []byte, into any) (status int, err error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {
@@ -155,7 +157,7 @@ func (c *caller) call(ctx context.Context, method, path string, body []byte, int
 		return 0, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	defer func() { err = errors.Join(err, res.Body.Close()) }()
-	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated {
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated && res.StatusCode != c.also {
 		return res.StatusCode, nil
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(into); err != nil {
