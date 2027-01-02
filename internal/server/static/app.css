@@ -1,12 +1,11 @@
 /* A desk calendar: the leaf holds today, the rest is the conversation. Orange is
    only used as a fill with dark text, or for lines: as small text it is too faint. */
 :root {
-  --bg: #dfe5ea; --text: #20262d; --muted: #56616c; --line: #c3ccd4; --tint: #cfe6fa; --panel: #fbfcfc; --petal: #8b96a1;
-  --orange: #ff6700; --blue: #0098ff; --ink: #0d1620;
+  color-scheme: light dark;
+  --bg: light-dark(#dfe5ea, #15171a); --text: light-dark(#20262d, #eceeef); --muted: light-dark(#56616c, #a2abb5); --line: light-dark(#c3ccd4, #3a414a); --tint: light-dark(#cfe6fa, #1d3c58); --panel: light-dark(#fbfcfc, #262a31); --petal: light-dark(#8b96a1, #f4f4f2); --orange: #ff6700; --blue: #0098ff; --ink: #0d1620;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #15171a; --text: #eceeef; --muted: #a2abb5; --line: #3a414a; --tint: #1d3c58; --panel: #262a31; --petal: #f4f4f2; }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; background: var(--bg); }
