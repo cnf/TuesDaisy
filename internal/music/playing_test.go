@@ -17,7 +17,9 @@ func TestPlaying(t *testing.T) {
 	names := func() string {
 		var out []string
 		for _, p := range c.Playing(t.Context()) {
-			out = append(out, p.Name)
+			if !p.Hidden {
+				out = append(out, p.Name)
+			}
 		}
 		return strings.Join(out, ",")
 	}
@@ -26,6 +28,11 @@ func TestPlaying(t *testing.T) {
 	}
 	if names(); len(f.asked) != 1 {
 		t.Error("asked each time:", f.asked)
+	}
+	c.Hide("o")
+	c.Show("o")
+	if got := names(); got != "Downstairs,Office" {
+		t.Error("not shown again:", got)
 	}
 	c.Hide("o")
 	if got := names(); got != "Downstairs" {

@@ -54,6 +54,7 @@ type Player struct {
 	Volume               int    // 0 to 100, or -1 if it has none
 	Title, Artist, Album string // what is on
 	Cover                string // the key of its picture, if it has one
+	Hidden               bool   // by the user, on the page
 
 	art string // the address of that
 }

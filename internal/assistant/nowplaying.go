@@ -21,6 +21,7 @@ type NowPlaying struct {
 	Album  string `json:"album"`
 	Volume int    `json:"volume"` // -1 if it cannot be set
 	Cover  string `json:"cover,omitempty"`
+	Hidden bool   `json:"hidden,omitempty"`
 }
 
 // NowPlaying returns what is on, whoever started it.
@@ -28,7 +29,7 @@ func (a *Assistant) NowPlaying(ctx context.Context) []NowPlaying {
 	out := []NowPlaying{}
 	if c := a.Connected().Music; c != nil {
 		for _, p := range c.Playing(ctx) {
-			out = append(out, NowPlaying{ID: p.ID, Name: p.Name, State: p.State, Title: p.Title, Artist: p.Artist, Album: p.Album, Volume: p.Volume, Cover: p.Cover})
+			out = append(out, NowPlaying{ID: p.ID, Name: p.Name, State: p.State, Title: p.Title, Artist: p.Artist, Album: p.Album, Volume: p.Volume, Cover: p.Cover, Hidden: p.Hidden})
 		}
 	}
 	return out
@@ -59,6 +60,9 @@ func (a *Assistant) PressMusic(ctx context.Context, id, action string, volume in
 	switch {
 	case action == "hide":
 		c.Hide(id)
+		return nil
+	case action == "show":
+		c.Show(id)
 		return nil
 	case action == "volume" && volume >= 0 && volume <= 100:
 		return c.SetVolume(ctx, all[i], volume)

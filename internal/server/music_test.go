@@ -69,7 +69,9 @@ func TestNowPlaying(t *testing.T) {
 		{"POST", `{"id":"k:1/a","action":"next"}`, 502, ""},
 		{"POST", `x`, 400, ""},
 		{"POST", `{"id":"k:1/a","action":"hide"}`, 200, ""},
-		{"GET", "", 200, `"playing":[]`},
+		{"GET", "", 200, `"hidden":true}]`},
+		{"POST", `{"id":"k:1/a","action":"show"}`, 200, ""},
+		{"GET", "", 200, `"cover":"` + key + `"}]`},
 	} {
 		if w := do(h, one.method, "/api/music", one.body); w.Code != one.code || !strings.Contains(w.Body.String(), one.want) {
 			t.Errorf("%s %s: %d %s", one.method, one.body, w.Code, w.Body)

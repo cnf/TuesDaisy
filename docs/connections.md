@@ -190,7 +190,8 @@ Then ask: "what is playing?", "put on some jazz in the kitchen", "play this albu
 - **She only plays what a search found,** not any address on the web.
 - **Now playing:** while music is on or paused there is a slim card for it, with the cover and a button to pause. Tap it
   for the whole cover, and to go back, skip and set the volume; × makes it small again. It shows all speakers that the user of the token may use, whoever started the music there. The buttons go
-  straight to Music Assistant, and the card to no model. **Hide** takes it away until the music on that speaker stops.
+  straight to Music Assistant, and the card to no model. **Hide** leaves only a line, **Show music**,
+  to bring it back. It also comes back with the next music, once that speaker has stopped.
 - **Which speaker:** name it, or she takes the one that is playing. A browser or app counts as one while it has Music
   Assistant open as a player.
 - **If a speaker is missing:** she does not list those that are disabled or hidden in Music Assistant, or that the user of

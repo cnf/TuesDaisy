@@ -327,6 +327,12 @@ async function playing() {
   assert.deepEqual(server.pressed, [{ id: "a", action: "play" }, { id: "k", action: "next" }, { id: "k", action: "volume", volume: 40 }]);
   press(cards()[0], "Make it small again");
   assert.equal(kinds(), "record slim,record slim");
+  server.playing = [{ ...server.playing[0], hidden: true }, server.playing[1]];
+  await page.at("2026-12-31T12:00:25+01:00");
+  assert(kinds() === "record slim,hidden-music" && cards()[1].textContent.includes("Show music: Kitchen"), cards()[1].textContent);
+  find(cards()[1], (n) => n.className === "unhide").fire("click");
+  await page.wait();
+  assert.deepEqual(server.pressed.at(-1), { id: "k", action: "show" });
   server.playing = [];
   await page.at("2026-12-31T12:00:30+01:00");
   assert.equal(cards().length, 0, "gone once it stops");

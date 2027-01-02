@@ -908,7 +908,7 @@ async function pressMusic(p, action, volume) {
   try {
     await sendJSON("api/music", "POST", { id: p.id, action, volume });
     statusLine.textContent = "";
-    if (action !== "hide") await new Promise((done) => setTimeout(done, 700)); // the speaker takes a moment
+    if (action !== "hide" && action !== "show") await new Promise((done) => setTimeout(done, 700)); // the speaker takes a moment
   } catch (err) {
     statusLine.textContent = err.message;
     musicDrawn = ""; // what was tapped did not happen
@@ -988,13 +988,22 @@ function fullCard(p) {
   const over = make("div", "over", musicText(p), keys);
   if (p.volume >= 0) over.append(volumeRow(p));
   const away = button("Hide", () => pressMusic(p, "hide"), "away");
-  away.title = `Hide until the music on ${p.name} stops`;
+  away.title = "Hide this card. A line to show it again stays.";
   return make("li", "record full", coverOf(p, "cover"), over, away, musicButton("\u00d7", "Make it small again", () => unfold(""), "fold"));
 }
 
+// showAgain is what is left of cards that were hidden.
+function showAgain(hidden) {
+  return button(`\u266a Show music: ${hidden.map((p) => p.name).join(", ")}`, async () => {
+    for (const p of hidden) await pressMusic(p, "show");
+  }, "unhide");
+}
+
 function drawMusic() {
-  musicChip.hidden = !playing.length;
-  keepBottom(() => $("playing").replaceChildren(...playing.map((p) => (p.id === unfolded ? fullCard(p) : slimCard(p)))));
+  const hidden = playing.filter((p) => p.hidden), rows = playing.filter((p) => !p.hidden).map((p) => (p.id === unfolded ? fullCard(p) : slimCard(p)));
+  musicChip.hidden = !rows.length;
+  if (hidden.length) rows.push(make("li", "hidden-music", showAgain(hidden)));
+  keepBottom(() => $("playing").replaceChildren(...rows));
 }
 
 // refreshMusic shows what is on. Other cards do not wait for it.

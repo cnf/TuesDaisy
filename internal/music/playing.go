@@ -31,7 +31,7 @@ func Leading(all []Player) []Player {
 	})
 }
 
-// Playing returns the speakers with music on, paused or not, but for the hidden
+// Playing returns the speakers with music on, paused or not, and marks the hidden
 // ones. If the server cannot be reached there are none, and it is left alone for a
 // minute.
 func (c *Client) Playing(ctx context.Context) []Player {
@@ -40,7 +40,11 @@ func (c *Client) Playing(ctx context.Context) []Player {
 	if time.Now().After(c.seen.until) {
 		c.look(ctx)
 	}
-	return slices.DeleteFunc(slices.Clone(c.seen.players), func(p Player) bool { return c.seen.hidden[p.ID] })
+	out := slices.Clone(c.seen.players)
+	for i := range out {
+		out[i].Hidden = c.seen.hidden[out[i].ID]
+	}
+	return out
 }
 
 func (c *Client) look(ctx context.Context) {
@@ -68,7 +72,14 @@ func (c *Client) LookAgain() {
 	c.seen.until = time.Time{}
 }
 
-// Hide leaves a speaker out of Playing until the music there stops.
+// Show undoes Hide.
+func (c *Client) Show(id string) {
+	c.seen.mu.Lock()
+	defer c.seen.mu.Unlock()
+	delete(c.seen.hidden, id)
+}
+
+// Hide marks a speaker as hidden until the music there stops.
 func (c *Client) Hide(id string) {
 	c.seen.mu.Lock()
 	defer c.seen.mu.Unlock()
