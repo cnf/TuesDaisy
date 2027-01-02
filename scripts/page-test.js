@@ -50,7 +50,7 @@ function open(server, clock, storage = {}) {
     constructor(...args) { super(...(args.length ? args : [clock.now])); }
     static now() { return clock.now; }
   }
-  const document = Object.assign(new Node("document"), { getElementById: el, createElement: (t) => new Node(t), createElementNS: (_, t) => new Node(t), querySelector: () => null });
+  const document = Object.assign(new Node("document"), { getElementById: el, createElement: (t) => new Node(t), createElementNS: (_, t) => new Node(t), querySelector: () => null, documentElement: { dataset: {} } });
   const context = {
     document, URL, Date: Clock, console, crypto: globalThis.crypto, setTimeout, navigator: {},
     setInterval: (f) => polls.push(f), matchMedia: () => ({ matches: true, addEventListener() {} }),

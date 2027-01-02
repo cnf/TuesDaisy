@@ -2390,3 +2390,16 @@ tellZone();
 setInterval(poll, 10000);
 
 refresh({ stick: true }).catch((err) => (statusLine.textContent = err.message));
+
+// The theme is this device's own choice; auto follows the system.
+const THEMES = ["auto", "light", "dark"];
+function showTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("theme").textContent = `Theme: ${theme}`;
+}
+showTheme(THEMES.includes(localStorage.getItem("theme")) ? localStorage.getItem("theme") : "auto");
+$("theme").addEventListener("click", () => {
+  const next = THEMES[(THEMES.indexOf(document.documentElement.dataset.theme) + 1) % THEMES.length];
+  localStorage.setItem("theme", next);
+  showTheme(next);
+});

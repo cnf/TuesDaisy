@@ -52,6 +52,10 @@ and it is all there. It changes nothing in what Daisy remembers.
 - **It holds still** while you scroll back or have text in the message box.
 - **What you have not seen yet** stays in view, and so does a message that failed.
 
+## Light and dark
+
+☰ "Theme" switches between auto (as the device is set), light and dark. Each device remembers its own.
+
 ## Reactions
 
 You can put one emoji on a reply: ❤️ liked, 👍 agree, 👎 did not like, 😂 funny, 👌 seen. Tap ☺ under the reply
