@@ -6,7 +6,7 @@ anything: the program has no code for it. It works with Gmail, Zoho, iCloud and 
 
 ## Set it up
 
-Open **☰ Connections** and tap **Add mail**. Pick your provider, enter your address and an
+Open **☰ Connections** and tap **Add mail**. Pick your provider, enter your email address and an
 [app password](#passwords), and tap **Connect**. Daisy signs in and shows your folders. Then choose:
 
 - **Folders:** the only ones she opens.
@@ -30,7 +30,8 @@ Most providers want an **app password**, made for one program:
 - **Zoho:** turn on **IMAP Access** in the settings of the mail account, which also show the right
   server: `imap.zoho.com`, `imappro.zoho.com` or one for your region. With two-factor
   authentication on, make an application-specific password. New free accounts have no IMAP.
-- **iCloud:** the server is `imap.mail.me.com`. Make an
+- **iCloud:** the server is `imap.mail.me.com`. The email address is your iCloud Mail one, such as `name@icloud.com`,
+  even if you sign in to Apple with another. Make an
   [app-specific password](calendars.md#an-apple-calendar) as for a calendar.
 
 Such a password opens the **whole mailbox**, and may be able to send. That Daisy keeps to

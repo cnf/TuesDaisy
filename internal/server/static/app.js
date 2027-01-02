@@ -2069,7 +2069,7 @@ $("places").addEventListener("click", () => { placeFilter = ""; showPlaces(); })
 // never comes back.
 const PROVIDERS = {
   gmail: { name: "Gmail", server: "imap.gmail.com", hint: "Needs an app password, for which 2-Step Verification must be on.", link: "https://myaccount.google.com/apppasswords" },
-  icloud: { name: "iCloud", server: "imap.mail.me.com", hint: "Needs an app-specific password, under Sign-In and Security.", link: "https://account.apple.com/" },
+  icloud: { name: "iCloud", server: "imap.mail.me.com", hint: "The email address is your iCloud Mail one, such as name@icloud.com, even if you sign in to Apple with another. The password is an app-specific one: make it under Sign-In and Security.", link: "https://account.apple.com/" },
   zoho: { name: "Zoho", server: "imap.zoho.com", ask: true, hint: "Turn on IMAP Access in the mail settings, which also show the right server. With two-factor authentication on, make an application-specific password." },
   other: { name: "Other", server: "", ask: true, hint: "Any provider with IMAP. Many want an app password." },
 };
@@ -2148,7 +2148,7 @@ function signIn(old) {
   show();
   if (old) password.placeholder = "unchanged";
   return {
-    rows: [field("Provider", kind), where, field("Address", user), field("Password", password), hint],
+    rows: [field("Provider", kind), where, field("Email address", user), field("Password", password), hint],
     values: () => ({ server: server.value.trim(), user: user.value.trim(), password: password.value }),
   };
 }

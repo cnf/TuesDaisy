@@ -117,6 +117,7 @@ li.message { min-width: 0; }
 .time { display: block; color: var(--muted); font-size: .75rem; }
 li.noted { align-self: center; max-width: 85%; color: var(--muted); font-size: .8rem; text-align: center; overflow-wrap: anywhere; }
 li.proposal { align-self: flex-start; width: min(30rem, 100%); flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: .7rem; padding-bottom: .7rem; overflow: hidden; }
+#hits > li.proposal { align-self: stretch; width: auto; }
 li.proposal > * { margin: 0 .9rem; }
 li.proposal .kind { margin: 0 0 .5rem; padding: .35rem .9rem; font-weight: 700; border-bottom: 1px solid var(--line); }
 li.proposal.pending { border: 2px solid var(--orange); }
