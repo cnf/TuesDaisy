@@ -11,11 +11,25 @@ import (
 func (s *Server) musicRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/music", s.nowPlaying)
 	mux.HandleFunc("POST /api/music", s.pressMusic)
+	mux.HandleFunc("GET /api/music/cover/{key}", s.musicCover)
 }
 
 // nowPlaying is apart from the cards, which must not wait for another server.
 func (s *Server) nowPlaying(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, map[string]any{"playing": s.Assistant.NowPlaying(r.Context())})
+}
+
+// musicCover passes on a picture, as the page may load nothing from elsewhere.
+func (s *Server) musicCover(w http.ResponseWriter, r *http.Request) {
+	c, err := s.Assistant.MusicCover(r.Context(), r.PathValue("key"))
+	if err != nil {
+		// Not logged: the page shows a plain tile instead.
+		reply(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
+	}
+	w.Header().Set("Content-Type", c.Type)
+	w.Header().Set("Cache-Control", "private, max-age=86400") // the key changes with the picture
+	_, _ = w.Write(c.Data)
 }
 
 // pressMusic takes the user's tap on a button of the card.

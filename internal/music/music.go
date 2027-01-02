@@ -53,6 +53,9 @@ type Player struct {
 	Leader               string // ID of the group or speaker it plays along with, if any
 	Volume               int    // 0 to 100, or -1 if it has none
 	Title, Artist, Album string // what is on
+	Cover                string // the key of its picture, if it has one
+
+	art string // the address of that
 }
 
 // Item is something that can be played.
@@ -69,6 +72,7 @@ type Client struct {
 	found map[string]Item // by URI; only these can be played
 
 	seen watch
+	art  covers
 }
 
 // New takes the address of the server, as it is opened in a browser.
@@ -181,6 +185,7 @@ func (c *Client) Players(ctx context.Context) ([]Player, error) {
 			Title  string `json:"title"`
 			Artist string `json:"artist"`
 			Album  string `json:"album"`
+			Image  string `json:"image_url"`
 		} `json:"current_media"`
 	}
 	if err := c.call(ctx, "players/all", nil, &got); err != nil {
@@ -207,6 +212,7 @@ func (c *Client) Players(ctx context.Context) ([]Player, error) {
 		}
 		if p.Media != nil && one.State != "idle" {
 			one.Title, one.Artist, one.Album = plain(p.Media.Title), plain(p.Media.Artist), plain(p.Media.Album)
+			one.art, one.Cover = p.Media.Image, coverKey(p.Media.Image)
 		}
 		out = append(out, one)
 	}

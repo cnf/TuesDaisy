@@ -292,29 +292,44 @@ async function music() {
   assert.equal(page.el("status").textContent, "");
 }
 
-// What is on has a card with buttons that go straight to the speaker.
+// What is on is a slim row, and opens to the cover with all buttons, one at a time.
 async function playing() {
   const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
-  server.playing = [{ id: "k", name: "Kitchen", state: "playing", title: "Blue", artist: "Someone", album: "", volume: 98 }, { id: "a", name: "Amp", state: "paused", title: "", artist: "", album: "", volume: -1 }];
+  server.playing = [{ id: "k", name: "Kitchen", state: "playing", title: "Blue", artist: "Someone", album: "", volume: 98, cover: "abc" }, { id: "a", name: "Amp", state: "paused", title: "", artist: "", album: "", volume: -1 }];
   const page = open(server, clock);
   await page.wait();
-  const cards = page.el("playing").children;
-  assert.equal(cards.length, 2);
-  assert(["Now playing", "Blue", "Someone · Kitchen", "98%"].every((part) => cards[0].textContent.includes(part)), cards[0].textContent);
-  assert(cards[1].textContent.includes("Paused") && !cards[1].textContent.includes("%"), cards[1].textContent);
-  const press = (card, label) => {
-    const find = (node) => (node.attrs["aria-label"] === label ? node : node.children.map(find).find(Boolean));
-    find(card).fire("click");
-  };
-  press(cards[0], "Pause");
-  press(cards[0], "Louder");
-  press(cards[0], "Softer");
-  press(cards[1], "Play");
-  await page.wait();
-  assert.deepEqual(server.pressed, [{ id: "k", action: "pause" }, { id: "k", action: "volume", volume: 100 }, { id: "k", action: "volume", volume: 95 }, { id: "a", action: "play" }]);
-  server.playing = [];
+  const cards = () => page.el("playing").children;
+  const find = (node, fits) => (fits(node) ? node : node.children.map((kid) => find(kid, fits)).find(Boolean));
+  const press = (card, label) => find(card, (n) => n.attrs["aria-label"] === label).fire("click");
+  const unfold = (card) => find(card, (n) => n.className === "unfold").fire("click");
+  const kinds = () => cards().map((c) => c.className).join();
+  assert.equal(kinds(), "record slim,record slim");
+  assert(["Blue", "Someone", "Kitchen"].every((part) => cards()[0].textContent.includes(part)), cards()[0].textContent);
+  assert.equal(find(cards()[0], (n) => n.tag === "img").src, "api/music/cover/abc");
+  assert(cards()[1].textContent.includes("Amp · paused") && !find(cards()[1], (n) => n.tag === "img"), cards()[1].textContent);
+  press(cards()[1], "Play");
+  unfold(cards()[1]);
+  assert.equal(kinds(), "record slim,record full");
+  assert(!find(cards()[1], (n) => n.tag === "input"), "no volume that cannot be set");
+  unfold(cards()[0]);
+  assert.equal(kinds(), "record full,record slim");
+  press(cards()[0], "Next");
+  const slider = find(cards()[0], (n) => n.tag === "input");
+  slider.fire("pointerdown");
+  server.playing = [{ ...server.playing[0], title: "Green" }, server.playing[1]];
   await page.at("2026-12-31T12:00:10+01:00");
-  assert.equal(page.el("playing").children.length, 0, "gone once it stops");
+  assert.equal(find(cards()[0], (n) => n.tag === "input"), slider, "not taken from under the finger");
+  slider.value = "40";
+  slider.fire("pointerup");
+  slider.fire("change");
+  await page.at("2026-12-31T12:00:20+01:00");
+  assert(kinds() === "record full,record slim" && cards()[0].textContent.includes("Green"), cards()[0].textContent);
+  assert.deepEqual(server.pressed, [{ id: "a", action: "play" }, { id: "k", action: "next" }, { id: "k", action: "volume", volume: 40 }]);
+  press(cards()[0], "Make it small again");
+  assert.equal(kinds(), "record slim,record slim");
+  server.playing = [];
+  await page.at("2026-12-31T12:00:30+01:00");
+  assert.equal(cards().length, 0, "gone once it stops");
   assert.equal(page.el("status").textContent, "");
 }
 

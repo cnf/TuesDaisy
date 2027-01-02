@@ -20,6 +20,7 @@ type NowPlaying struct {
 	Artist string `json:"artist"`
 	Album  string `json:"album"`
 	Volume int    `json:"volume"` // -1 if it cannot be set
+	Cover  string `json:"cover,omitempty"`
 }
 
 // NowPlaying returns what is on, whoever started it.
@@ -27,10 +28,19 @@ func (a *Assistant) NowPlaying(ctx context.Context) []NowPlaying {
 	out := []NowPlaying{}
 	if c := a.Connected().Music; c != nil {
 		for _, p := range c.Playing(ctx) {
-			out = append(out, NowPlaying{ID: p.ID, Name: p.Name, State: p.State, Title: p.Title, Artist: p.Artist, Album: p.Album, Volume: p.Volume})
+			out = append(out, NowPlaying{ID: p.ID, Name: p.Name, State: p.State, Title: p.Title, Artist: p.Artist, Album: p.Album, Volume: p.Volume, Cover: p.Cover})
 		}
 	}
 	return out
+}
+
+// MusicCover returns the picture with what is playing.
+func (a *Assistant) MusicCover(ctx context.Context, key string) (music.Cover, error) {
+	c := a.Connected().Music
+	if c == nil {
+		return music.Cover{}, music.ErrNoCover
+	}
+	return c.Cover(ctx, key)
 }
 
 // PressMusic carries out the user's own tap on the card of a speaker. No tool may

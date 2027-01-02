@@ -911,52 +911,101 @@ async function pressMusic(p, action, volume) {
     if (action !== "hide") await new Promise((done) => setTimeout(done, 700)); // the speaker takes a moment
   } catch (err) {
     statusLine.textContent = err.message;
+    musicDrawn = ""; // what was tapped did not happen
   }
   await refreshMusic();
 }
 
-function musicButton(sign, label, act) {
-  const b = button(sign, act);
+function musicSign(id) {
+  const svg = document.createElementNS(SVG, "svg"), use = document.createElementNS(SVG, "use");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", `#music-${id}`);
+  svg.append(use);
+  return svg;
+}
+
+function musicButton(sign, label, act, name = "") {
+  const b = button("", act, name);
+  b.replaceChildren(sign);
   b.title = label;
   b.setAttribute("aria-label", label);
   return b;
 }
 
-// louder changes the volume in steps. Quick taps add up, before the speaker says so.
-function louder(p, shown, step) {
-  p.volume = Math.min(100, Math.max(0, p.volume + step));
-  shown.textContent = `${p.volume}%`;
-  return pressMusic(p, "volume", p.volume);
+function playButton(p) {
+  const act = p.state === "paused" ? "play" : "pause";
+  return musicButton(musicSign(act), act === "play" ? "Play" : "Pause", () => pressMusic(p, act), "main");
 }
 
-function recordCard(p) {
-  const paused = p.state === "paused", controls = make("div", "controls",
-    musicButton("\u23ee\ufe0e", "Previous", () => pressMusic(p, "previous")),
-    paused ? musicButton("\u25b6\ufe0e", "Play", () => pressMusic(p, "play")) : musicButton("\u23f8\ufe0e", "Pause", () => pressMusic(p, "pause")),
-    musicButton("\u23ed\ufe0e", "Next", () => pressMusic(p, "next")));
-  if (p.volume >= 0) {
-    const shown = make("span", "", `${p.volume}%`);
-    controls.append(musicButton("\u2212", "Softer", () => louder(p, shown, -5)), shown, musicButton("+", "Louder", () => louder(p, shown, 5)));
-  }
-  const disc = make("div", "disc"), hide = musicButton("\u00d7", `Hide until the music on ${p.name} stops`, () => pressMusic(p, "hide"));
-  disc.setAttribute("aria-hidden", "true");
-  hide.className = "hide";
-  const body = make("div", "body", make("small", "", paused ? "Paused" : "Now playing"), make("div", "title", p.title || "No title"),
-    make("div", "when", [p.artist, p.name].filter(Boolean).join(" \u00b7 ")), controls);
-  return make("li", "themed record", disc, body, hide);
+// coverOf is the picture, or a plain tile if there is none.
+function coverOf(p, name) {
+  const tile = () => {
+    const plain = make("span", `${name} tile`, "\u266a");
+    plain.setAttribute("aria-hidden", "true");
+    return plain;
+  };
+  if (!p.cover) return tile();
+  const img = make("img", name);
+  img.alt = "";
+  img.addEventListener("error", () => img.replaceWith(tile()));
+  img.src = `api/music/cover/${p.cover}`;
+  return img;
 }
 
-let spinning = "[]";
+const musicText = (p) => make("span", "text", make("span", "song", p.title || "No title"), make("span", "by", p.artist),
+  make("span", "room", p.state === "paused" ? `${p.name} \u00b7 paused` : p.name));
+
+let playing = [], musicDrawn = "[]";
+let unfolded = ""; // the speaker whose card is open
+let sliding = false; // a finger is on the volume
+
+// unfold opens the card of a speaker, or with "" none.
+function unfold(id) {
+  unfolded = id;
+  drawMusic();
+}
+
+function slimCard(p) {
+  const open = button("", () => unfold(p.id), "unfold");
+  open.replaceChildren(coverOf(p, "thumb"), musicText(p));
+  open.title = "Show the cover and controls";
+  return make("li", "record slim", coverOf(p, "wash"), open, playButton(p));
+}
+
+function volumeRow(p) {
+  const slider = make("input", "");
+  Object.assign(slider, { type: "range", min: 0, max: 100, value: p.volume });
+  slider.setAttribute("aria-label", `Volume of ${p.name}`);
+  slider.addEventListener("pointerdown", () => { sliding = true; });
+  for (const end of ["pointerup", "pointercancel", "blur"]) slider.addEventListener(end, () => { sliding = false; });
+  slider.addEventListener("change", () => pressMusic(p, "volume", Number(slider.value)));
+  return make("div", "vol", musicSign("low"), slider, musicSign("high"));
+}
+
+function fullCard(p) {
+  const keys = make("div", "keys", musicButton(musicSign("prev"), "Previous", () => pressMusic(p, "previous")), playButton(p),
+    musicButton(musicSign("next"), "Next", () => pressMusic(p, "next")));
+  const over = make("div", "over", musicText(p), keys);
+  if (p.volume >= 0) over.append(volumeRow(p));
+  const away = button("Hide", () => pressMusic(p, "hide"), "away");
+  away.title = `Hide until the music on ${p.name} stops`;
+  return make("li", "record full", coverOf(p, "cover"), over, away, musicButton("\u00d7", "Make it small again", () => unfold(""), "fold"));
+}
+
+function drawMusic() {
+  musicChip.hidden = !playing.length;
+  keepBottom(() => $("playing").replaceChildren(...playing.map((p) => (p.id === unfolded ? fullCard(p) : slimCard(p)))));
+}
 
 // refreshMusic shows what is on. Other cards do not wait for it.
 async function refreshMusic() {
   try {
-    const { playing = [] } = await api("api/music");
-    const key = JSON.stringify(playing);
-    if (key === spinning) return; // keeps the focus
-    spinning = key;
-    musicChip.hidden = !playing.length;
-    keepBottom(() => $("playing").replaceChildren(...playing.map(recordCard)));
+    const got = await api("api/music");
+    const key = JSON.stringify(got.playing || []);
+    if (key === musicDrawn || sliding) return; // keeps the focus, and the slider under the finger
+    musicDrawn = key;
+    playing = got.playing || [];
+    drawMusic();
   } catch {
     // As with the cards.
   }
