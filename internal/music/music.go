@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -55,6 +54,7 @@ type Player struct {
 	Title, Artist, Album string // what is on
 	Cover                string // the key of its picture, if it has one
 	Hidden               bool   // by the user, on the page
+	Via                  string // the name of its server, if there are more
 
 	art string // the address of that
 }
@@ -69,11 +69,7 @@ type Client struct {
 	api, token string
 	http       http.Client
 
-	mu    sync.Mutex
-	found map[string]Item // by URI; only these can be played
-
-	seen watch
-	art  covers
+	shared
 }
 
 // New takes the address of the server, as it is opened in a browser.
@@ -88,7 +84,8 @@ func New(address, token string) (*Client, error) {
 	if token = strings.TrimSpace(token); token == "" {
 		return nil, errors.New("enter the token")
 	}
-	c := &Client{api: u.Scheme + "://" + u.Host + strings.TrimSuffix(u.EscapedPath(), "/") + "/api", token: token, found: map[string]Item{}}
+	c := &Client{api: u.Scheme + "://" + u.Host + strings.TrimSuffix(u.EscapedPath(), "/") + "/api", token: token}
+	c.found, c.list, c.fetch = map[string]Item{}, c.Players, c.picture
 	c.http.Timeout = timeout
 	// A redirect would take the token somewhere that was not typed in.
 	c.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -266,29 +263,6 @@ func (c *Client) Search(ctx context.Context, query string, kinds ...string) ([]I
 	}
 	c.remember(out)
 	return out, nil
-}
-
-func (c *Client) remember(items []Item) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.found)+len(items) > maxFound {
-		clear(c.found)
-	}
-	for _, one := range items {
-		c.found[one.URI] = one
-	}
-}
-
-// Found returns an item that a search gave. The server would also play any
-// address on the web, which a page could talk the model into.
-func (c *Client) Found(uri string) (Item, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	one, ok := c.found[uri]
-	if !ok {
-		return Item{}, ErrNotFound
-	}
-	return one, nil
 }
 
 // Play plays an item on a speaker. When is "next" or "add" to put it in the

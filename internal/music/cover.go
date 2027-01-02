@@ -52,7 +52,7 @@ func coverKey(address string) string {
 
 // Cover returns the picture of something that was last seen to play, by the key
 // that Playing gave with it.
-func (c *Client) Cover(ctx context.Context, key string) (Cover, error) {
+func (c *shared) Cover(ctx context.Context, key string) (Cover, error) {
 	c.art.mu.Lock()
 	old, ok := c.art.kept[key]
 	c.art.mu.Unlock()
@@ -63,7 +63,7 @@ func (c *Client) Cover(ctx context.Context, key string) (Cover, error) {
 	if address == "" {
 		return Cover{}, ErrNoCover
 	}
-	got, err := c.picture(ctx, address)
+	got, err := c.fetch(ctx, address)
 	if err != nil {
 		return Cover{}, err
 	}
@@ -76,7 +76,7 @@ func (c *Client) Cover(ctx context.Context, key string) (Cover, error) {
 	return got, nil
 }
 
-func (c *Client) artOf(key string) string {
+func (c *shared) artOf(key string) string {
 	c.seen.mu.Lock()
 	defer c.seen.mu.Unlock()
 	i := slices.IndexFunc(c.seen.players, func(p Player) bool { return p.Cover != "" && p.Cover == key })

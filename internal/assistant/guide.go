@@ -64,7 +64,7 @@ func (a *Assistant) explainStart() []string {
 		{a.Web.CanSearch(), "Search the web for them.", "Searching the web: the owner sets that up."},
 		{a.Flights != nil, "Follow flights for delays and gates.", "Following flights: the owner sets that up."},
 		{a.Parcels != nil && a.Parcels.Follows(), "Follow parcels: 'follow my keyboard, the number is ...'.", "Following parcels: the owner sets that up."},
-		{links.Music != nil, "Play music on their speakers: 'put on some jazz in the kitchen'.", "Music on their speakers: they can add Music Assistant under Connections, if they have it."},
+		{links.Music != nil, "Play music on their speakers: 'put on some jazz in the kitchen'.", "Music on their speakers: they can add Music Assistant or Plex under Connections, if they have one."},
 		{a.Trains != nil, "Find trains.", "Finding trains: the owner sets that up."},
 	} {
 		if one.on {
