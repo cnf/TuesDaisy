@@ -311,3 +311,15 @@ li.ticket.next { border: 2px solid var(--orange); }
   #today { display: block; }
 }
 #welcome { margin: 30vh 1rem 0; text-align: center; color: var(--muted); }
+
+/* Cards that look like what they are: a torn sheet, a ring running down, an envelope. */
+li.themed { position: relative; display: flex; gap: .7rem; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); padding: .7rem .8rem; margin: .4rem 0; }
+.themed .body { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+li.sheet { border-top: 2px dashed var(--line); }
+.sheet .tick { display: flex; gap: .5rem; padding: .25rem 0; border-bottom: 1px solid var(--line); }
+.sheet input { accent-color: var(--orange); }
+li.ring { border-radius: 2rem; }
+.dial { flex: none; width: 3.8rem; height: 3.8rem; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--orange) var(--left), var(--line) 0); }
+.dial span { width: 3.1rem; height: 3.1rem; border-radius: 50%; display: grid; place-items: center; background: var(--panel); font-size: .8rem; font-weight: 700; }
+li.envelope { padding: 0; border-bottom: 5px solid transparent; border-image: repeating-linear-gradient(135deg, var(--orange) 0 10px, var(--line) 10px 16px, var(--blue) 16px 26px, var(--line) 26px 32px) 5; }
+.letter { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; border: 0; background: none; padding: .7rem .8rem; overflow-wrap: anywhere; }

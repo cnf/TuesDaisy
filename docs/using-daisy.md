@@ -247,6 +247,10 @@ Later days have a heading of their own.
 - × hides a card on every device. The event or timer itself stays, and an event that
   moves shows again.
 
+Some cards look like what they are. A timer or reminder is a ring that runs down. A list you ask to see is a sheet
+for an hour, where you can tick things off; so is a list with the name of a place of yours while "I'm here" puts you
+there. Mail that was pressing is an envelope for twelve hours, and opens its message in the chat.
+
 ## Approvals
 
 A web page could talk the assistant into something, and nobody watches a check. So a

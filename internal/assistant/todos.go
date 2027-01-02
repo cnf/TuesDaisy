@@ -42,7 +42,7 @@ var (
 		`"items":{"type":"array","items":{"type":"string"},"description":"ids"},"status":{"type":"string","enum":["open","done","removed"]},`+
 			`"text":{"type":"string","description":"new text, for one item only"},"list":{"type":"string","description":"list to move to"},`+
 			`"due":{"type":"string","description":"yyyy-mm-dd, or none"}`, `"items"`)
-	todoLook = tool("todo_list", "Look at the user's lists: what is open, or what was done lately and when.",
+	todoLook = tool("todo_list", "Look at the user's lists: what is open, or what was done lately and when. When the user asks to see one list, call this with its name: that also puts it up as a card.",
 		`"list":{"type":"string","description":"omit for all"},"status":{"type":"string","enum":["open","done"],"description":"open if omitted"}`, ``)
 	listShare = tool("list_share", "Share one of the user's lists with everyone in the household, with all that is on it, or start a shared one under a new name. Only when they ask for it.",
 		`"list":{"type":"string"}`, `"list"`)
@@ -349,6 +349,11 @@ func (a *Assistant) todoLines(now time.Time) (string, error) {
 func (a *Assistant) lookThrough(ctx context.Context, t *turn, name string, in input) (string, error) {
 	switch name {
 	case "todo_list":
+		if in.List != "" && !t.unattended {
+			if err := a.showList(in.List); err != nil {
+				return "", err
+			}
+		}
 		return a.listTodos(in)
 	case "place_list":
 		return a.listPlaces(ctx, t, in)

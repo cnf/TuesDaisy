@@ -719,7 +719,55 @@ function riding(c, now) {
   return { ...out, rest: soon && `Leaves ${soon}`, time: [`${on}${first.depart} local time`, soon].filter(Boolean).join(", ") };
 }
 
+// themedCard draws timers, lists and mail as what they are.
+function themedCard(c) {
+  const draw = { todo: listSheet, mail: envelope, remind: ring, check: ring }[c.kind];
+  return draw && draw(c);
+}
+
+function listSheet(c) {
+  const rows = c.items.map((item) => {
+    const box = make("input", "");
+    box.type = "checkbox";
+    box.addEventListener("change", async () => {
+      try {
+        await sendTodo(item.id, { status: box.checked ? "done" : "open" });
+      } catch (err) {
+        statusLine.textContent = err.message;
+      }
+      await refreshCards();
+    });
+    return make("label", "tick", box, make("span", "", item.text));
+  });
+  const more = c.more ? [make("span", "when", `and ${c.more} more`)] : [];
+  return make("li", "themed sheet", make("div", "body", make("b", "", c.name), ...rows, ...more), hideButton(c));
+}
+
+function ring(c) {
+  if (!c.left) return null;
+  const dial = make("div", "dial", make("span", "", c.left));
+  dial.style.setProperty("--left", `${c.share}%`);
+  return make("li", "themed ring", dial, make("div", "body", make("div", "title", c.name), make("span", "when", c.time)), hideButton(c));
+}
+
+function envelope(c) {
+  const open = make("button", "letter", titled("mail", c.text, mailLogo(c.server || "")), make("span", "title", c.name),
+    make("span", "when", "Open in the chat"));
+  open.type = "button";
+  open.addEventListener("click", () => showMessage(c.source));
+  return make("li", "themed envelope", open, hideButton(c));
+}
+
+// ringing is what a timer's ring shows: the share of the wait still to go.
+function ringing(c, now) {
+  const at = new Date(c.at), since = new Date(c.since || now), minutes = Math.max(0, Math.ceil((at - now) / 60000));
+  const share = at > since ? Math.round((100 * Math.max(0, at - now)) / (at - since)) : 0;
+  return { share, left: minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h` };
+}
+
 function cardItem(c, next) {
+  const own = themedCard(c);
+  if (own) return own;
   if (c.trip) return trainTicket(c, next);
   if (c.flight) return ticket(c, next);
   const body = make("div", "body", make("div", "title", c.title));
@@ -785,6 +833,12 @@ function written(c, now) {
   return { asOf: `as of ${day(as) === day(now) ? "" : `${day(as)} `}${clock(as)}`, fresh: freshness(as, now) };
 }
 
+// themed is what the themed cards show besides the rest.
+function themed(c, now) {
+  const { kind, title, items = [], more = 0, source = "", server = "" } = c;
+  return { kind, name: title, items, more, source, server, ...(c.since ? ringing(c, now) : {}) };
+}
+
 function cardView(c, now) {
   const [hour, rest] = slot(c, now);
   const at = c.at ? new Date(c.at) : null, timed = Boolean(at) && !c.all_day;
@@ -792,6 +846,7 @@ function cardView(c, now) {
     id: c.id,
     title: ({ check: "⏰ Check: ", remind: "⏰ " }[c.kind] || "") + c.title + (c.tentative ? " (tentative)" : ""),
     time: cardTime(c, now), hour, rest,
+    ...themed(c, now),
     ...flying(c, now),
     ...riding(c, now),
     on: day(at > now ? at : now),
