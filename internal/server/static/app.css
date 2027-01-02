@@ -1,12 +1,11 @@
 /* A desk calendar: the leaf holds today, the rest is the conversation. Orange is
    only used as a fill with dark text, or for lines: as small text it is too faint. */
 :root {
-  --bg: #dfe5ea; --text: #20262d; --muted: #56616c; --line: #c3ccd4; --tint: #cfe6fa; --panel: #fbfcfc; --petal: #8b96a1;
-  --orange: #ff6700; --blue: #0098ff; --ink: #0d1620;
+  color-scheme: light dark;
+  --bg: light-dark(#dfe5ea, #15171a); --text: light-dark(#20262d, #eceeef); --muted: light-dark(#56616c, #a2abb5); --line: light-dark(#c3ccd4, #3a414a); --tint: light-dark(#cfe6fa, #1d3c58); --panel: light-dark(#fbfcfc, #262a31); --petal: light-dark(#8b96a1, #f4f4f2); --orange: #ff6700; --blue: #0098ff; --ink: #0d1620;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #15171a; --text: #eceeef; --muted: #a2abb5; --line: #3a414a; --tint: #1d3c58; --panel: #262a31; --petal: #f4f4f2; }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; background: var(--bg); }
@@ -78,8 +77,7 @@ li.found { flex: none; align-self: stretch; background: var(--panel); border: 1p
 #choice.whole #options { flex: 1; border: 0; }
 #choice.whole #detail { display: none; }
 /* A menu, for places to eat. The whole panel is the paper. */
-#choice.paper, li.found.paper { --panel: #fffaf0; --line: #d8cbb4; --muted: #6b5f4c; border: 1px solid var(--line); border-radius: .3rem; }
-@media (prefers-color-scheme: dark) { #choice.paper, li.found.paper { --panel: #2b2823; --line: #574e40; --muted: #b9ad9a; } }
+#choice.paper, li.found.paper { --panel: light-dark(#fffaf0, #2b2823); --line: light-dark(#d8cbb4, #574e40); --muted: light-dark(#6b5f4c, #b9ad9a); border: 1px solid var(--line); border-radius: .3rem; }
 .paper #choosing, .paper .head b { font: 400 1.35rem/1.3 Georgia, "Times New Roman", serif; }
 .carte { padding: .2rem 1.5rem 1.2rem; font-family: Georgia, "Times New Roman", serif; }
 .carte h4 { margin: 1rem 0 0; text-align: center; font-weight: 400; color: var(--muted); letter-spacing: .06em; }
@@ -281,20 +279,13 @@ li.ticket.next { border: 2px solid var(--orange); }
 #sky .degrees { font-size: 2.3rem; line-height: 1.1; font-weight: 700; }
 #sky small { font-size: .9rem; font-weight: 400; white-space: nowrap; }
 #sky .when { grid-column: 1 / -1; grid-row: 2; color: inherit; margin-top: .3rem; font-size: .8rem; }
-#sky { --sky: #cdd6de; --on-sky: #0d1620; --cloud: #f4f6f8; --drop: #005f9f; --moon: #f4f4f2; }
-#sky.w-rain { --sky: #bccddb; }
-#sky.w-sun, #sky.w-partly { --sky: #bfe2fb; --cloud: #fff; }
-#sky.w-snow { --sky: #d9e3ec; --cloud: #fff; --drop: #5b7990; }
-#sky.w-cloud, #sky.w-fog { --cloud: #fbfcfc; --drop: #5b7990; }
+#sky { --sky: light-dark(#cdd6de, #39434d); --on-sky: light-dark(#0d1620, #f4f6f8); --cloud: light-dark(#f4f6f8, #b4c0ca); --drop: light-dark(#005f9f, #5cbcff); --moon: #f4f4f2; }
+#sky.w-rain { --sky: light-dark(#bccddb, #2f4252); }
+#sky.w-sun, #sky.w-partly { --sky: light-dark(#bfe2fb, #17466b); --cloud: light-dark(#fff, #dfe7ee); }
+#sky.w-snow { --sky: light-dark(#d9e3ec, #3b4956); --cloud: light-dark(#fff, #dfe7ee); --drop: light-dark(#5b7990, #fff); }
+#sky.w-cloud, #sky.w-fog { --cloud: light-dark(#fbfcfc, #b4c0ca); --drop: light-dark(#5b7990, #8494a8); }
 #sky.w-storm { --sky: #46525f; --on-sky: #f4f6f8; --cloud: #aab6c1; }
 #sky.w-night { --sky: #1b2a41; --on-sky: #eceeef; }
-@media (prefers-color-scheme: dark) {
-  #sky { --sky: #39434d; --on-sky: #f4f6f8; --cloud: #b4c0ca; --drop: #5cbcff; }
-  #sky.w-rain { --sky: #2f4252; }
-  #sky.w-sun, #sky.w-partly { --sky: #17466b; --cloud: #dfe7ee; }
-  #sky.w-snow { --sky: #3b4956; --cloud: #dfe7ee; --drop: #fff; }
-  #sky.w-cloud, #sky.w-fog { --cloud: #b4c0ca; --drop: #8494a8; }
-}
 @media (min-width: 60rem) {
   body { display: grid; max-width: 76rem; grid-template: auto minmax(0, 1fr) auto auto auto / 20.6rem minmax(0, 1fr); }
   body > * { grid-column: 2; }
@@ -320,3 +311,45 @@ li.ticket.next { border: 2px solid var(--orange); }
   #today { display: block; }
 }
 #welcome { margin: 30vh 1rem 0; text-align: center; color: var(--muted); }
+
+/* Cards that look like what they are, each with a colour and shape of its own:
+   a ruled notepad, a watch face and an airmail envelope. */
+li.themed { position: relative; flex: none; margin: .6rem 0; overflow: hidden; overflow-wrap: anywhere; box-shadow: 0 .25rem .8rem rgb(0 0 0 / .22); }
+
+li.sheet { color-scheme: light; border: 1px solid #c9bd9c; border-radius: .3rem .3rem .8rem .8rem; background: #f6efd9; color: #0d1620; --muted: #56616c; }
+.sheet .head { display: flex; align-items: center; gap: .5rem; padding: .55rem .8rem; background: #0078d4; color: #fff; border-bottom: 4px dotted rgb(255 255 255 / .7); }
+.sheet .head b { flex: 1; font-size: 1.15rem; text-transform: capitalize; }
+.sheet .count { background: #fff; color: #0d1620; border-radius: 1rem; padding: 0 .55rem; font-size: .75rem; font-weight: 700; }
+.sheet .lines { display: flex; flex-direction: column; padding: .2rem .8rem .6rem 0; }
+.sheet .tick, .sheet .rest { display: flex; gap: .7rem; padding: .4rem 0 .4rem .7rem; margin-left: 1.4rem; border-left: 2px solid #ff5a5a; border-bottom: 1px solid light-dark(#b9d6ee, #3d5266); }
+.sheet .rest { color: var(--muted); font-size: .85rem; }
+.sheet input:checked + span { text-decoration: line-through; color: var(--muted); }
+.sheet input { width: 1.1rem; height: 1.1rem; flex: none; padding: 0; accent-color: var(--orange); }
+
+li.ring { display: flex; align-items: center; gap: 1rem; padding: 1.1rem .8rem .8rem; border-radius: 1rem; background: #0d1620; border: 1px solid #3a4a5c; color: #fff; }
+/* A stopwatch: a crown on top, a silver case, ticks, and a wedge of the time left. */
+.dial { position: relative; flex: none; width: 5.8rem; height: 5.8rem; border-radius: 50%; display: grid; place-items: center; border: .35rem solid #c9d1d9;
+  background: repeating-conic-gradient(from -1deg, #0d1620 0 2deg, transparent 2deg 30deg), conic-gradient(var(--orange) var(--left), #fff 0); }
+.dial::before { content: ""; position: absolute; bottom: calc(100% + .3rem); left: calc(50% - .45rem); width: .9rem; height: .5rem; border-radius: .15rem .15rem 0 0; background: #c9d1d9; }
+.dial::after { content: ""; position: absolute; inset: .45rem; border-radius: 50%; background: conic-gradient(var(--orange) var(--left), #fff 0); }
+.dial span { position: relative; z-index: 1; width: 3.2rem; height: 3.2rem; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #0d1620; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ring .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ring small { color: var(--orange); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; }
+.ring .title { font-size: 1.05rem; font-weight: 600; }
+.ring time { color: #a9b6c3; font-size: .85rem; }
+
+li.envelope { border: 6px solid transparent; border-radius: 0; background: linear-gradient(light-dark(#eaf5ff, #173a58), light-dark(#eaf5ff, #173a58)) padding-box,
+  repeating-linear-gradient(135deg, #ff6700 0 12px, #fff 12px 20px, #0098ff 20px 32px, #fff 32px 40px) border-box; }
+.envelope .flap { height: 2.6rem; padding: .3rem .8rem; background: light-dark(#c6e3fb, #24527a); clip-path: polygon(0 0, 100% 0, 100% 35%, 50% 100%, 0 35%); }
+.envelope .flap small { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; }
+.envelope .stamp { position: absolute; top: .4rem; right: 2rem; display: grid; place-items: center; width: 2.4rem; height: 2.8rem; background: #fff; color: #0078d4; border: 3px dotted #0078d4; transform: rotate(5deg); }
+.stamp b { display: flex; }
+.stamp .icon { margin: 0; }
+.letter { display: flex; flex-direction: column; gap: .15rem; width: 100%; text-align: left; border: 0; background: none; padding: .3rem .8rem .8rem; }
+.letter .from { font-size: .85rem; color: var(--muted); }
+.letter .subject { font: 600 1.15rem/1.3 Georgia, "Times New Roman", serif; }
+.letter .go { font-size: .8rem; font-weight: 700; color: light-dark(#005f9f, #7cc8ff); }
+.envelope > .hide { position: absolute; top: .2rem; right: .2rem; }
+.themed .hide { color: inherit; }
+/* In the corner, so that it takes no column of its own. */
+li.ring > .hide { position: absolute; top: .3rem; right: .3rem; }

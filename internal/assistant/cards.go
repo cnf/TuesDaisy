@@ -49,6 +49,12 @@ type Card struct {
 
 	Trip *trains.Journey `json:"trip,omitempty"`
 
+	Since  time.Time  `json:"since,omitzero"`   // when a timer was set
+	Items  []CardItem `json:"items,omitempty"`  // of a list
+	More   int        `json:"more,omitempty"`   // and how many are not shown
+	Source string     `json:"source,omitempty"` // the message a mail card is from
+	Server string     `json:"server,omitempty"` // and that of its mail account
+
 	own  string    // ID of the assistant's card behind it, if any
 	over time.Time // when what it stands for is over, if that is after Expires
 }
@@ -163,6 +169,9 @@ func cardLines(cards []Card, loc *time.Location) string {
 	var b strings.Builder
 	b.WriteString("Your cards on screen:\n")
 	for _, c := range cards {
+		if c.themed() {
+			continue // the lists are told of anyway, and mail is outside text
+		}
 		fmt.Fprintf(&b, "- [%s] %s%s", c.own, c.Title, weatherText(c.Weather))
 		if c.Text != "" {
 			b.WriteString(": " + c.Text)
@@ -338,6 +347,8 @@ func (a *Assistant) removeCard(id string) (string, error) {
 // rank puts what has a time first, and all-day events last.
 func (c Card) rank() int {
 	switch {
+	case c.themed(): // asked for or pressing, so before the rest
+		return 0
 	case c.AllDay:
 		return 2
 	case c.At.IsZero():
@@ -378,8 +389,15 @@ func (a *Assistant) allCards(now time.Time) ([]Card, error) {
 	}
 	for _, t := range waiting {
 		if t.At.Before(now.Add(cardsAhead)) {
-			add(Card{ID: t.ID, Kind: t.Kind, Title: t.Text, At: t.At, Expires: t.At})
+			add(Card{ID: t.ID, Kind: t.Kind, Title: t.Text, At: t.At, Since: t.Created, Expires: t.At})
 		}
+	}
+	themed, err := a.themedCards(now)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range themed {
+		add(c)
 	}
 	slices.SortStableFunc(out, func(x, y Card) int {
 		return cmp.Or(cmp.Compare(x.rank(), y.rank()), x.At.Compare(y.At))

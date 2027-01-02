@@ -719,7 +719,61 @@ function riding(c, now) {
   return { ...out, rest: soon && `Leaves ${soon}`, time: [`${on}${first.depart} local time`, soon].filter(Boolean).join(", ") };
 }
 
+// themedCard draws timers, lists and mail as what they are.
+function themedCard(c) {
+  const draw = { todo: listSheet, mail: envelope, remind: ring, check: ring }[c.kind];
+  return draw && draw(c);
+}
+
+function listSheet(c) {
+  const rows = c.items.map((item) => {
+    const box = make("input", "");
+    box.type = "checkbox";
+    box.checked = Boolean(item.done);
+    box.addEventListener("change", async () => {
+      try {
+        await sendTodo(item.id, { status: box.checked ? "done" : "open" });
+      } catch (err) {
+        statusLine.textContent = err.message;
+      }
+      await refreshCards();
+    });
+    return make("label", "tick", box, make("span", "", item.text));
+  });
+  if (c.more) rows.push(make("span", "rest", `and ${c.more} more`));
+  const head = make("div", "head", make("b", "", c.name), make("span", "count", `${c.items.filter((item) => !item.done).length + c.more} open`), hideButton(c));
+  return make("li", "themed sheet", head, make("div", "lines", ...rows));
+}
+
+const timerKinds = { remind: "Reminder", check: "Daisy checks" };
+
+function ring(c) {
+  if (!c.left) return null;
+  const dial = make("div", "dial", make("span", "", c.left));
+  dial.style.setProperty("--left", `${c.share}%`);
+  const what = make("div", "body", make("small", "", timerKinds[c.kind]), make("div", "title", c.name), make("time", "", c.due));
+  return make("li", "themed ring", dial, what, hideButton(c));
+}
+
+function envelope(c) {
+  const stamp = make("span", "stamp", titled("mail", "", mailLogo(c.server || "")));
+  const open = make("button", "letter", make("span", "from", c.text), make("span", "subject", c.name), make("span", "go", "Open in the chat \u2192"));
+  open.type = "button";
+  open.addEventListener("click", () => showMessage(c.source));
+  return make("li", "themed envelope", make("div", "flap", make("small", "", "Pressing mail")), stamp, open, hideButton(c));
+}
+
+// ringing is what a timer's ring shows: the share of the wait still to go.
+function ringing(c, now) {
+  const at = new Date(c.at), since = new Date(c.since || now), minutes = Math.max(0, Math.ceil((at - now) / 60000));
+  const share = at > since ? Math.round((100 * Math.max(0, at - now)) / (at - since)) : 0;
+  const due = `${day(at) === day(now) ? "at" : "tomorrow"} ${clock(at)}`;
+  return { share, due, left: minutes < 60 ? `${minutes}m` : `${Math.round(minutes / 60)}h` };
+}
+
 function cardItem(c, next) {
+  const own = themedCard(c);
+  if (own) return own;
   if (c.trip) return trainTicket(c, next);
   if (c.flight) return ticket(c, next);
   const body = make("div", "body", make("div", "title", c.title));
@@ -785,6 +839,12 @@ function written(c, now) {
   return { asOf: `as of ${day(as) === day(now) ? "" : `${day(as)} `}${clock(as)}`, fresh: freshness(as, now) };
 }
 
+// themed is what the themed cards show besides the rest.
+function themed(c, now) {
+  const { kind, title, items = [], more = 0, source = "", server = "" } = c;
+  return { kind, name: title, items, more, source, server, ...(c.since ? ringing(c, now) : {}) };
+}
+
 function cardView(c, now) {
   const [hour, rest] = slot(c, now);
   const at = c.at ? new Date(c.at) : null, timed = Boolean(at) && !c.all_day;
@@ -792,6 +852,7 @@ function cardView(c, now) {
     id: c.id,
     title: ({ check: "⏰ Check: ", remind: "⏰ " }[c.kind] || "") + c.title + (c.tentative ? " (tentative)" : ""),
     time: cardTime(c, now), hour, rest,
+    ...themed(c, now),
     ...flying(c, now),
     ...riding(c, now),
     on: day(at > now ? at : now),
@@ -2390,3 +2451,16 @@ tellZone();
 setInterval(poll, 10000);
 
 refresh({ stick: true }).catch((err) => (statusLine.textContent = err.message));
+
+// The theme is this device's own choice; auto follows the system.
+const THEMES = ["auto", "light", "dark"];
+function showTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("theme").textContent = `Theme: ${theme}`;
+}
+showTheme(THEMES.includes(localStorage.getItem("theme")) ? localStorage.getItem("theme") : "auto");
+$("theme").addEventListener("click", () => {
+  const next = THEMES[(THEMES.indexOf(document.documentElement.dataset.theme) + 1) % THEMES.length];
+  localStorage.setItem("theme", next);
+  showTheme(next);
+});
