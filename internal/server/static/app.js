@@ -1505,6 +1505,27 @@ function serviceCount(s) {
 const kinds = { mail: "mail", files: "page", brave: "search", pages: "page", firecrawl: "page", liteparse: "page", flightbyte: "flight", ship24: "parcel", packy: "parcel", transitous: "train",
   applemaps: "map", photon: "map", home: "home", push: "push", tailscale: "network", model: "model", alexandria: "data" };
 
+const kindOf = (s) => kinds[s.id.split(" ")[0]] || "calendar";
+
+// The Services view has these groups, in this order.
+const serviceGroups = [
+  ["Model", ["model"]],
+  ["Calendars and mail", ["calendar", "mail"]],
+  ["Web and documents", ["search", "page", "data"]],
+  ["Travel and places", ["flight", "train", "map"]],
+  ["Parcels", ["parcel"]],
+  ["Home and devices", ["home", "push", "network"]],
+];
+
+// grouped lists services by kind, in each group first what is set up.
+function grouped(services) {
+  return serviceGroups.flatMap(([name, of]) => {
+    const here = services.filter((s) => of.includes(kindOf(s)));
+    const sorted = [...here.filter((s) => s.on), ...here.filter((s) => !s.on)];
+    return here.length ? [heading(name), ...sorted.map(serviceItem)] : [];
+  });
+}
+
 // titled is a name with the icon of its kind before it.
 function titled(kind, name, logo) {
   const svg = document.createElementNS(SVG, "svg"), use = document.createElementNS(SVG, "use");
@@ -1538,13 +1559,14 @@ function calendarLogo(c) {
 const disclaimer = () => make("li", "address", "Names and logos belong to their owners. Daisy is not affiliated with or endorsed by any of them; they only show which outside service is meant.");
 
 function serviceItem(s) {
-  const li = make("li", s.on ? "fetched" : "fetched past", titled(kinds[s.id.split(" ")[0]] || "calendar", s.name, s.logo));
+  const li = make("li", s.on ? "fetched" : "fetched past", titled(kindOf(s), s.name, s.logo));
   if (s.on) {
     const [state, bad] = serviceState(s);
     li.firstChild.append(" ", make("span", bad ? "state bad" : "state good", state));
   }
   li.append(make("span", "address", [s.for, s.on && s.detail].filter(Boolean).join(" · ")));
   if (!s.on) {
+    li.firstChild.append(" ", make("span", "state", "Not set up"));
     li.append(make("span", "address", s.where || s.setting ? s.where || `set ${s.setting}` : "turn on under ☰ Timers, on each device"));
     const links = [["How to set it up", s.guide], ["Website", s.website]].filter(([, address]) => address);
     li.append(make("span", "address", ...links.flatMap(([text, address], i) => [i ? " · " : "", linkTo(text, address)])));
@@ -1571,10 +1593,9 @@ function serviceLinks(s) {
 $("services").addEventListener("click", async () => {
   try {
     const { services, since } = await api("api/services");
-    const on = services.filter((s) => s.on), off = services.filter((s) => !s.on);
     $("notify").hidden = true;
     $("found").textContent = since ? `Services, counted since ${since}` : "Services";
-    $("hits").replaceChildren(...on.map(serviceItem), ...(off.length ? [heading("Not set up")] : []), ...off.map(serviceItem), disclaimer());
+    $("hits").replaceChildren(...grouped(services), disclaimer());
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {

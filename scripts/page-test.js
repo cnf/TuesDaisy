@@ -14,6 +14,7 @@ class Node {
     this.classList = { toggle() {}, add() {}, remove() {} };
   }
   get children() { return this.kids.filter((k) => k instanceof Node); }
+  get firstChild() { return this.kids[0] ?? null; }
   append(...x) { this.kids.push(...x); }
   replaceChildren(...x) { this.kids = x; }
   addEventListener(name, f) { (this.on[name] ??= []).push(f); }
@@ -95,6 +96,7 @@ function newServer() {
       return [200, { messages: s.messages, more: false, noted: [], timers: s.messages.slice(0, 1).map((m) => ({ id: "t1", status: "pending", text: "tea", at: m.at, created_at: m.at })), proposals: [], fill: 0.3, waiting, seen: s.seen }];
     }
     if (url === "api/todos") return [200, { todos: s.todos }];
+    if (url === "api/services") return [200, { services: s.services }];
     if (url === "api/places") return [200, { places: s.places }];
     return [200, { choice: null, cards: s.cards || [] }];
   };
@@ -217,6 +219,23 @@ async function parcel() {
   for (const part of ["keyboard", "expected Mon 4 Jan", "Sorted", "2026-12-31 09:00", "zz-post · ZZ12345", "Track at Near Post"]) assert(text.includes(part), `${part}: ${text}`);
 }
 
+// Every kind of service has a group, or it would be missing from the page.
+async function services() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
+  const ids = [...source.match(/const kinds = \{([^}]*)\}/)[1].matchAll(/(\w+): "/g)].map((m) => m[1]);
+  assert(ids.includes("packy") && ids.includes("model"), ids.join());
+  server.services = [...ids, "calendar Work"].reverse().map((id) => ({ id, name: `<${id}>`, for: "x", on: id !== "ship24", today: 0, month: 0, setting: "KEY" }));
+  const page = open(server, clock);
+  await page.wait();
+  page.el("services").fire("click");
+  await page.wait();
+  assert.equal(page.el("status").textContent, "");
+  const text = page.el("hits").textContent;
+  for (const s of server.services) assert.equal(text.split(s.name).length, 2, `${s.name} is there once: ${text}`);
+  const order = ["Calendars and mail", "<calendar Work>", "Travel and places", "<flightbyte>", "Parcels", "<packy>", "<ship24>", "Not set up", "Home and devices"].map((part) => text.indexOf(part));
+  assert(order.every((at, i) => at >= 0 && (!i || at > order[i - 1])), `${order}: ${text}`);
+}
+
 // Only a chat in which nothing was ever said has the line for who is new.
 async function newcomer() {
   const clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
@@ -240,6 +259,7 @@ process.on("unhandledRejection", (err) => { console.error(err); process.exit(1);
   await lists();
   await places();
   await parcel();
+  await services();
   await newcomer();
-  console.log("Page: loads, makes room and shows lists, places and parcels as it should.");
+  console.log("Page: loads, makes room and shows lists, places, parcels and services as it should.");
 })();

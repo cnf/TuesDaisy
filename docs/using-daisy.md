@@ -18,8 +18,8 @@ In the menu:
 - **Memory**: what she knows, her settings, and what each cleanup did
 - **Links**: every web page she opened, and the subject of every mail
 - **Connections**: your [mail accounts](mail.md) and [calendars](calendars.md), to add, change or remove
-- **Services**: what is set up, whether it works, and how many requests went there, with
-  links to the dashboards. What is not set up has links to how to do so and where to sign
+- **Services**: by kind, what is set up, whether it works, and how many requests went there,
+  with links to the dashboards. What is not set up has links to how to do so and where to sign
   up. It shows no keys. The numbers are Daisy's own count, so other programs that use the
   same account are not in it.
 
