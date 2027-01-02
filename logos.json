@@ -77,5 +77,11 @@
     "url": "https://res.cdn.office.net/files/fabric-cdn-prod_20251008.001/assets/brand-icons/product/svg/outlook_48x1.svg",
     "sha256": "81bfb24bb128298a9ed0ea6fe8d9ba8cff703b26d6a7cbd18cc4314cecba8f1f",
     "rules": "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks"
+  },
+  {
+    "name": "packy",
+    "url": "https://packyapp.com/favicon.svg",
+    "sha256": "069e38dd20fc93c7b8c39aad076aa29f452e8a9044485ad4e2c51cba063c3085",
+    "rules": "https://packyapp.com/en/terms-tracking-api"
   }
 ]
