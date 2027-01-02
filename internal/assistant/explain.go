@@ -48,7 +48,7 @@ func (a *Assistant) explain(topic string) (string, error) {
 func (a *Assistant) explainKept() []string {
 	return []string{
 		"Kept until the user has it forgotten: the whole chat; notes, also those dropped or replaced; events in the calendars 'own' and 'shared', old versions too; timers, also done and cancelled ones; list items, also done and removed ones; places; parcels, also those delivered; approvals and what was decided.",
-		"Also kept: settings; the addresses and titles of web pages opened, and of mails their subject and folder (under Links); when the user got up or was still up; what Home Assistant reported, if it is set up; what each cleanup did, in numbers.",
+		"Also kept: settings; the addresses and titles of web pages opened, and of mails their subject and folder (under Logs, Links); when the user got up or was still up; what Home Assistant reported, if it is set up; what each cleanup did, in numbers.",
 		"Cards are cleared out some time after they expire. The panel keeps one thing at a time.",
 		"The text of a mail is not stored as such. What was said about it in the chat is, and so is a draft that was put up for approval. Of watched accounts, a line per new mail waits for the next summary.",
 		"Calendars elsewhere are only copied in memory, and read again after a restart.",
@@ -81,7 +81,7 @@ func (a *Assistant) explainActions() []string {
 		"Dropping or correcting a note, or cancelling an event in 'own' or 'shared', takes it out of view. The old version stays stored.",
 		"Cancelling a timer stops it. It stays on record. So does a parcel that is no longer followed.",
 		"Hiding a card only hides it.",
-		fmt.Sprintf("Approving carries out exactly what the text says. Rejecting closes it. What nobody taps expires after %d hours. All stay on record under Approvals.", int(proposalLasts.Hours())),
+		fmt.Sprintf("Approving carries out exactly what the text says. Rejecting closes it. What nobody taps expires after %d hours. All stay on record under Logs, Approvals.", int(proposalLasts.Hours())),
 		"Removing an account under Connections disconnects it and deletes its password here. What was said about it in the chat stays, and nothing changes in the account itself.",
 		"The nightly cleanup changes notes and your own calendar entries, never the chat or the lists. Memory shows what it did.",
 		"The empty page in the morning deletes nothing: scrolling up shows it all.",
@@ -118,7 +118,7 @@ func (a *Assistant) explainLeaves() []string {
 		{a.Parcels != nil, a.parcelServices() + " gets the tracking numbers of parcels to follow, and the postcode and country they go to if given. It keeps them there, also when a parcel is stopped or forgotten here. You get a parcel's name and state."},
 		{a.Trains != nil, "Transitous gets stations and times of trains."},
 		{a.Places != nil, "Photon, the map, gets names of places and towns to find, the towns of coming events if a home town is set, and the position of I'm here to about a kilometre. It gets the exact one only when the user taps Keep this spot."},
-		{a.Apple != nil, "Apple Maps is asked about the places in a guide, when the user imports one."},
+		{a.Apple != nil, "Apple Maps is asked about a place, or the places in a guide, when the user imports one."},
 		{a.Home != nil, "Home Assistant is only read."},
 		{len(links.Outside) > 0 || links.Calendars != nil, "The user's calendar services are read, and get the changes made there."},
 		{len(links.Documents) > 0, "Connected folders are listed over WebDAV. Names, sizes and dates of files go to the model when looked for; their contents are only read where the user switched that on. The text of PDF and plain text files that were added, downloaded or attached to mail can be read when asked; it is read on this machine, or by the user's parsing service if one is set up, which then gets the whole file and also reads office files and pictures; what you look at goes to the model. Only with the setting model_reads_files on, a file that cannot be read here is sent to the model whole, and secrets in it are not taken out. Files in a connected folder are only read where the user switched that on for it. A file can also be downloaded from an address the user wrote or a search gave, not after reading mail. A file added to the chat or downloaded is held in the folder for your own use, where it stays, or else in internal storage for a day, outside backups; you get its name, not its contents. Where the user allows it, such a file or a mail attachment can be saved in a folder after their tap; where the user gives more rights, files are also moved, renamed or deleted into a Trash folder, with full access without a tap and replacing files; forgetting does not remove a saved file."},

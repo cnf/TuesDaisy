@@ -151,7 +151,7 @@ func TestCalendarServices(t *testing.T) {
 	fake.ReadOnly = true
 	one.Ask, one.Access = "", "read"
 	o, s := show(one)
-	if !o.ReadOnly || s.Detail != "she cannot change it" {
+	if !o.ReadOnly || s.Detail != "Daisy cannot change it" {
 		t.Fatal(o, s)
 	}
 	o.Writable.(*google.Client).API = fake.URL

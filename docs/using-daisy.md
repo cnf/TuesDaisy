@@ -11,12 +11,12 @@ The bar at the top has:
 
 In the menu:
 
-- **Approvals**: what she asked to change
 - **Lists**: [things to do](#lists), to add and tick off yourself
 - **Places**: [where you want to go](#places), or have been
 - **Timers**: the next brief, reminders and checks
 - **Memory**: what she knows, her settings, and what each cleanup did
-- **Links**: every web page she opened, and the subject of every mail
+- **Logs**: under **Approvals** what Daisy asked to change, and under **Links** every web page she opened and the
+  subject of every mail
 - **Connections**: your [mail accounts](mail.md) and [calendars](calendars.md), to add, change or remove
 - **Services**: by kind, what is set up, whether it works, and how many requests went there,
   with links to the dashboards. What is not set up has links to how to do so and where to sign
@@ -183,8 +183,8 @@ one, and say why you want to go. If it is not on the map, enter it yourself.
 
 ### Import from Apple Maps
 
-In Apple Maps open one of your guides, tap **Share** and copy the link. Under **☰ Places** tap **Import from Apple Maps**
-and paste it. You see how many places are in it before anything is kept.
+In Apple Maps open a place or one of your guides, tap **Share** and copy the link. Under **☰ Places** tap **Import from
+Apple Maps** and paste it. A single place is kept at once. Of a guide you first see how many places are in it.
 
 - The name of the guide becomes a tag, so that you can filter by it. A place in several guides gets the tag of each.
 - Keep the page open until it is done. It takes a second or two per place. If it is broken off, import the guide again:
@@ -257,7 +257,7 @@ A [parcel](connections.md#parcels) is a box with a label. If you hide it, it sho
 A web page could talk the assistant into something, and nobody watches a check. So a
 change to notes or events that comes out of either is proposed first.
 
-- It shows in the chat and under **Approvals** with **Approve** and **Reject**. Only that
+- It shows in the chat and under **☰ Logs**, **Approvals**, with **Approve** and **Reject**. Only that
   tap counts: saying yes in the chat does nothing.
 - What you see is written by the program, not the model, and is exactly what is done.
 - If the note or event changed in the meantime, nothing is done. After 24 hours it

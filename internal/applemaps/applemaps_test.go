@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"tuesdaisy/internal/places"
 )
 
 type fake func(*http.Request) (int, string, string) // status, where to, body
@@ -72,6 +74,41 @@ func TestReadGuide(t *testing.T) {
 	}
 }
 
+func TestReadPlace(t *testing.T) {
+	c := New()
+	to := ""
+	c.Use(fake(func(r *http.Request) (int, string, string) {
+		if r.URL.Host != "maps.apple" {
+			t.Error("asked", r.URL)
+		}
+		return 301, to, ""
+	}))
+	pin := func(name, address string) Item {
+		return Item{Match: places.Match{Name: name, Address: address, Lat: 57.48, Lon: -4.23}}
+	}
+	for link, want := range map[string]Item{
+		"https://maps.apple.com/place?auid=" + big + "&name=x":                      {ID: big},
+		"https://maps.apple.com/place?place-id=IF149E70A3B3C4CB2":                   {ID: "IF149E70A3B3C4CB2"},
+		"https://maps.apple.com/place?coordinate=57.48,-4.23&name=My%20Bench":       pin("My Bench", ""),
+		"https://maps.apple.com/place?coordinate=57.48,-4.23&address=1%20Mill,Town": pin("1 Mill", "1 Mill,Town"),
+		"https://maps.apple.com/?ll=57.48,-4.23&q=Mill":                             pin("Mill", ""),
+		"https://maps.apple.com/place?coordinate=57.48,-4.23":                       pin("Dropped pin", ""),
+	} {
+		to = link
+		for _, text := range []string{link, "Look: https://maps.apple/p/abc"} {
+			g, err := c.ReadGuide(t.Context(), text)
+			if err != nil || !g.Single || g.Name != "" || len(g.Items) != 1 || g.Items[0] != want {
+				t.Error(link, g, err)
+			}
+		}
+	}
+	for _, rest := range []string{"place?place-id=my-location", "place?auid=x", "place?coordinate=NaN,1", "place?coordinate=91,1", "place?name=x", "directions?ll=1,2", ""} {
+		if g, err := c.ReadGuide(t.Context(), "https://maps.apple.com/"+rest); !errors.Is(err, ErrLink) {
+			t.Error(rest, g, err)
+		}
+	}
+}
+
 func FuzzDecode(f *testing.F) {
 	f.Add(base64.RawURLEncoding.EncodeToString([]byte(sample)))
 	f.Fuzz(func(_ *testing.T, text string) { _, _ = decode(text) })
@@ -96,6 +133,11 @@ func TestLook(t *testing.T) {
 		if got := strings.Join([]string{m.Name, m.Kind, m.Address, m.Area, m.Country}, "|"); err != nil || got != want || m.Lat != 39 || m.Lon != -92.29 {
 			t.Fatal(got, m, err)
 		}
+	}
+	// By its other ID, which is not what the page lists it under.
+	to = ""
+	if m, err := c.Look(t.Context(), "IF149E70A3B3C4CB2"); err != nil || m.Area != "Columbia" {
+		t.Fatal(m, err)
 	}
 	to = "https://evil.test/"
 	if _, err := c.Look(t.Context(), big); !errors.Is(err, ErrGone) {

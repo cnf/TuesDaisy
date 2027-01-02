@@ -1,9 +1,10 @@
-// Package applemaps reads guides that were shared from Apple Maps. The link holds
+// Package applemaps reads places and guides that were shared from Apple Maps. The link holds
 // the places: some in full, most as an ID that the public page of the place
 // explains. The page of the guide itself is not for programs, by its robots.txt.
 package applemaps
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -35,7 +36,7 @@ const (
 
 // Errors that the user can do something about.
 var (
-	ErrLink = errors.New("that is not a link to a guide of yours; in Apple Maps open the guide, tap Share and copy the link")
+	ErrLink = errors.New("that is not a link to a place or a guide of yours; in Apple Maps open it, tap Share and copy the link")
 	ErrGone = errors.New("this place is not known to Apple Maps any more")
 )
 
@@ -68,14 +69,54 @@ type Item struct {
 
 // Guide is what a link holds.
 type Guide struct {
-	Name  string `json:"name"`
-	Items []Item `json:"items"`
+	Name   string `json:"name"`
+	Items  []Item `json:"items"`
+	Single bool   `json:"single,omitempty"` // a place that was shared by itself
 }
 
 // Page is the address of a place at Apple Maps.
-func Page(id string) string { return "https://" + host + "/place?auid=" + id }
+func Page(id string) string {
+	if placeID.MatchString(id) {
+		return "https://" + host + "/place?place-id=" + id
+	}
+	return "https://" + host + "/place?auid=" + id
+}
 
-// ReadGuide takes the places out of a link. Only a short link is looked up, to see
+// placeID is the newer kind of ID. Words such as my-location are not places.
+var placeID = regexp.MustCompile(`^I[0-9A-F]{1,16}$`)
+
+func validID(id string) bool {
+	_, err := strconv.ParseUint(id, 10, 64)
+	return err == nil || placeID.MatchString(id)
+}
+
+// single takes one place out of a link. Without an ID the link itself has to say
+// what and where it is, as such pages are not for programs.
+func single(u *url.URL) (Item, bool) {
+	if p := strings.Trim(u.Path, "/"); u.Host != host || (p != "" && p != "place") {
+		return Item{}, false
+	}
+	q := u.Query()
+	for _, key := range []string{"auid", "place-id"} {
+		if id := q.Get(key); id != "" {
+			return Item{ID: id}, validID(id)
+		}
+	}
+	lat, lon, _ := strings.Cut(cmp.Or(q.Get("coordinate"), q.Get("ll")), ",")
+	var out Item
+	var err1, err2 error
+	out.Lat, err1 = strconv.ParseFloat(strings.TrimSpace(lat), 64)
+	out.Lon, err2 = strconv.ParseFloat(strings.TrimSpace(lon), 64)
+	if err1 != nil || err2 != nil || !(math.Abs(out.Lat) <= 90 && math.Abs(out.Lon) <= 180) {
+		return Item{}, false
+	}
+	out.Address = q.Get("address")
+	street, _, _ := strings.Cut(out.Address, ",")
+	out.Name = cmp.Or(strings.TrimSpace(q.Get("name")), strings.TrimSpace(q.Get("q")), strings.TrimSpace(street), "Dropped pin")
+	return out, true
+}
+
+// ReadGuide takes the places out of a link, to a guide or to one place. Only a short link is looked up, to see
 // where it leads.
 func (c *Client) ReadGuide(ctx context.Context, text string) (Guide, error) {
 	link := ""
@@ -95,6 +136,9 @@ func (c *Client) ReadGuide(ctx context.Context, text string) (Guide, error) {
 			if q.Get(key) != "" {
 				return decode(q.Get(key))
 			}
+		}
+		if one, ok := single(u); ok {
+			return Guide{Items: []Item{one}, Single: true}, nil
 		}
 		if !short(u.Host) {
 			return Guide{}, ErrLink
@@ -252,7 +296,7 @@ func (c *Client) Look(ctx context.Context, id string) (places.Match, error) {
 	if c == nil {
 		return places.Match{}, errors.New("reading Apple Maps is not set up")
 	}
-	if _, err := strconv.ParseUint(id, 10, 64); err != nil {
+	if !validID(id) {
 		return places.Match{}, ErrLink
 	}
 	c.mu.Lock()
@@ -344,7 +388,12 @@ func detail(data, id string, m *places.Match) {
 	if json.Unmarshal([]byte(data), &all) != nil {
 		return
 	}
-	for _, raw := range all.State.Places[id].Parts {
+	here, ok := all.State.Places[id]
+	if !ok && len(all.State.Places) == 1 {
+		for _, here = range all.State.Places { // under its other ID
+		}
+	}
+	for _, raw := range here.Parts {
 		var part struct {
 			Values []value `json:"value"`
 		}

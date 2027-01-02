@@ -96,6 +96,13 @@ function newServer() {
       return [200, { messages: s.messages, more: false, noted: [], timers: s.messages.slice(0, 1).map((m) => ({ id: "t1", status: "pending", text: "tea", at: m.at, created_at: m.at })), proposals: [], fill: 0.3, waiting, seen: s.seen }];
     }
     if (url === "api/todos") return [200, { todos: s.todos }];
+    if (url === "api/connections") return [200, { mail: [], documents: [], calendars: s.calendars }];
+    if (url === "api/connections/calendars/find") {
+      s.asked = JSON.parse(options.body);
+      return [200, { calendars: [{ name: "Family" }, { name: "Work" }] }];
+    }
+    if (url === "api/proposals") return [200, { proposals: s.proposals }];
+    if (url === "api/fetches") return [200, { fetches: s.fetches }];
     if (url === "api/services") return [200, { services: s.services }];
     if (url === "api/places") return [200, { places: s.places }];
     return [200, { choice: null, cards: s.cards || [] }];
@@ -236,6 +243,41 @@ async function services() {
   assert(order.every((at, i) => at >= 0 && (!i || at > order[i - 1])), `${order}: ${text}`);
 }
 
+// A second calendar of an account needs no password, and the first is not offered.
+async function sameAccount() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
+  server.calendars = [{ name: "family", type: "caldav", url: "https://caldav.icloud.com", user: "me@x.test", calendar: "Family", for: "us", access: "write", ask: "always" }];
+  const page = open(server, clock);
+  await page.wait();
+  page.el("connections").fire("click");
+  await page.wait();
+  const find = (node, text) => (node.tag === "button" && node.textContent === text ? node : node.children.map((kid) => find(kid, text)).find(Boolean));
+  find(page.el("hits"), "Add another from this account").fire("click");
+  await page.wait();
+  assert.deepEqual(server.asked, { name: "", type: "caldav", url: "https://caldav.icloud.com", user: "me@x.test", secret: "" });
+  const text = page.el("hits").textContent;
+  assert(text.includes("Now choose the calendar") && text.includes("Work") && !text.includes("Family"), text);
+}
+
+// Logs opens with the approvals, and has the links beside them.
+async function logs() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") }, at = "2026-12-31T10:00:00Z";
+  server.proposals = [{ id: "p1", status: "approved", text: "Add to family: dinner", decided_at: at, expires_at: at }];
+  server.fetches = [{ url: "https://x.test/", title: "A page", at, message: "look", message_id: "m0" }];
+  const page = open(server, clock);
+  await page.wait();
+  page.el("logs").fire("click");
+  await page.wait();
+  const hits = page.el("hits"), tab = (name) => hits.children[0].children.find((b) => b.textContent === name);
+  assert(hits.textContent.includes("dinner") && !hits.textContent.includes("A page"), hits.textContent);
+  assert.equal(tab("Approvals").getAttribute("aria-pressed"), "true");
+  tab("Links").fire("click");
+  await page.wait();
+  assert(hits.textContent.includes("A page") && !hits.textContent.includes("dinner"), hits.textContent);
+  assert.equal(tab("Links").getAttribute("aria-pressed"), "true");
+  assert.equal(page.el("status").textContent, "");
+}
+
 // Only a chat in which nothing was ever said has the line for who is new.
 async function newcomer() {
   const clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
@@ -260,6 +302,8 @@ process.on("unhandledRejection", (err) => { console.error(err); process.exit(1);
   await places();
   await parcel();
   await services();
+  await sameAccount();
+  await logs();
   await newcomer();
   console.log("Page: loads, makes room and shows lists, places, parcels and services as it should.");
 })();

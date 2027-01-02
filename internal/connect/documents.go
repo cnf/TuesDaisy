@@ -143,7 +143,7 @@ func entry(all []Folder, in Folder, change bool) (int, Folder, error) {
 // oneOwn reports an error if another folder is for her own use already.
 func oneOwn(all []Folder, in Folder) error {
 	if in.Own && slices.ContainsFunc(all, func(one Folder) bool { return one.Own && one.Name != in.Name }) {
-		return refuse(ErrThere, "there is a folder for her own use already")
+		return refuse(ErrThere, "there is a folder for Daisy's own use already")
 	}
 	return nil
 }

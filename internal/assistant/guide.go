@@ -50,7 +50,7 @@ func (a *Assistant) explainStart() []string {
 		"Ask you to remember something, correct it or forget it: 'remember that I am allergic to nuts'.",
 		"Reminders, and checks that you carry out later: 'remind me at five to call mum'.",
 		"Lists: 'put milk on groceries'. Also under Lists in the menu.",
-		"Places to go some day: 'if I am ever in Budapest, I want to see the baths'. Guides from Apple Maps can be imported under Places.",
+		"Places to go some day: 'if I am ever in Budapest, I want to see the baths'. Places and guides from Apple Maps can be imported under Places.",
 		"A morning brief every day, at a time they choose, or not at all.",
 		"Change your tone: 'less teasing'.",
 	}

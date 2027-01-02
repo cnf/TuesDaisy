@@ -186,10 +186,16 @@ func (m *Manager) Calendars() []ShownCalendar {
 	return out
 }
 
-// withSecret fills in what is kept, if it stays with the same server and user.
+// withSecret fills in what is kept, if it stays with the same server and user. For
+// CalDAV that can be from another calendar of the same account.
 func withSecret(all []Calendar, in Calendar) Calendar {
 	for _, one := range all {
 		if in.Secret == "" && one.Name == in.Name && one.Type == in.Type && one.URL == in.URL && one.User == in.User {
+			in.Secret = one.Secret
+		}
+	}
+	for _, one := range all {
+		if in.Secret == "" && in.Type == config.CalDAV && one.Type == in.Type && one.URL == in.URL && one.User == in.User {
 			in.Secret = one.Secret
 		}
 	}
@@ -272,7 +278,7 @@ func (m *Manager) AddCalendar(ctx context.Context, in Calendar) error {
 	if hasCalendar(all.Calendars, in.Name) {
 		return refuse(ErrThere, "there is a calendar %q already", in.Name)
 	}
-	in, p, err := m.triedCalendar(ctx, all.Calendars, in)
+	in, p, err := m.triedCalendar(ctx, all.Calendars, withSecret(all.Calendars, in))
 	if err != nil {
 		return err
 	}

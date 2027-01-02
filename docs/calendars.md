@@ -38,6 +38,8 @@ read. What the choices mean is under [When a change needs your tap](#when-a-chan
 - **It works at once,** and is only kept if the calendar could be read.
 - **Passwords, links and keys** are kept [encrypted](configuration.md#the-key-file) and never shown again.
 - **Removing one** calls off what waits for your tap there. The events themselves stay where they are.
+- **Another calendar of the same account,** such as a second one in iCloud: tap **Add another from this account** at
+  the first. It needs no password again. If that password changes later, change it at each of them.
 - **Several calendars** each have a name and what belongs in them. Events cannot move from one to another. If one
   cannot be read, the rest still work.
 
@@ -49,7 +51,7 @@ For a calendar that she may change, you choose:
 
 - **Every change waits for your tap.** Keep it at this for a calendar where others can add events: a title could
   try to talk her into something.
-- **Not for what you ask in the chat.** A change is made at once in a reply to you, and listed under **Approvals**.
+- **Not for what you ask in the chat.** A change is made at once in a reply to you, and listed under **☰ Logs**, **Approvals**.
   After reading the web, or in a check, it still waits for your tap. If the calendar cannot be reached, it is left
   there for you to approve.
 - **Not if a check finds that you asked for exactly that.** This is in between. Before each change a second model
@@ -117,7 +119,8 @@ Daisy can write to a calendar in iCloud.
 1. Your Apple Account needs two-factor authentication. On
    [account.apple.com](https://account.apple.com/), under **Sign-In and Security**, make an
    **app-specific password**, and enter it under **☰ Connections**.
-2. The address is the one you sign in to Apple with.
+2. The email address is that of your **Apple Account**: the one you sign in to your iPhone or account.apple.com with.
+   It need not end in `icloud.com`. On an iPhone it is under your name at the top of **Settings**.
 3. Tap **Connect** and pick the calendar. If you rename it in the Calendar app, pick it here again.
 
 - **The password opens more than this calendar:** Apple uses such passwords for mail and
@@ -125,10 +128,10 @@ Daisy can write to a calendar in iCloud.
   own password. To take it back, revoke it on the same page. Changing your Apple password
   revokes it too.
 - **Events that repeat or have guests** are shown, but only you can change them.
-- **If you share the calendar,** the others see her changes, and Apple may notify them. Let
+- **If you share the calendar,** the others see Daisy's changes, and Apple may notify them. Let
   every change wait for your tap there.
-- If the event changed after she proposed something, nothing is done.
-- She sees it from a month back to 400 days ahead.
+- If the event changed after Daisy proposed something, nothing is done.
+- Daisy sees it from a month back to 400 days ahead.
 
 Other CalDAV servers may work the same way, with their own address. It has to start with
 `https://`.

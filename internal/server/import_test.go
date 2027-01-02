@@ -19,6 +19,7 @@ func TestImport(t *testing.T) {
 	}{
 		{"/api/places/guide", link, 200, `"name":"Trip"`},
 		{"/api/places/guide", `{"link":"https://example.org/"}`, 400, "Share"},
+		{"/api/places/guide", `{"link":"https://maps.apple.com/place?coordinate=1,2&name=Mill"}`, 200, `"single":true`},
 		{"/api/places/guide", `x`, 400, ""},
 		{"/api/places/import", `{"guide":"Trip","item":{"name":"Mill","lat":0,"lon":0}}`, 200, `"added":true`},
 		{"/api/places/import", `{"guide":"Trip","item":{"name":""}}`, 400, "name"},

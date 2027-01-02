@@ -341,7 +341,7 @@ function shownAs(m, at) {
   if (!m.role) return [aside(`Remembered: ${m.text}`)];
   const li = bubble(m, label(clock(at), m));
   if (m.id === waiting.unanswered && pending !== m.id) {
-    li.append(failedNote(waiting.started ? "No reply, but she had started on it" : "No reply", ["Retry", () => answerAgain(m.id)]));
+    li.append(failedNote(waiting.started ? "No reply, but Daisy had started on it" : "No reply", ["Retry", () => answerAgain(m.id)]));
   }
   if (!m.list) return [li];
   // While it is kept above the message box, it is not here as well.
@@ -1128,7 +1128,7 @@ async function refresh(options) {
   }
   const open = proposals.filter((p) => p.status === "pending").length;
   const badge = () => (open ? [make("span", "badge", String(open))] : []);
-  $("approvals").replaceChildren("Approvals", ...badge());
+  $("logs").replaceChildren("Logs", ...badge());
   $("menu").replaceChildren("☰", ...badge()); // what waits for a tap shows with the menu closed
   $("menu").setAttribute("aria-label", open ? `Menu, approvals waiting: ${open}` : "Menu");
   const ahead = timers.filter((t) => t.status === "pending").length;
@@ -1186,7 +1186,7 @@ async function exchange(what, path, content) {
   await refresh({ stick: true }).catch(() => draw({ stick: true }));
   if (waiting.answering && line) {
     dropped = true;
-    statusLine.textContent = "The connection dropped. She is still answering.";
+    statusLine.textContent = "The connection dropped. Daisy is still answering.";
   }
 }
 
@@ -1288,18 +1288,28 @@ function fetched(f) {
   return li;
 }
 
-$("links").addEventListener("click", async () => {
+// logTabs switches between the two logs.
+function logTabs(current) {
+  const tabs = [["Approvals", showProposals], ["Links", showLinks]].map(([name, show]) => {
+    const tab = button(name, show, name === current ? "approve" : "");
+    tab.setAttribute("aria-pressed", String(name === current));
+    return tab;
+  });
+  return make("li", "add choice", ...tabs);
+}
+
+async function showLinks() {
   try {
     $("notify").hidden = true;
     const { fetches } = await api("api/fetches");
     $("found").textContent = fetches.length ? "Pages and mails opened, newest first" : "Nothing opened yet";
-    $("hits").replaceChildren(...fetches.map(fetched));
+    $("hits").replaceChildren(logTabs("Links"), ...fetches.map(fetched));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {
     statusLine.textContent = err.message;
   }
-});
+}
 
 function timerItem(t) {
   const li = document.createElement("li");
@@ -1477,7 +1487,7 @@ async function showProposals() {
     const { proposals: all } = await api("api/proposals");
     $("notify").hidden = true;
     $("found").textContent = all.length ? "What Daisy asked to change, newest first" : "Daisy has not asked for anything yet";
-    $("hits").replaceChildren(...all.map(proposalItem));
+    $("hits").replaceChildren(logTabs("Approvals"), ...all.map(proposalItem));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {
@@ -1485,7 +1495,7 @@ async function showProposals() {
   }
 }
 
-$("approvals").addEventListener("click", showProposals);
+$("logs").addEventListener("click", showProposals);
 
 // serviceState says how a service is doing, and whether that is bad news.
 function serviceState(s) {
@@ -1880,8 +1890,8 @@ async function importOne(guide, item) {
 
 // failedItem says which place it was, by a link if the guide has no name for it.
 function failedItem({ item, why, at }) {
-  const name = item.name || `Place ${at} in the guide`;
-  const li = make("li", "", item.id ? outside(name, `https://maps.apple.com/place?auid=${item.id}`) : make("span", "", name), " ");
+  const name = item.name || `Place ${at} in the link`;
+  const li = make("li", "", item.id ? outside(name, `https://maps.apple.com/place?${item.id.startsWith("I") ? "place-id" : "auid"}=${item.id}`) : make("span", "", name), " ");
   li.append(make("span", "state bad", why));
   return li;
 }
@@ -1891,7 +1901,7 @@ function failedItem({ item, why, at }) {
 async function runImport(li, guide, items) {
   const note = make("span", ""), failed = [];
   let added = 0, there = 0, stop = false, inRow = 0;
-  li.replaceChildren(make("b", "", guide.name), note, button("Stop", () => { stop = true; }));
+  li.replaceChildren(make("b", "", guide.name || "From Apple Maps"), note, button("Stop", () => { stop = true; }));
   for (const [i, item] of items.entries()) {
     if (stop || !li.isConnected) break;
     note.textContent = `${i + 1} of ${items.length}\u2026 Keep this page open.`;
@@ -1910,15 +1920,15 @@ async function runImport(li, guide, items) {
   const rest = failed.map((f) => f.item).concat(items.slice(items.length - left));
   const row = make("div", "choice", button("Show places", () => showPlaces(), "approve"));
   if (rest.length) row.append(button("Try the rest again", () => runImport(li, guide, rest)));
-  li.replaceChildren(make("b", "", guide.name), note, ...(failed.length ? [make("ol", "closed", ...failed.map(failedItem))] : []), row);
+  li.replaceChildren(make("b", "", guide.name || "From Apple Maps"), note, ...(failed.length ? [make("ol", "closed", ...failed.map(failedItem))] : []), row);
 }
 
-// guideItem imports a guide of Apple Maps from its link.
+// guideItem imports a place or a guide of Apple Maps from its link.
 function guideItem() {
   const li = make("li", ""), start = button("Import from Apple Maps", () => {
     const link = textField("", "url"), send = make("button", "approve", "Read"), note = make("span", "state bad");
-    link.placeholder = "Link to a guide";
-    link.setAttribute("aria-label", "Link to a guide");
+    link.placeholder = "Link to a place or guide";
+    link.setAttribute("aria-label", "Link to a place or guide");
     note.hidden = true;
     const form = make("form", "connect adder", link, send, button("Cancel", () => { li.className = ""; li.replaceChildren(start); }));
     form.noValidate = true; // it can be text with a link in it
@@ -1928,6 +1938,7 @@ function guideItem() {
       note.hidden = true;
       try {
         const guide = await sendJSON("api/places/guide", "POST", { link: link.value });
+        if (guide.single) return await runImport(li, { ...guide, name: "" }, guide.items);
         const slow = guide.items.filter((i) => i.id).length;
         li.replaceChildren(make("b", "", guide.name || "Guide"), make("span", "", `${guide.items.length} places. This takes about ${Math.max(1, Math.ceil(slow / 30))} min.`),
           make("div", "choice", button("Import", () => runImport(li, guide, guide.items), "approve"), button("Cancel", () => showPlaces())));
@@ -1938,7 +1949,7 @@ function guideItem() {
       }
     });
     li.className = "fetched";
-    li.replaceChildren(make("span", "address", "In Apple Maps open a guide, tap Share and copy the link."), form, note);
+    li.replaceChildren(make("span", "address", "In Apple Maps open a place or a guide, tap Share and copy the link."), form, note);
     link.focus();
   });
   li.append(start);
@@ -2058,7 +2069,7 @@ $("places").addEventListener("click", () => { placeFilter = ""; showPlaces(); })
 // never comes back.
 const PROVIDERS = {
   gmail: { name: "Gmail", server: "imap.gmail.com", hint: "Needs an app password, for which 2-Step Verification must be on.", link: "https://myaccount.google.com/apppasswords" },
-  icloud: { name: "iCloud", server: "imap.mail.me.com", hint: "Needs an app-specific password, under Sign-In and Security.", link: "https://account.apple.com/" },
+  icloud: { name: "iCloud", server: "imap.mail.me.com", hint: "The email address is your iCloud Mail one, such as name@icloud.com, even if you sign in to Apple with another. The password is an app-specific one: make it under Sign-In and Security.", link: "https://account.apple.com/" },
   zoho: { name: "Zoho", server: "imap.zoho.com", ask: true, hint: "Turn on IMAP Access in the mail settings, which also show the right server. With two-factor authentication on, make an application-specific password." },
   other: { name: "Other", server: "", ask: true, hint: "Any provider with IMAP. Many want an app password." },
 };
@@ -2137,7 +2148,7 @@ function signIn(old) {
   show();
   if (old) password.placeholder = "unchanged";
   return {
-    rows: [field("Provider", kind), where, field("Address", user), field("Password", password), hint],
+    rows: [field("Provider", kind), where, field("Email address", user), field("Password", password), hint],
     values: () => ({ server: server.value.trim(), user: user.value.trim(), password: password.value }),
   };
 }
@@ -2147,15 +2158,15 @@ function allowed(old, folders) {
   const chosen = old?.folders || ["INBOX"];
   const boxes = [...new Set([...chosen, ...folders])].map((name) => ({ name, ...tick(name, chosen.includes(name)) }));
   const use = textField(old?.for || ""), check = pickOne(CHECKS, old?.check || "asked");
-  const write = tick("She may sort mail and write drafts. She can never send or delete.", old?.access === "write");
+  const write = tick("Daisy may sort mail and write drafts, but can never send or delete.", old?.access === "write");
   const free = tick("Adding a label that exists needs no tap. All the rest always does.", Boolean(old?.ask) && old.ask !== "always");
   const show = () => (free.row.hidden = !write.box.checked);
   write.box.addEventListener("change", show);
   show();
   use.placeholder = "such as: my personal mail";
   return {
-    rows: [make("div", "field", make("span", "", "Folders she may open, at most 10"), make("div", "folders", ...boxes.map((b) => b.row))),
-      field("What it is for", use), field("When she looks", check), write.row, free.row],
+    rows: [make("div", "field", make("span", "", "Folders Daisy may open, at most 10"), make("div", "folders", ...boxes.map((b) => b.row))),
+      field("What it is for", use), field("When Daisy looks", check), write.row, free.row],
     values: () => ({
       folders: boxes.filter((b) => b.box.checked).map((b) => b.name), for: use.value, check: check.value, access: write.box.checked ? "write" : "read",
       ask: !write.box.checked ? "" : free.box.checked ? (old?.ask === "never" ? "never" : "smart") : "always",
@@ -2184,7 +2195,7 @@ function mailForm(old) {
   const connect = () => busy(form, note, "Connecting\u2026", async () => {
     const { folders } = await sendJSON("api/connections/folders", "POST", { name: old?.name || "", ...login.values() });
     show(folders);
-    note.textContent = "It works. Now say what she may do.";
+    note.textContent = "It works. Now say what Daisy may do.";
   });
   if (old) show([]);
   form.append(...(old ? [] : [field("Name, in small letters", name)]), ...login.rows, make("div", "choice", button(old ? "Connect again, to see all folders" : "Connect", connect), button("Cancel", () => showConnections())), note, rest);
@@ -2193,7 +2204,7 @@ function mailForm(old) {
 
 // Kinds of calendar. Those with a url are CalDAV.
 const CALENDARS = {
-  apple: { name: "Apple (iCloud)", type: "caldav", url: "https://caldav.icloud.com", hint: "Needs an app-specific password, under Sign-In and Security.", link: "https://account.apple.com/" },
+  apple: { name: "Apple (iCloud)", type: "caldav", url: "https://caldav.icloud.com", hint: "The email address is the one you sign in to your iPhone or account.apple.com with. It need not end in icloud.com. The password is an app-specific one, not your usual one: make it under Sign-In and Security.", link: "https://account.apple.com/" },
   caldav: { name: "Other CalDAV server", type: "caldav", url: "", hint: "The address starts with https://. Many servers want an app password." },
   ics: { name: "Link (.ics), read only", type: "ics", hint: "In Google Calendar it is called the secret address in iCal format. TripIt has one too. Whoever has the link can read the calendar." },
   google: { name: "Google, also to write", type: "google", hint: "Needs a service account that the calendar is shared with. The steps are in the docs, under Calendars." },
@@ -2205,18 +2216,21 @@ function calendarKind(c) {
   return c.url === CALENDARS.apple.url ? "apple" : "caldav";
 }
 
-// calendarPlace is the part of the form that says where the calendar is.
-function calendarPlace(old, changed) {
-  const kind = pickOne(Object.fromEntries(Object.entries(CALENDARS).map(([key, c]) => [key, c.name])), old ? calendarKind(old) : "apple");
-  const url = textField(old?.url || "", "url"), user = textField(old?.user || "", "email"), password = textField("", "password");
+// calendarPlace is the part of the form that says where the calendar is. An account
+// is one that is connected already, for another of its calendars.
+function calendarPlace(old, changed, account) {
+  const from = old || account;
+  const kind = pickOne(Object.fromEntries(Object.entries(CALENDARS).map(([key, c]) => [key, c.name])), from ? calendarKind(from) : "apple");
+  const url = textField(from?.url || "", "url"), user = textField(from?.user || "", "email"), password = textField("", "password");
   const link = textField("", "password"), id = textField(old?.id || ""), key = make("textarea", "");
   key.rows = 3;
   key.spellcheck = false;
   key.placeholder = old ? "unchanged" : "the whole text of the JSON file";
   if (old) password.placeholder = link.placeholder = "unchanged";
+  if (account) password.placeholder = "the same as before";
   const hint = make("div", "address"), rows = make("div", "rest");
   const parts = {
-    caldav: () => [...(kind.value === "apple" ? [] : [field("Server", url)]), field("Address you sign in with", user), field("Password", password)],
+    caldav: () => [...(kind.value === "apple" ? [] : [field("Server", url)]), field(kind.value === "apple" ? "Email address of your Apple Account" : "User name or email address there", user), field(kind.value === "apple" ? "App-specific password" : "Password", password)],
     ics: () => [field("Link", link)],
     google: () => [field("Calendar ID", id), field("Key of the service account", key)],
   };
@@ -2245,7 +2259,7 @@ function calendarPlace(old, changed) {
 function calendarRules(type, old, found) {
   const names = [...new Set([...(old?.calendar ? [old.calendar] : []), ...found.map((c) => c.name)])];
   const which = pickOne(Object.fromEntries(names.map((name) => [name, name])), old?.calendar || names[0]);
-  const use = textField(old?.for || ""), write = tick("She may add, change and remove events", old ? old.access === "write" : false);
+  const use = textField(old?.for || ""), write = tick("Daisy may add, change and remove events", old ? old.access === "write" : false);
   const ask = pickOne(ASKS, old?.ask || "always"), asks = field("When that needs my tap", ask);
   const show = () => {
     const fixed = type === "ics" || Boolean(found.find((c) => c.name === which.value)?.read_only);
@@ -2267,8 +2281,9 @@ function calendarRules(type, old, found) {
   };
 }
 
-// calendarForm adds a calendar, or changes one.
-function calendarForm(old) {
+// calendarForm adds a calendar, or changes one. With an account it adds another from
+// there, and leaves out those that are taken.
+function calendarForm(old, account, taken = []) {
   const form = make("fieldset", "connect"), note = make("div", "address"), rest = make("div", "rest"), first = make("div", "choice");
   note.setAttribute("role", "status");
   const name = textField(old?.name || "");
@@ -2287,7 +2302,10 @@ function calendarForm(old) {
   const connect = () => busy(form, note, "Connecting\u2026", async () => {
     const { calendars } = await sendJSON("api/connections/calendars/find", "POST", { name: old?.name || "", ...place.values() });
     if (!calendars.length) throw new Error("There are no calendars in this account.");
-    show(calendars);
+    const same = account && place.values().url === account.url && place.values().user === account.user;
+    const free = calendars.filter((c) => !same || !taken.includes(c.name));
+    if (!free.length) throw new Error("All calendars of this account are connected already.");
+    show(free);
     note.textContent = "It works. Now choose the calendar.";
   });
   // Only CalDAV has to be asked first which calendars there are.
@@ -2299,9 +2317,10 @@ function calendarForm(old) {
     rest.replaceChildren();
     if (old || !asks) show([]);
   };
-  const place = calendarPlace(old, start);
+  const place = calendarPlace(old, start, account);
   start();
   form.append(...(old ? [] : [field("Name, in small letters", name)]), ...place.rows, first, note, rest);
+  if (account) connect();
   return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a calendar"), form);
 }
 
@@ -2319,8 +2338,8 @@ function folderForm(old) {
   const name = textField(old?.name || ""), url = textField(old?.url || "", "url");
   const user = textField(old?.user || ""), password = textField("", "password"), use = textField(old?.for || "");
   const access = pickOne(ACCESS, old?.access || "read");
-  const read = tick("She may read what is in the files. The text she reads goes to the model.", Boolean(old?.read));
-  const own = tick("This folder is for her own use, with full access: files you add to the chat are put here.", Boolean(old?.own));
+  const read = tick("Daisy may read what is in the files. The text goes to the model.", Boolean(old?.read));
+  const own = tick("This folder is for Daisy's own use, with full access: files you add to the chat are put here.", Boolean(old?.own));
   name.placeholder = "such as: papers";
   url.placeholder = "https://nas.example:5006/documents";
   if (old) password.placeholder = "unchanged";
@@ -2330,14 +2349,14 @@ function folderForm(old) {
     await showConnections(old ? `${old.name} is changed.` : `${body.name} is connected.`);
   });
   form.append(...(old ? [] : [field("Name, in small letters", name)]), field("WebDAV address of the folder", url), field("User", user),
-    field("Password", password), field("What is in it (optional)", use), field("What she may do", access), read.row, own.row,
+    field("Password", password), field("What is in it (optional)", use), field("What Daisy may do", access), read.row, own.row,
     make("div", "address", "A user that only reaches this folder is safest."),
     make("div", "choice", button("Save", save, "approve"), button("Cancel", () => showConnections())), note);
   return make("li", "fetched", make("b", "", old ? `Change ${old.name}` : "Add a folder"), form);
 }
 
 function folderItem(f) {
-  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.own ? "for her own use" : ACCESS[f.access || "read"] + (f.read ? ", and read them" : "")], folderForm);
+  return connectionItem(f, "documents", `Folder ${f.name}`, [[f.user, f.url, f.for].filter(Boolean).join(" \u00b7 "), f.own ? "for Daisy's own use" : ACCESS[f.access || "read"] + (f.read ? ", and read them" : "")], folderForm);
 }
 
 function showForm(form) {
@@ -2345,8 +2364,9 @@ function showForm(form) {
   $("hits").replaceChildren(form);
 }
 
-// connectionItem lists an account. The about lines say what it is.
-function connectionItem(m, kind, title, about, form) {
+// connectionItem lists an account. The about lines say what it is, and more are
+// buttons besides the usual ones.
+function connectionItem(m, kind, title, about, form, ...more) {
   const logo = { mail: () => mailLogo(m.server), calendars: () => calendarLogo(m), documents: () => "" }[kind]();
   const note = make("div", "address"), box = make("fieldset", "connect");
   const act = (text, run) => () => busy(box, note, text, run);
@@ -2356,10 +2376,10 @@ function connectionItem(m, kind, title, about, form) {
     row.replaceChildren(make("span", "", "Forget how to get in, and disconnect?"), button("Remove", act("Removing\u2026", async () => {
       await api(path, { method: "DELETE" });
       await showConnections(`${m.name} is removed.`);
-    })), button("Cancel", () => row.replaceChildren(change, remove)));
+    })), button("Cancel", () => row.replaceChildren(change, ...more, remove)));
   });
   const change = button("Change", () => showForm(form(m)));
-  row.append(change, remove);
+  row.append(change, ...more, remove);
   box.append(row, note);
   const li = make("li", "fetched", titled({ mail: "mail", calendars: "calendar", documents: "page" }[kind], title, logo), ...about.map((line) => make("span", "address", line)));
   if (m.problem) li.append(make("div", "", make("span", "state bad", m.problem)));
@@ -2370,15 +2390,17 @@ function connectionItem(m, kind, title, about, form) {
 const toYou = (text) => text.replaceAll(" I ", " you ").replace("tell me", "tells you").replace("my tap", "your tap");
 
 function mailItem(m) {
-  const may = m.access === "write" ? "she can sort and write drafts" : "she can only read";
+  const may = m.access === "write" ? "Daisy can sort and write drafts" : "Daisy can only read";
   return connectionItem(m, "mail", `Mail ${m.name}`, [[m.user, m.server, m.for].filter(Boolean).join(" \u00b7 "),
     `${m.folders.join(", ")} \u00b7 ${may} \u00b7 looks ${toYou(CHECKS[m.check])}`], mailForm);
 }
 
-function calendarItem(c) {
+function calendarItem(c, _, all) {
+  const taken = all.filter((o) => o.type === c.type && o.url === c.url && o.user === c.user).map((o) => o.calendar);
+  const more = c.type === "caldav" ? [button("Add another from this account", () => showForm(calendarForm(null, c, taken)))] : [];
   const where = { caldav: [c.calendar, c.user, c.url], ics: ["link"], google: ["Google", c.id] }[c.type] || [];
-  const may = c.access === "write" ? `she can change it; ${toYou(ASKS[c.ask])}` : "she can only read";
-  return connectionItem(c, "calendars", `Calendar ${c.name}`, [[...where, c.for].filter(Boolean).join(" \u00b7 "), may], calendarForm);
+  const may = c.access === "write" ? `Daisy can change it; ${toYou(ASKS[c.ask])}` : "Daisy can only read";
+  return connectionItem(c, "calendars", `Calendar ${c.name}`, [[...where, c.for].filter(Boolean).join(" \u00b7 "), may], calendarForm, ...more);
 }
 
 function lockedItem(problem) {

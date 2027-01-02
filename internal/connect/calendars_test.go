@@ -84,6 +84,34 @@ func TestCalDAVCalendar(t *testing.T) {
 	}
 }
 
+// A second calendar of an account needs no password, but another account does.
+func TestSameAccount(t *testing.T) {
+	m, _ := setup(t)
+	f, _ := caldavtest.New(t, "x")
+	in := family(f)
+	if err := m.AddCalendar(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	in.Name, in.Calendar, in.Access, in.Ask, in.Secret = "days-off", "Holidays", "read", "", ""
+	other, link := in, in
+	other.User = "someone@else.test"
+	link.Type = "ics"
+	for _, one := range []Calendar{other, link} {
+		if err := m.AddCalendar(t.Context(), one); !errors.Is(err, ErrInput) {
+			t.Error(one.Type, err)
+		}
+	}
+	if found, err := m.Find(t.Context(), in); err != nil || len(found) != 2 {
+		t.Fatal(found, err)
+	}
+	if err := m.AddCalendar(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	if n := again(m); len(n.Calendars()) != 2 || len(n.Assistant.Connected().Outside) != 2 {
+		t.Fatal("not both there after a restart:", n.Calendars())
+	}
+}
+
 func TestCalendarThatDoesNotWork(t *testing.T) {
 	m, _ := setup(t)
 	f, _ := caldavtest.New(t, "x")

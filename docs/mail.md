@@ -6,7 +6,7 @@ anything: the program has no code for it. It works with Gmail, Zoho, iCloud and 
 
 ## Set it up
 
-Open **☰ Connections** and tap **Add mail**. Pick your provider, enter your address and an
+Open **☰ Connections** and tap **Add mail**. Pick your provider, enter your email address and an
 [app password](#passwords), and tap **Connect**. Daisy signs in and shows your folders. Then choose:
 
 - **Folders:** the only ones she opens.
@@ -30,7 +30,8 @@ Most providers want an **app password**, made for one program:
 - **Zoho:** turn on **IMAP Access** in the settings of the mail account, which also show the right
   server: `imap.zoho.com`, `imappro.zoho.com` or one for your region. With two-factor
   authentication on, make an application-specific password. New free accounts have no IMAP.
-- **iCloud:** the server is `imap.mail.me.com`. Make an
+- **iCloud:** the server is `imap.mail.me.com`. The email address is your iCloud Mail one, such as `name@icloud.com`,
+  even if you sign in to Apple with another. Make an
   [app-specific password](calendars.md#an-apple-calendar) as for a calendar.
 
 Such a password opens the **whole mailbox**, and may be able to send. That Daisy keeps to
@@ -79,12 +80,12 @@ mark it as read or unread. Ask "label these as Receipts" or "archive the newslet
 
 - **Every change waits for your tap,** and shows each mail it is about. One tap does up to 30.
 - **Labels without a tap:** if you allow that too, adding a label that you already have is done at
-  once and listed under **Approvals**, also when she looks at mail on her own.
+  once and listed under **☰ Logs**, **Approvals**, also when she looks at mail on her own.
   All the rest still waits, as she has to read mail to sort it, and a mail could give her orders.
 - **Trash, spam and the service's other own folders** are out of bounds, both ways.
 - **Labels** work at Gmail only. Elsewhere a mail is in one folder, so she can move it.
 - **To take a label off,** its folder must be one that she may open.
-- **To undo** something, look under **Approvals** for what was done and where the mail came from.
+- **To undo** something, look under **☰ Logs**, **Approvals**, for what was done and where the mail came from.
 
 ## Let her write drafts
 
@@ -120,4 +121,4 @@ until your next message:
 - **Your tap** is needed for every change to notes and calendars, whatever you chose there.
 
 What she reads goes to **your model's provider**. The mail itself is not kept, but her answers about
-it are in the log, and what a draft quotes stays under **Approvals**. **Links** lists the subject and folder of each mail she opened.
+it are in the log, and what a draft quotes stays under **Approvals**. **Links**, also under **☰ Logs**, lists the subject and folder of each mail she opened.
