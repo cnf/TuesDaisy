@@ -1128,7 +1128,7 @@ async function refresh(options) {
   }
   const open = proposals.filter((p) => p.status === "pending").length;
   const badge = () => (open ? [make("span", "badge", String(open))] : []);
-  $("approvals").replaceChildren("Approvals", ...badge());
+  $("logs").replaceChildren("Logs", ...badge());
   $("menu").replaceChildren("☰", ...badge()); // what waits for a tap shows with the menu closed
   $("menu").setAttribute("aria-label", open ? `Menu, approvals waiting: ${open}` : "Menu");
   const ahead = timers.filter((t) => t.status === "pending").length;
@@ -1288,18 +1288,28 @@ function fetched(f) {
   return li;
 }
 
-$("links").addEventListener("click", async () => {
+// logTabs switches between the two logs.
+function logTabs(current) {
+  const tabs = [["Approvals", showProposals], ["Links", showLinks]].map(([name, show]) => {
+    const tab = button(name, show, name === current ? "approve" : "");
+    tab.setAttribute("aria-pressed", String(name === current));
+    return tab;
+  });
+  return make("li", "add choice", ...tabs);
+}
+
+async function showLinks() {
   try {
     $("notify").hidden = true;
     const { fetches } = await api("api/fetches");
     $("found").textContent = fetches.length ? "Pages and mails opened, newest first" : "Nothing opened yet";
-    $("hits").replaceChildren(...fetches.map(fetched));
+    $("hits").replaceChildren(logTabs("Links"), ...fetches.map(fetched));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {
     statusLine.textContent = err.message;
   }
-});
+}
 
 function timerItem(t) {
   const li = document.createElement("li");
@@ -1477,7 +1487,7 @@ async function showProposals() {
     const { proposals: all } = await api("api/proposals");
     $("notify").hidden = true;
     $("found").textContent = all.length ? "What Daisy asked to change, newest first" : "Daisy has not asked for anything yet";
-    $("hits").replaceChildren(...all.map(proposalItem));
+    $("hits").replaceChildren(logTabs("Approvals"), ...all.map(proposalItem));
     scroller.hidden = true;
     $("results").hidden = false;
   } catch (err) {
@@ -1485,7 +1495,7 @@ async function showProposals() {
   }
 }
 
-$("approvals").addEventListener("click", showProposals);
+$("logs").addEventListener("click", showProposals);
 
 // serviceState says how a service is doing, and whether that is bad news.
 function serviceState(s) {

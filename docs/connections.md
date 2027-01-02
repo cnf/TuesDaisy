@@ -12,7 +12,7 @@ All are optional.
 - **Firecrawl** reads more pages. Set `TUESDAISY_FIRECRAWL_URL` and it is used instead. What
   it can reach on your network is then up to Firecrawl.
 
-**Links** lists every page she opened, with the message
+**Links**, under **☰ Logs**, lists every page she opened, with the message
 that led to it.
 
 She opens only addresses that you wrote, search results, and pages she opened before. That
@@ -63,7 +63,7 @@ Only `key_env` is required; the rest shows what you get without it.
 - **It stays** while you talk about it. Tap **×** to put it back in the chat. Daisy can do so when you are
   done, and a new list or a new day does too.
 
-**Links** lists each request and its credits.
+**Links**, under **☰ Logs**, lists each request and its credits.
 
 ## Flights
 

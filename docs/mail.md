@@ -79,12 +79,12 @@ mark it as read or unread. Ask "label these as Receipts" or "archive the newslet
 
 - **Every change waits for your tap,** and shows each mail it is about. One tap does up to 30.
 - **Labels without a tap:** if you allow that too, adding a label that you already have is done at
-  once and listed under **Approvals**, also when she looks at mail on her own.
+  once and listed under **☰ Logs**, **Approvals**, also when she looks at mail on her own.
   All the rest still waits, as she has to read mail to sort it, and a mail could give her orders.
 - **Trash, spam and the service's other own folders** are out of bounds, both ways.
 - **Labels** work at Gmail only. Elsewhere a mail is in one folder, so she can move it.
 - **To take a label off,** its folder must be one that she may open.
-- **To undo** something, look under **Approvals** for what was done and where the mail came from.
+- **To undo** something, look under **☰ Logs**, **Approvals**, for what was done and where the mail came from.
 
 ## Let her write drafts
 
@@ -120,4 +120,4 @@ until your next message:
 - **Your tap** is needed for every change to notes and calendars, whatever you chose there.
 
 What she reads goes to **your model's provider**. The mail itself is not kept, but her answers about
-it are in the log, and what a draft quotes stays under **Approvals**. **Links** lists the subject and folder of each mail she opened.
+it are in the log, and what a draft quotes stays under **Approvals**. **Links**, also under **☰ Logs**, lists the subject and folder of each mail she opened.

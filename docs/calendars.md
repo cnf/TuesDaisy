@@ -51,7 +51,7 @@ For a calendar that she may change, you choose:
 
 - **Every change waits for your tap.** Keep it at this for a calendar where others can add events: a title could
   try to talk her into something.
-- **Not for what you ask in the chat.** A change is made at once in a reply to you, and listed under **Approvals**.
+- **Not for what you ask in the chat.** A change is made at once in a reply to you, and listed under **☰ Logs**, **Approvals**.
   After reading the web, or in a check, it still waits for your tap. If the calendar cannot be reached, it is left
   there for you to approve.
 - **Not if a check finds that you asked for exactly that.** This is in between. Before each change a second model

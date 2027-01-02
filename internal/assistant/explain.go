@@ -48,7 +48,7 @@ func (a *Assistant) explain(topic string) (string, error) {
 func (a *Assistant) explainKept() []string {
 	return []string{
 		"Kept until the user has it forgotten: the whole chat; notes, also those dropped or replaced; events in the calendars 'own' and 'shared', old versions too; timers, also done and cancelled ones; list items, also done and removed ones; places; parcels, also those delivered; approvals and what was decided.",
-		"Also kept: settings; the addresses and titles of web pages opened, and of mails their subject and folder (under Links); when the user got up or was still up; what Home Assistant reported, if it is set up; what each cleanup did, in numbers.",
+		"Also kept: settings; the addresses and titles of web pages opened, and of mails their subject and folder (under Logs, Links); when the user got up or was still up; what Home Assistant reported, if it is set up; what each cleanup did, in numbers.",
 		"Cards are cleared out some time after they expire. The panel keeps one thing at a time.",
 		"The text of a mail is not stored as such. What was said about it in the chat is, and so is a draft that was put up for approval. Of watched accounts, a line per new mail waits for the next summary.",
 		"Calendars elsewhere are only copied in memory, and read again after a restart.",
@@ -81,7 +81,7 @@ func (a *Assistant) explainActions() []string {
 		"Dropping or correcting a note, or cancelling an event in 'own' or 'shared', takes it out of view. The old version stays stored.",
 		"Cancelling a timer stops it. It stays on record. So does a parcel that is no longer followed.",
 		"Hiding a card only hides it.",
-		fmt.Sprintf("Approving carries out exactly what the text says. Rejecting closes it. What nobody taps expires after %d hours. All stay on record under Approvals.", int(proposalLasts.Hours())),
+		fmt.Sprintf("Approving carries out exactly what the text says. Rejecting closes it. What nobody taps expires after %d hours. All stay on record under Logs, Approvals.", int(proposalLasts.Hours())),
 		"Removing an account under Connections disconnects it and deletes its password here. What was said about it in the chat stays, and nothing changes in the account itself.",
 		"The nightly cleanup changes notes and your own calendar entries, never the chat or the lists. Memory shows what it did.",
 		"The empty page in the morning deletes nothing: scrolling up shows it all.",

@@ -101,6 +101,8 @@ function newServer() {
       s.asked = JSON.parse(options.body);
       return [200, { calendars: [{ name: "Family" }, { name: "Work" }] }];
     }
+    if (url === "api/proposals") return [200, { proposals: s.proposals }];
+    if (url === "api/fetches") return [200, { fetches: s.fetches }];
     if (url === "api/services") return [200, { services: s.services }];
     if (url === "api/places") return [200, { places: s.places }];
     return [200, { choice: null, cards: s.cards || [] }];
@@ -257,6 +259,25 @@ async function sameAccount() {
   assert(text.includes("Now choose the calendar") && text.includes("Work") && !text.includes("Family"), text);
 }
 
+// Logs opens with the approvals, and has the links beside them.
+async function logs() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") }, at = "2026-12-31T10:00:00Z";
+  server.proposals = [{ id: "p1", status: "approved", text: "Add to family: dinner", decided_at: at, expires_at: at }];
+  server.fetches = [{ url: "https://x.test/", title: "A page", at, message: "look", message_id: "m0" }];
+  const page = open(server, clock);
+  await page.wait();
+  page.el("logs").fire("click");
+  await page.wait();
+  const hits = page.el("hits"), tab = (name) => hits.children[0].children.find((b) => b.textContent === name);
+  assert(hits.textContent.includes("dinner") && !hits.textContent.includes("A page"), hits.textContent);
+  assert.equal(tab("Approvals").getAttribute("aria-pressed"), "true");
+  tab("Links").fire("click");
+  await page.wait();
+  assert(hits.textContent.includes("A page") && !hits.textContent.includes("dinner"), hits.textContent);
+  assert.equal(tab("Links").getAttribute("aria-pressed"), "true");
+  assert.equal(page.el("status").textContent, "");
+}
+
 // Only a chat in which nothing was ever said has the line for who is new.
 async function newcomer() {
   const clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
@@ -282,6 +303,7 @@ process.on("unhandledRejection", (err) => { console.error(err); process.exit(1);
   await parcel();
   await services();
   await sameAccount();
+  await logs();
   await newcomer();
   console.log("Page: loads, makes room and shows lists, places, parcels and services as it should.");
 })();
