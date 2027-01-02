@@ -29,10 +29,11 @@ var musicTools = []json.RawMessage{
 
 // musicRights tells the model what it may do with music.
 func (a *Assistant) musicRights() string {
-	if a.Connected().Music == nil {
+	c := a.Connected().Music
+	if c == nil {
 		return ""
 	}
-	return "\nYou can play music on the user's speakers with the music tools, when they ask for it. Never start music on your own idea. If it is not clear which speaker they mean, ask. While music is on, the page shows a card 'Now playing' for it beside their cards, with buttons to pause, skip and set the volume; you do not put that up.\n"
+	return "\nThe user's music is connected through " + c.Name() + " now, whatever was said before. You can play music on their speakers, also called players, with the music tools, when they ask for it. Never start music on your own idea. If it is not clear which speaker they mean, ask. While music is on, the page shows a card 'Now playing' for it beside their cards, with buttons to pause, skip and set the volume; you do not put that up.\n"
 }
 
 func (a *Assistant) music(ctx context.Context, t *turn, name string, in input) (string, error) {
@@ -73,7 +74,7 @@ func musicStatus(ctx context.Context, c music.Service) (string, error) {
 		return "", err
 	}
 	if len(all) == 0 {
-		return "no speaker is available", nil
+		return c.Name() + " is connected, but it has no speakers or players now. They may have to be opened first.", nil
 	}
 	var b strings.Builder
 	for _, p := range all {

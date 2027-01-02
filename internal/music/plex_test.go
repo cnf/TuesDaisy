@@ -17,6 +17,7 @@ type fakePlex struct {
 	address  string
 	sessions string
 	timeline string
+	clients  string
 	signed   string   // the token after the user signed in
 	lists    int      // how often plex.tv was asked for players
 	asked    []string // what changes something
@@ -51,6 +52,8 @@ func (f *fakePlex) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 {"name":"Living <room>","clientIdentifier":"amp","provides":"client,player,pubsub-player","presence":true,"connections":[{"uri":"http://8.8.8.8:1"},{"uri":%q}]},
 {"name":"Old phone","clientIdentifier":"old","provides":"player","presence":false,"connections":[]},
 {"name":"Impostor","clientIdentifier":"other","provides":"player","presence":true,"connections":[{"uri":%q}]}]`, f.address, f.address)
+	case "/clients":
+		_, _ = io.WriteString(w, f.clients)
 	case "/status/sessions":
 		_, _ = io.WriteString(w, f.sessions)
 	case "/hubs/search":

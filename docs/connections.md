@@ -219,6 +219,10 @@ Daisy can play the music on your own Plex server on your Plex players, such as P
 - **To control a player,** the machine that Daisy runs on has to reach it on your own network. The player has to be open,
   and may have a setting to allow remote control. If she cannot reach it, she still shows what is playing there, without
   the volume.
+- **How she finds players:** through your Plex account, by asking on the network that her machine is on (GDM), and from
+  the server, which does the same. Plexamp on an iPhone only shows up through the account. A firewall on her machine
+  can keep the answers to GDM out; the other two ways still work then.
+- **A player that is not in your account** gets no token from her, so it has to be able to play from the server by itself.
 - **Next, or at the end of the queue,** only works while that player has music on.
 - **She finds** tracks, albums, artists and playlists of music. Films and series are left out.
 - **With Music Assistant as well,** each plays what it found itself on its own speakers.

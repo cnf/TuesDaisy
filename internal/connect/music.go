@@ -155,7 +155,7 @@ func (m *Manager) SaveMusic(ctx context.Context, service string, in Music) error
 		return refuse(ErrInput, "%v", err)
 	}
 	m.Secrets.Add(in.Token)
-	if _, err := c.Players(ctx); err != nil {
+	if found, err := c.Players(ctx); err != nil && len(found) == 0 {
 		return refuse(ErrConnect, "%s", m.Secrets.Censor(err.Error()))
 	}
 	var gone assistant.Gone

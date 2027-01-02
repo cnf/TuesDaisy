@@ -52,7 +52,7 @@ func (c *shared) look(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), seenWait)
 	defer cancel()
 	all, err := c.list(ctx)
-	if err != nil {
+	if err != nil && len(all) == 0 {
 		c.seen.players, c.seen.until = nil, time.Now().Add(seenAgain)
 		return
 	}

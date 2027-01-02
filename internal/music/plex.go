@@ -57,8 +57,10 @@ type Plex struct {
 	passed time.Time
 	routes map[string]route // by the ID of the player
 
-	asking sync.Mutex // guards what follows
-	listed []plexPlayer
+	asking sync.Mutex   // guards what follows
+	listed []plexPlayer // by plex.tv
+	nearby []plexPlayer // those, and the ones heard
+	hear   func() []plexPlayer
 	failed error
 	fresh  time.Time // until when that will do
 }
@@ -66,6 +68,7 @@ type Plex struct {
 // route is where a player was last reached, or nowhere.
 type route struct {
 	address string
+	trusted bool // plex.tv says that the player is at this host
 	until   time.Time
 }
 
@@ -92,6 +95,12 @@ func plexAt(address string) (*Plex, error) {
 	c := &Plex{server: u.Scheme + "://" + u.Host + strings.TrimSuffix(u.EscapedPath(), "/"), TV: plexTV, routes: map[string]route{}}
 	c.device = "tuesdaisy-" + coverKey(c.server) // the same after a restart
 	c.found, c.list, c.fetch = map[string]Item{}, c.Players, c.picture
+	c.hear = func() []plexPlayer {
+		if c.TV != plexTV {
+			return nil // a test
+		}
+		return heardPlayers()
+	}
 	for _, one := range []*http.Client{&c.http, &c.local} {
 		one.Timeout = timeout
 		one.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -199,7 +208,7 @@ func (c *Plex) temporary(ctx context.Context) string {
 	return c.pass
 }
 
-// plexPlayer is a player that is signed in to the account.
+// plexPlayer is a player that is signed in to the account, or was heard on the network.
 type plexPlayer struct {
 	ID          string `json:"clientIdentifier"`
 	Name        string `json:"name"`
@@ -209,31 +218,42 @@ type plexPlayer struct {
 		URI   string `json:"uri"`
 		Relay bool   `json:"relay"`
 	} `json:"connections"`
+
+	heard []string // addresses that plex.tv does not vouch for
 }
 
-// registered asks plex.tv at most once a minute, as an open page asks all the time.
+// registered looks for players at most once a minute, as an open page asks all the
+// time. It may return some with an error.
 func (c *Plex) registered(ctx context.Context) ([]plexPlayer, error) {
 	c.asking.Lock()
 	defer c.asking.Unlock()
 	if time.Now().Before(c.fresh) {
-		return c.listed, c.failed
+		return c.nearby, c.failed
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tvWait)
 	defer cancel()
-	var all []plexPlayer
-	c.failed = c.ask(ctx, http.MethodGet, c.TV+"/api/v2/resources", nil, &all)
+	heard := make(chan []plexPlayer, 1)
+	go func() { heard <- c.hear() }()
+	c.listed, c.failed = c.account(ctx)
+	c.nearby = withHeard(c.listed, slices.DeleteFunc(append(<-heard, c.clients(ctx)...), func(p plexPlayer) bool { return p.ID == c.device }))
 	c.fresh = time.Now().Add(reachFresh)
-	if c.failed != nil {
-		if c.listed != nil && !errors.Is(c.failed, ErrPlexToken) {
-			c.failed = nil // what there was will do
+	return c.nearby, c.failed
+}
+
+// account asks plex.tv. If that cannot be reached, what there was will do.
+func (c *Plex) account(ctx context.Context) ([]plexPlayer, error) {
+	var all []plexPlayer
+	err := c.ask(ctx, http.MethodGet, c.TV+"/api/v2/resources", nil, &all)
+	if err != nil {
+		if c.listed != nil && !errors.Is(err, ErrPlexToken) {
+			err = nil
 		}
-		return c.listed, c.failed
+		return c.listed, err
 	}
-	c.listed = slices.DeleteFunc(all, func(p plexPlayer) bool {
+	return slices.DeleteFunc(all, func(p plexPlayer) bool {
 		does := strings.Split(p.Provides, ",")
 		return p.ID == "" || p.ID == c.device || !slices.Contains(does, "player") || slices.Contains(does, "server")
-	})
-	return c.listed, nil
+	}), nil
 }
 
 // wanted is registered for when the user wants something of a player. If that
@@ -278,8 +298,8 @@ func (c *Plex) Players(ctx context.Context) ([]Player, error) {
 	if err := c.ask(ctx, http.MethodGet, c.server+"/status/sessions", nil, &on); err != nil {
 		return nil, err
 	}
-	// Without plex.tv there is still what plays.
-	all, _ := c.registered(ctx)
+	// Without plex.tv there is still what plays, and what was heard.
+	all, failed := c.registered(ctx)
 	var out []Player
 	for _, p := range all {
 		one := Player{ID: plexPlayerMark + p.ID, Name: plain(p.Name), State: "idle", Volume: -1}
@@ -308,37 +328,44 @@ func (c *Plex) Players(ctx context.Context) ([]Player, error) {
 			p.Volume = *line.Volume
 		}
 	}
-	return out, nil
+	return out, failed
 }
 
 // reach finds the address at which a player answers, and by its own name. It is
 // asked without a token, as anything can be at that address.
-func (c *Plex) reach(ctx context.Context, id string, all []plexPlayer) (string, error) {
+func (c *Plex) reach(ctx context.Context, id string, all []plexPlayer) (route, error) {
 	c.known.Lock()
 	old, ok := c.routes[id]
 	c.known.Unlock()
 	if !ok || time.Now().After(old.until) {
-		old = route{address: c.find(ctx, id, all), until: time.Now().Add(reachFresh)}
+		old = c.find(ctx, id, all)
+		old.until = time.Now().Add(reachFresh)
 		c.known.Lock()
 		c.routes[id] = old
 		c.known.Unlock()
 	}
 	if old.address == "" {
-		return "", errNoReach
+		return route{}, errNoReach
 	}
-	return old.address, nil
+	return old, nil
 }
 
-func (c *Plex) find(ctx context.Context, id string, all []plexPlayer) string {
+func (c *Plex) find(ctx context.Context, id string, all []plexPlayer) route {
 	i := slices.IndexFunc(all, func(p plexPlayer) bool { return p.ID == id })
 	if i < 0 {
-		return ""
+		return route{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, reachWait)
 	defer cancel()
+	var tries, hosts []string
 	for _, at := range all[i].Connections {
-		u, err := url.Parse(at.URI)
-		if err != nil || at.Relay || (u.Scheme != "http" && u.Scheme != "https") || !nearby(u.Hostname()) {
+		if u, err := url.Parse(at.URI); err == nil && !at.Relay {
+			tries, hosts = append(tries, at.URI), append(hosts, u.Hostname())
+		}
+	}
+	for _, at := range append(tries, all[i].heard...) {
+		u, err := url.Parse(at)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !nearby(u.Hostname()) {
 			continue
 		}
 		address := u.Scheme + "://" + u.Host
@@ -349,10 +376,10 @@ func (c *Plex) find(ctx context.Context, id string, all []plexPlayer) string {
 			}
 		}
 		if err == nil && status == http.StatusOK && xml.Unmarshal(data, &got) == nil && got.Player.ID == id {
-			return address
+			return route{address: address, trusted: slices.Contains(hosts, u.Hostname())}
 		}
 	}
-	return ""
+	return route{}
 }
 
 // errDeclined is for a player that answered, but does not do that.
@@ -361,7 +388,7 @@ var errDeclined = errors.New("the player did not accept that")
 // command has a player do something. It is sent once, as a second time could skip
 // two tracks.
 func (c *Plex) command(ctx context.Context, id, name string, query url.Values, all []plexPlayer) ([]byte, error) {
-	address, err := c.reach(ctx, id, all)
+	at, err := c.reach(ctx, id, all)
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +399,12 @@ func (c *Plex) command(ctx context.Context, id, name string, query url.Values, a
 		query.Set("type", "music")
 	}
 	query.Set("commandID", strconv.FormatInt(c.commands.Add(1), 10))
-	status, data, err := c.send(ctx, &c.local, http.MethodGet, address+"/player/"+name, query, c.temporary(ctx),
+	// Anything can answer a broadcast, so a token only goes where plex.tv says.
+	pass := ""
+	if at.trusted {
+		pass = c.temporary(ctx)
+	}
+	status, data, err := c.send(ctx, &c.local, http.MethodGet, at.address+"/player/"+name, query, pass,
 		map[string]string{"Accept": "application/xml", "X-Plex-Target-Client-Identifier": id})
 	if err != nil {
 		c.known.Lock()
@@ -389,7 +421,7 @@ func (c *Plex) command(ctx context.Context, id, name string, query url.Values, a
 // do is command for a player that still has to be looked up.
 func (c *Plex) do(ctx context.Context, id, name string, query url.Values) error {
 	all, err := c.wanted(ctx, id)
-	if err != nil {
+	if err != nil && len(all) == 0 {
 		return err
 	}
 	_, err = c.command(ctx, id, name, query, all)
@@ -484,7 +516,7 @@ func (c *Plex) Play(ctx context.Context, player, uri, when string) error {
 		return err
 	}
 	all, err := c.wanted(ctx, player)
-	if err != nil {
+	if err != nil && len(all) == 0 {
 		return err
 	}
 	what := url.Values{}
@@ -521,7 +553,8 @@ func (c *Plex) queue(ctx context.Context, player, when string, what url.Values, 
 // start makes a queue on the server and hands it to the player.
 func (c *Plex) start(ctx context.Context, player, id string, what url.Values, all []plexPlayer) error {
 	// Not for nothing, if the player is not there.
-	if _, err := c.reach(ctx, player, all); err != nil {
+	at, err := c.reach(ctx, player, all)
+	if err != nil {
 		return err
 	}
 	what.Set("type", "audio")
@@ -550,8 +583,10 @@ func (c *Plex) start(ctx context.Context, player, id string, what url.Values, al
 	}
 	query := url.Values{"machineIdentifier": {id}, "protocol": {u.Scheme}, "address": {u.Hostname()}, "port": {port}, "offset": {"0"},
 		"key": {queue.Metadata[0].Key}, "containerKey": {fmt.Sprintf("/playQueues/%d?window=100&own=1", queue.ID)}}
-	if pass := c.temporary(ctx); pass != "" {
-		query.Set("token", pass)
+	if at.trusted {
+		if pass := c.temporary(ctx); pass != "" {
+			query.Set("token", pass)
+		}
 	}
 	_, err = c.command(ctx, player, "playback/playMedia", query, all)
 	return err
