@@ -197,7 +197,7 @@ func services(asst *assistant.Assistant) []server.Service {
 			Dashboard: "https://app.flightbyte.dev/plan", Setting: "TUESDAISY_FLIGHTBYTE_KEY", Guide: guides + "connections.md#flights", Website: "https://flightbyte.dev/"},
 		server.Service{ID: "ship24", Name: "Ship24", For: "following your parcels", On: asst.Parcels.Has("ship24"),
 			Dashboard: "https://dashboard.ship24.com/", Setting: "TUESDAISY_SHIP24_KEY", Guide: guides + "connections.md#parcels", Website: "https://www.ship24.com/tracking-api"},
-		server.Service{ID: "packy", Name: "Packy", For: "following your parcels, if Ship24 does not", On: asst.Parcels.Has("packy"),
+		server.Service{ID: "packy", Name: "Packy", Logo: "packy", For: "following your parcels, if Ship24 does not", On: asst.Parcels.Has("packy"),
 			Dashboard: "https://lk.parceltracking.app/", Setting: "TUESDAISY_PACKY_KEY", Guide: guides + "connections.md#parcels", Website: "https://packyapp.com/tracking-api"},
 		server.Service{ID: "transitous", Name: "Transitous", Logo: "transitous", For: "finding trains", On: asst.Trains != nil, Setting: "TUESDAISY_TRAINS",
 			Guide: guides + "connections.md#trains", Website: "https://transitous.org/"},
