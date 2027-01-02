@@ -17,7 +17,10 @@ const (
 	packyPages = 10 // looked through for a parcel that is there already
 )
 
-type packy struct{ caller }
+type packy struct {
+	caller
+	charged func()
+}
 
 // Packy is the service of that name, or nil if there is no key. The address is
 // only given by tests.
@@ -28,13 +31,17 @@ func Packy(key, base string) Service {
 	if base == "" {
 		base = packyAPI
 	}
-	s := &packy{newCaller(base, "Authorization", "Bearer "+key)}
+	s := &packy{caller: newCaller(base, "Authorization", "Bearer "+key), charged: func() {}}
 	s.also = http.StatusUnprocessableEntity // says why a parcel was not added
 	return s
 }
 
 func (s *packy) id() string   { return packyID }
 func (s *packy) name() string { return "Packy" }
+
+func (s *packy) onCharge(tell func()) { s.charged = tell }
+
+var errCourier = fmt.Errorf("%w: the courier is not recognised", ErrRefused)
 
 type packySummary struct {
 	ID     string `json:"id"`
@@ -57,9 +64,32 @@ type packyParcel struct {
 	} `json:"source"`
 }
 
+// known asks whether the courier of a number is recognised. That is free, while
+// adding one that is not costs as much as a parcel.
+func (s *packy) known(ctx context.Context, number string) error {
+	body, err := json.Marshal(map[string]string{"tracking_number": number})
+	if err != nil {
+		return err
+	}
+	var got json.RawMessage
+	if err := s.ask(ctx, http.MethodPost, "/courier-detections", body, &got); errors.Is(err, ErrGone) {
+		return errCourier // its way to say so
+	} else if err != nil {
+		return err
+	}
+	var couriers []struct{}
+	if err := json.Unmarshal(got, &couriers); err != nil || len(couriers) == 0 {
+		return errCourier
+	}
+	return nil
+}
+
 // add registers a parcel, which is what the plan counts. What the couriers say
 // comes in later. It takes no postcode.
 func (s *packy) add(ctx context.Context, p Parcel) (Status, error) {
+	if err := s.known(ctx, p.Number); err != nil {
+		return Status{}, err
+	}
 	body, err := json.Marshal(map[string]string{"tracking_number": p.Number})
 	if err != nil {
 		return Status{}, err
@@ -74,6 +104,7 @@ func (s *packy) add(ctx context.Context, p Parcel) (Status, error) {
 		return Status{}, err
 	}
 	if len(got.Data) > 0 && got.Data[0].ID != "" {
+		s.charged()
 		return Status{Tracker: got.Data[0].ID, Phase: phase(got.Data[0].Status)}, nil
 	}
 	if len(got.Errors) == 0 {
@@ -85,7 +116,8 @@ func (s *packy) add(ctx context.Context, p Parcel) (Status, error) {
 	case "validation_error":
 		return Status{}, ErrRefused
 	case "invalid_courier":
-		return Status{}, fmt.Errorf("%w: the courier is not recognised", ErrRefused)
+		s.charged() // also for this
+		return Status{}, errCourier
 	}
 	return Status{}, errors.New("it could not add the parcel")
 }

@@ -20,8 +20,14 @@ const (
 func TestPacky(t *testing.T) {
 	code, add, detail, list := 201, packyAdded, packyFound, `{"data":[]}`
 	var asked []string
-	sent := ""
+	sent, detect, charged := "", `[{"id":5,"code":"zz-post"}]`, 0
+	detected := 200
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/courier-detections" {
+			w.WriteHeader(detected)
+			_, _ = io.WriteString(w, detect)
+			return
+		}
 		asked = append(asked, r.Method+" "+r.URL.String()+" "+r.Header.Get("Authorization"))
 		answer := detail
 		switch {
@@ -38,10 +44,18 @@ func TestPacky(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := New(Packy("secret", srv.URL))
+	c.OnCharge(func(id string) {
+		if id == packyID {
+			charged++
+		}
+	})
 	p := Parcel{ID: "b1", Number: "ZZ12345", Postcode: "9000", Country: "BE"}
 	got, err := c.Add(t.Context(), p)
 	if err != nil || got != (Status{Tracker: "packy:2f8b", Phase: Pending}) || sent != `{"tracking_number":"ZZ12345"}` || asked[0] != "POST /trackings Bearer secret" {
 		t.Fatal(got, sent, asked, err)
+	}
+	if charged != 1 {
+		t.Error("charged", charged)
 	}
 	code = 200
 	got, err = c.Look(t.Context(), "packy:2f8b")
@@ -82,6 +96,21 @@ func TestPacky(t *testing.T) {
 	detail = `{"id":"2f8b","status":"something new","events":[],"source":null}`
 	if got, err := c.Look(t.Context(), "packy:2f8b"); err != nil || got.Phase != Pending {
 		t.Error(got, err)
+	}
+	// What it would charge for in vain is not added.
+	before := len(asked)
+	for answer, status := range map[string]int{`{"status":"error"}`: 404, `{"code":"unprocessable_entity"}`: 422, `[]`: 200, `null`: 200} {
+		detect, detected = answer, status
+		if _, err := New(Packy("secret", srv.URL)).Add(t.Context(), p); !errors.Is(err, ErrRefused) || len(asked) != before {
+			t.Error(answer, err)
+		}
+	}
+	detected = 502
+	if _, err := New(Packy("secret", srv.URL)).Add(t.Context(), p); !errors.Is(err, ErrUnreachable) || len(asked) != before || charged != 1 {
+		t.Error(err, charged)
+	}
+	if _, err := c.Usage(t.Context(), packyID); !errors.Is(err, ErrNoUsage) {
+		t.Error(err)
 	}
 	if New(Packy("", "")) != nil {
 		t.Error("a service without a key")

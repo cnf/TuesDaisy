@@ -21,6 +21,10 @@ type depot struct {
 }
 
 func (d *depot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/quotas" {
+		_, _ = fmt.Fprint(w, `{"data":{"quotas":[{"plan":{"type":"per-shipment"},"period":{"end":"2027-07-01T12:00:00Z"},"quota":{"limit":10,"used":3}}]}}`)
+		return
+	}
 	if r.Method == http.MethodPost {
 		d.added++
 	} else {
@@ -191,7 +195,7 @@ func TestParcelsAndOutsideText(t *testing.T) {
 		t.Fatal(got)
 	}
 	tr = &turn{}
-	if got, err := f.listParcels(tr); err != nil || !strings.Contains(got, "IGNORE") || !tr.readWeb || !tr.foreign {
+	if got, err := f.listParcels(t.Context(), tr); err != nil || !strings.Contains(got, "IGNORE") || !tr.readWeb || !tr.foreign {
 		t.Fatal(got, err)
 	}
 }
@@ -223,5 +227,27 @@ func TestStopAndForgetAParcel(t *testing.T) {
 	}
 	if left, err := f.Store.Parcels(); err != nil || len(left) != 0 {
 		t.Error(left, err)
+	}
+}
+
+func TestParcelCredits(t *testing.T) {
+	f := setup(t)
+	d := withParcels(t, f)
+	if got := f.do(t, "parcel_list", `{}`); got != "no parcels\nShip24: 3 of 10 parcels used, until 1 Jul.\n" {
+		t.Fatal(got)
+	}
+	d.code = 502
+	down := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(down.Close)
+	f.Parcels = parcels.New(parcels.Ship24("k", down.URL), parcels.Packy("k", down.URL))
+	f.countParcel("packy")
+	f.countParcel("packy")
+	got := f.do(t, "parcel_list", `{}`)
+	if !strings.Contains(got, "Ship24: how many parcels are used could not be read.") || !strings.Contains(got, "Packy: 2 added this month") {
+		t.Fatal(got)
+	}
+	f.now = f.now.AddDate(0, 1, 0)
+	if got, err := f.ParcelCredits(t.Context(), "packy"); err != nil || !strings.HasPrefix(got, "0 added") {
+		t.Fatal(got, err)
 	}
 }

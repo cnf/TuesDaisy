@@ -68,6 +68,33 @@ func TestClient(t *testing.T) {
 	}
 }
 
+func TestUsage(t *testing.T) {
+	asked := 0
+	body := `{"data":{"quotas":[{"plan":{"type":"per-call"},"quota":{"limit":100,"used":9}},{"plan":{"name":"Free","type":"per-shipment"},"period":{"start":"2027-01-01T00:00:00.000Z","end":"2027-02-01T00:00:00.000Z"},"quota":{"limit":10,"used":3,"remaining":7},"overage":null}]}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		if r.Method+r.URL.Path != "GET/quotas" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+	c := New(Ship24("secret", srv.URL))
+	for range 3 {
+		if got, err := c.Usage(t.Context(), ship24ID); err != nil || got.Used != 3 || got.Limit != 10 || got.Until.Month() != 2 || asked != 1 {
+			t.Fatal(got, asked, err)
+		}
+	}
+	body = `{"data":{"quotas":[{"plan":{"type":"per-shipment"},"period":{"start":null,"end":null},"quota":{"limit":null,"used":3,"remaining":null}}]}}`
+	if got, err := New(Ship24("secret", srv.URL)).Usage(t.Context(), ship24ID); err != nil || got != (Usage{Used: 3}) {
+		t.Error(got, err)
+	}
+	body = `{"data":{"quotas":[]}}`
+	if _, err := New(Ship24("secret", srv.URL)).Usage(t.Context(), ship24ID); err == nil {
+		t.Error("no plan, and no error")
+	}
+}
+
 func TestMoment(t *testing.T) {
 	for text, want := range map[string]string{"": "", "soon": "", "2027-01-05": "2027-01-05", "2027-01-05T00:00:00": "2027-01-05", "2027-01-05T10:12:57.000Z": "2027-01-05", "2027-01-05T10:12:57+02:00": "2027-01-05 10:12", "2027-01-05 10:12:57": "2027-01-05 10:12", "2027-13-05T10:12": ""} {
 		if got := moment(text); got != want {

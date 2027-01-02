@@ -101,21 +101,28 @@ func (s *ship24) ask(ctx context.Context, method, path string, body []byte) (Sta
 	if err != nil {
 		return Status{}, err
 	}
+	if err := ship24Refusal(status); err != nil {
+		return Status{}, err
+	}
+	return got.status()
+}
+
+func ship24Refusal(status int) error {
 	switch status {
 	case http.StatusOK, http.StatusCreated:
-		return got.status()
+		return nil
 	case http.StatusBadRequest:
-		return Status{}, ErrRefused
+		return ErrRefused
 	case http.StatusUnauthorized:
-		return Status{}, errors.New("it refused the key")
+		return errors.New("it refused the key")
 	case http.StatusForbidden:
-		return Status{}, ErrQuota
+		return ErrQuota
 	case http.StatusNotFound:
-		return Status{}, ErrGone
+		return ErrGone
 	case http.StatusUnprocessableEntity:
-		return Status{}, errors.New("the account has no 'Tracking API, per-shipment' plan; the free one will do")
+		return errors.New("the account has no 'Tracking API, per-shipment' plan; the free one will do")
 	case http.StatusTooManyRequests:
-		return Status{}, errBusy
+		return errBusy
 	}
-	return Status{}, fmt.Errorf("%w: it answered %d", ErrUnreachable, status)
+	return fmt.Errorf("%w: it answered %d", ErrUnreachable, status)
 }

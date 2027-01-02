@@ -22,6 +22,7 @@ import (
 	"tuesdaisy/internal/google"
 	"tuesdaisy/internal/google/googletest"
 	"tuesdaisy/internal/mail"
+	"tuesdaisy/internal/parcels"
 	"tuesdaisy/internal/server"
 	"tuesdaisy/internal/store"
 	"tuesdaisy/internal/usage"
@@ -54,6 +55,8 @@ func TestServicesShowNoSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The page asks Ship24 how much is used, and a test must not.
+	asst.Parcels = parcels.New(parcels.Ship24("hush", outside.URL), parcels.Packy("hush", outside.URL))
 	links := assistant.Connections{Calendars: calendar.NewFeeds("TripIt=" + outside.URL + "/hush.ics," + outside.URL + "/hush2.ics")}
 	countConnections(meter, links)
 	asst.Connect(links)
@@ -92,6 +95,9 @@ func TestServicesShowNoSecrets(t *testing.T) {
 			t.Errorf("%+v", s)
 		}
 		if s.ID == "flightbyte" && s.Allowance != "0 of 120 free lookups used this month" {
+			t.Error(s.Allowance)
+		}
+		if s.ID == "packy" && !strings.HasPrefix(s.Allowance, "0 added this month") {
 			t.Error(s.Allowance)
 		}
 		if (s.ID == "home" || s.ID == "model") && s.Dashboard != outside.URL {

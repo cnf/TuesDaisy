@@ -33,6 +33,9 @@ type Client struct {
 
 	mu      sync.Mutex
 	refused map[string]error // by service and number, until a restart
+
+	usageMu sync.Mutex
+	seen    map[string]usageSeen
 }
 
 // New returns nil if all services are nil.
@@ -41,7 +44,7 @@ func New(services ...Service) *Client {
 	if len(services) == 0 {
 		return nil
 	}
-	return &Client{services: services, refused: map[string]error{}}
+	return &Client{services: services, refused: map[string]error{}, seen: map[string]usageSeen{}}
 }
 
 // Use has other transports carry the requests, by the ID of the service.
@@ -57,6 +60,17 @@ func (c *Client) Use(transport func(id string) http.RoundTripper) {
 // Has reports whether the service with that ID is set up.
 func (c *Client) Has(id string) bool {
 	return c != nil && slices.ContainsFunc(c.services, func(s Service) bool { return s.id() == id })
+}
+
+// Named is a service that is set up.
+type Named struct{ ID, Name string }
+
+// Services lists them, the first one first.
+func (c *Client) Services() (out []Named) {
+	for _, s := range c.services {
+		out = append(out, Named{s.id(), s.name()})
+	}
+	return out
 }
 
 // Names says who can get to see a parcel's number.
