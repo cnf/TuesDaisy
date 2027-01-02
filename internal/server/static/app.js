@@ -729,6 +729,7 @@ function listSheet(c) {
   const rows = c.items.map((item) => {
     const box = make("input", "");
     box.type = "checkbox";
+    box.checked = Boolean(item.done);
     box.addEventListener("change", async () => {
       try {
         await sendTodo(item.id, { status: box.checked ? "done" : "open" });
@@ -740,7 +741,7 @@ function listSheet(c) {
     return make("label", "tick", box, make("span", "", item.text));
   });
   if (c.more) rows.push(make("span", "rest", `and ${c.more} more`));
-  const head = make("div", "head", make("b", "", c.name), make("span", "count", `${c.items.length + c.more} open`), hideButton(c));
+  const head = make("div", "head", make("b", "", c.name), make("span", "count", `${c.items.filter((item) => !item.done).length + c.more} open`), hideButton(c));
   return make("li", "themed sheet", head, make("div", "lines", ...rows));
 }
 

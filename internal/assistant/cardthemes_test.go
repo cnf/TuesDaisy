@@ -27,6 +27,12 @@ func TestThemedCards(t *testing.T) {
 	if c := kinds()["todo"]; c.Title != "Shopping" || len(c.Items) != 2 {
 		t.Fatal(c)
 	}
+	id := kinds()["todo"].Items[0].ID
+	f.now = f.now.Add(time.Minute)
+	f.do(t, "todo_change", `{"items":["`+id+`"],"status":"done"}`)
+	if c := kinds()["todo"]; len(c.Items) != 2 || !c.Items[0].Done || c.Items[1].Done {
+		t.Fatal("a ticked item left the card:", c.Items)
+	}
 	sent, err := f.Store.AppendReply(pressingHead+"- Lena: Thursday? (personal)\n  She waits.", "", f.now)
 	if err != nil {
 		t.Fatal(err)

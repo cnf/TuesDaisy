@@ -20,6 +20,7 @@ const (
 type CardItem struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+	Done bool   `json:"done,omitempty"`
 }
 
 // themed reports whether a card is a list or mail: for the user only.
@@ -38,16 +39,18 @@ func (a *Assistant) listCards(now time.Time) ([]Card, error) {
 		return nil, err
 	}
 	var out []Card
-	add := func(id, name string, expires time.Time) {
+	// What is ticked off while the card is up stays on it.
+	add := func(id, name string, since, expires time.Time) {
 		c := Card{ID: id, Kind: "todo", Expires: expires}
 		for _, t := range all.items {
-			if !t.Open() || !strings.EqualFold(t.List, name) {
+			ticked := t.Removed.IsZero() && !t.Done.IsZero() && !t.Done.Before(since)
+			if (!t.Open() && !ticked) || !strings.EqualFold(t.List, name) {
 				continue
 			}
 			c.Title = t.List
 			if len(c.Items) < listCardRows {
-				c.Items = append(c.Items, CardItem{t.ID, t.Text})
-			} else {
+				c.Items = append(c.Items, CardItem{t.ID, t.Text, ticked})
+			} else if !ticked {
 				c.More++
 			}
 		}
@@ -62,7 +65,7 @@ func (a *Assistant) listCards(now time.Time) ([]Card, error) {
 	var until int64
 	stamped, name, _ := strings.Cut(state, " ")
 	if _, err := fmt.Sscan(stamped, &until); err == nil && name != "" {
-		add(fmt.Sprintf("list-%d", until), name, time.Unix(until, 0))
+		add(fmt.Sprintf("list-%d", until), name, time.Unix(until, 0).Add(-listCardFor), time.Unix(until, 0))
 	}
 	near, err := a.NearHere()
 	if err != nil {
@@ -70,7 +73,7 @@ func (a *Assistant) listCards(now time.Time) ([]Card, error) {
 	}
 	for _, p := range near {
 		if p.Km <= atPlace {
-			add("here-"+p.ID+"-"+now.Format(time.DateOnly), p.Name, now.Add(listCardFor))
+			add("here-"+p.ID+"-"+now.Format(time.DateOnly), p.Name, dayStart(now), now.Add(listCardFor))
 		}
 	}
 	return out, nil
