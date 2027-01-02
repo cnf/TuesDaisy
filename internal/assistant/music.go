@@ -32,7 +32,7 @@ func (a *Assistant) musicRights() string {
 	if a.Connected().Music == nil {
 		return ""
 	}
-	return "\nYou can play music on the user's speakers with the music tools, when they ask for it. Never start music on your own idea. If it is not clear which speaker they mean, ask.\n"
+	return "\nYou can play music on the user's speakers with the music tools, when they ask for it. Never start music on your own idea. If it is not clear which speaker they mean, ask. While music is on, the page shows a card 'Now playing' for it beside their cards, with buttons to pause, skip and set the volume; you do not put that up.\n"
 }
 
 func (a *Assistant) music(ctx context.Context, t *turn, name string, in input) (string, error) {
@@ -147,6 +147,9 @@ func speaker(ctx context.Context, c *music.Client, name string) (music.Player, e
 		}
 		return !strings.EqualFold(p.Name, strings.TrimSpace(name))
 	})
+	if name == "" {
+		fits = music.Leading(fits)
+	}
 	if name == "" && len(fits) == 0 {
 		fits = all
 	}

@@ -107,6 +107,10 @@ function newServer() {
     }
     if (url === "api/proposals") return [200, { proposals: s.proposals }];
     if (url === "api/fetches") return [200, { fetches: s.fetches }];
+    if (url === "api/music") {
+      if (options) (s.pressed ??= []).push(JSON.parse(options.body));
+      return [200, { playing: s.playing || [] }];
+    }
     if (url === "api/services") return [200, { services: s.services }];
     if (url === "api/places") return [200, { places: s.places }];
     return [200, { choice: null, cards: s.cards || [] }];
@@ -288,6 +292,32 @@ async function music() {
   assert.equal(page.el("status").textContent, "");
 }
 
+// What is on has a card with buttons that go straight to the speaker.
+async function playing() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
+  server.playing = [{ id: "k", name: "Kitchen", state: "playing", title: "Blue", artist: "Someone", album: "", volume: 98 }, { id: "a", name: "Amp", state: "paused", title: "", artist: "", album: "", volume: -1 }];
+  const page = open(server, clock);
+  await page.wait();
+  const cards = page.el("playing").children;
+  assert.equal(cards.length, 2);
+  assert(["Now playing", "Blue", "Someone · Kitchen", "98%"].every((part) => cards[0].textContent.includes(part)), cards[0].textContent);
+  assert(cards[1].textContent.includes("Paused") && !cards[1].textContent.includes("%"), cards[1].textContent);
+  const press = (card, label) => {
+    const find = (node) => (node.attrs["aria-label"] === label ? node : node.children.map(find).find(Boolean));
+    find(card).fire("click");
+  };
+  press(cards[0], "Pause");
+  press(cards[0], "Louder");
+  press(cards[0], "Softer");
+  press(cards[1], "Play");
+  await page.wait();
+  assert.deepEqual(server.pressed, [{ id: "k", action: "pause" }, { id: "k", action: "volume", volume: 100 }, { id: "k", action: "volume", volume: 95 }, { id: "a", action: "play" }]);
+  server.playing = [];
+  await page.at("2026-12-31T12:00:10+01:00");
+  assert.equal(page.el("playing").children.length, 0, "gone once it stops");
+  assert.equal(page.el("status").textContent, "");
+}
+
 // Logs opens with the approvals, and has the links beside them.
 async function logs() {
   const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") }, at = "2026-12-31T10:00:00Z";
@@ -334,6 +364,7 @@ process.on("unhandledRejection", (err) => { console.error(err); process.exit(1);
   await sameAccount();
   await logs();
   await music();
+  await playing();
   await newcomer();
   console.log("Page: loads, makes room and shows lists, places, parcels and services as it should.");
 })();

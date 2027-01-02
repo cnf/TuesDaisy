@@ -122,3 +122,20 @@ func TestMusicWaits(t *testing.T) {
 		t.Error("a search can carry out what a mail says")
 	}
 }
+
+// A group and the speakers in it are one thing to pause.
+func TestMusicGroup(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `[{"player_id":"k","name":"Kitchen","available":true,"playback_state":"playing","active_group":"g"},{"player_id":"g","name":"Downstairs","type":"group","available":true,"playback_state":"playing"}]`)
+	}))
+	defer srv.Close()
+	c, err := music.New(srv.URL, "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"": "g", "kitchen": "k"} {
+		if p, err := speaker(t.Context(), c, name); err != nil || p.ID != want {
+			t.Error(name, p, err)
+		}
+	}
+}

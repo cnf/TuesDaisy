@@ -842,7 +842,7 @@ function drawStrip(first, weather, more, now) {
   const next = first
     ? make("span", "coming", make("b", "", first.title), make("span", "when", [first.time || first.text, more && `${more} more`].filter(Boolean).join(" · ")))
     : make("span", "coming", make("span", "when", "Nothing coming up"));
-  $("strip").replaceChildren(leaf, next);
+  $("strip").replaceChildren(leaf, next, musicChip);
   if (!weather) return;
   const chip = make("span", "chip", skyIcon(weather.weather.sky), `${weather.weather.temp}°`);
   chip.style.opacity = weather.fresh;
@@ -850,6 +850,8 @@ function drawStrip(first, weather, more, now) {
 }
 
 const nowLine = make("li", "now", make("span", ""));
+const musicChip = make("span", "chip", "\u266a"); // on a phone, where the card is folded away
+musicChip.hidden = true;
 let dealt = "";
 
 // written says when a card's text was written, and how fresh that is.
@@ -899,6 +901,65 @@ function drawCards(cards) {
   $("deck").replaceChildren(...deckItems(items, now));
   drawSky(weather);
   drawStrip(items[0], weather, items.length - 1, now);
+}
+
+// pressMusic sends a tap to the speaker, and then looks what came of it.
+async function pressMusic(p, action, volume) {
+  try {
+    await sendJSON("api/music", "POST", { id: p.id, action, volume });
+    statusLine.textContent = "";
+    if (action !== "hide") await new Promise((done) => setTimeout(done, 700)); // the speaker takes a moment
+  } catch (err) {
+    statusLine.textContent = err.message;
+  }
+  await refreshMusic();
+}
+
+function musicButton(sign, label, act) {
+  const b = button(sign, act);
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  return b;
+}
+
+// louder changes the volume in steps. Quick taps add up, before the speaker says so.
+function louder(p, shown, step) {
+  p.volume = Math.min(100, Math.max(0, p.volume + step));
+  shown.textContent = `${p.volume}%`;
+  return pressMusic(p, "volume", p.volume);
+}
+
+function recordCard(p) {
+  const paused = p.state === "paused", controls = make("div", "controls",
+    musicButton("\u23ee\ufe0e", "Previous", () => pressMusic(p, "previous")),
+    paused ? musicButton("\u25b6\ufe0e", "Play", () => pressMusic(p, "play")) : musicButton("\u23f8\ufe0e", "Pause", () => pressMusic(p, "pause")),
+    musicButton("\u23ed\ufe0e", "Next", () => pressMusic(p, "next")));
+  if (p.volume >= 0) {
+    const shown = make("span", "", `${p.volume}%`);
+    controls.append(musicButton("\u2212", "Softer", () => louder(p, shown, -5)), shown, musicButton("+", "Louder", () => louder(p, shown, 5)));
+  }
+  const disc = make("div", "disc"), hide = musicButton("\u00d7", `Hide until the music on ${p.name} stops`, () => pressMusic(p, "hide"));
+  disc.setAttribute("aria-hidden", "true");
+  hide.className = "hide";
+  const body = make("div", "body", make("small", "", paused ? "Paused" : "Now playing"), make("div", "title", p.title || "No title"),
+    make("div", "when", [p.artist, p.name].filter(Boolean).join(" \u00b7 ")), controls);
+  return make("li", "themed record", disc, body, hide);
+}
+
+let spinning = "[]";
+
+// refreshMusic shows what is on. Other cards do not wait for it.
+async function refreshMusic() {
+  try {
+    const { playing = [] } = await api("api/music");
+    const key = JSON.stringify(playing);
+    if (key === spinning) return; // keeps the focus
+    spinning = key;
+    musicChip.hidden = !playing.length;
+    keepBottom(() => $("playing").replaceChildren(...playing.map(recordCard)));
+  } catch {
+    // As with the cards.
+  }
 }
 
 async function refreshCards() {
@@ -1106,6 +1167,7 @@ $("strip").addEventListener("click", () => {
 // refresh picks up what other devices said, and what was forgotten.
 async function refresh(options) {
   refreshCards();
+  refreshMusic();
   refreshChoice();
   const body = await api("api/messages");
   const latest = body.messages;
