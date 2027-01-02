@@ -15,7 +15,8 @@ import (
 	"strings"
 )
 
-const maxAnswer = 16 << 20
+// The answer lists every word with its place too, so it is far larger than the text.
+const maxAnswer = 128 << 20
 
 // LiteParse reads files through a LiteParse server that the user runs. The
 // whole file goes to it.
