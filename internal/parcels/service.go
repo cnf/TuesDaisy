@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 )
 
 var (
@@ -27,7 +28,12 @@ type Service interface {
 }
 
 // Client asks the services, the first one first. A nil Client has none.
-type Client struct{ services []Service }
+type Client struct {
+	services []Service
+
+	mu      sync.Mutex
+	refused map[string]error // by service and number, until a restart
+}
 
 // New returns nil if all services are nil.
 func New(services ...Service) *Client {
@@ -35,7 +41,7 @@ func New(services ...Service) *Client {
 	if len(services) == 0 {
 		return nil
 	}
-	return &Client{services}
+	return &Client{services: services, refused: map[string]error{}}
 }
 
 // Use has other transports carry the requests, by the ID of the service.
@@ -81,7 +87,7 @@ func (c *Client) Add(ctx context.Context, p Parcel) (Status, error) {
 	}
 	var no refusals
 	for _, s := range c.services {
-		got, err := s.add(ctx, p)
+		got, err := c.try(ctx, s, p)
 		if err == nil {
 			got.Tracker = mark(s, got.Tracker)
 			return got, nil
@@ -96,6 +102,22 @@ func (c *Client) Add(ctx context.Context, p Parcel) (Status, error) {
 		}
 	}
 	return Status{}, no
+}
+
+// try adds a parcel, unless the service has refused it before: asking again can
+// cost as much as a parcel does.
+func (c *Client) try(ctx context.Context, s Service, p Parcel) (Status, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := s.id() + " " + p.Number + " " + p.Postcode + " " + p.Country
+	if err := c.refused[key]; err != nil {
+		return Status{}, err
+	}
+	got, err := s.add(ctx, p)
+	if errors.Is(err, ErrRefused) {
+		c.refused[key] = err
+	}
+	return got, err
 }
 
 // mark has a tracker say which service it is of. Ship24's are bare.

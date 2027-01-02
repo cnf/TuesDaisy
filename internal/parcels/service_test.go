@@ -37,8 +37,9 @@ func TestNextService(t *testing.T) {
 	if got, err := c.Add(t.Context(), p); err != nil || got.Tracker != "r1" || second.asked != 0 {
 		t.Fatal("not the first:", got, err)
 	}
-	for _, first.err = range []error{ErrQuota, ErrRefused, errors.New("no plan")} {
-		if got, err := c.Add(t.Context(), p); err != nil || got.Tracker != "other:r1" {
+	for i, no := range []error{ErrQuota, ErrRefused, errors.New("no plan")} {
+		first.err = no
+		if got, err := c.Add(t.Context(), Parcel{Number: fmt.Sprint("ZZ1234", i)}); err != nil || got.Tracker != "other:r1" {
 			t.Error(first.err, got, err)
 		}
 	}
@@ -51,6 +52,11 @@ func TestNextService(t *testing.T) {
 	first.err, second.err = ErrQuota, ErrRefused
 	if _, err := c.Add(t.Context(), p); !errors.Is(err, ErrQuota) || errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "OTHER: ") {
 		t.Error(err)
+	}
+	// Asking the one that refused again could cost a parcel each time.
+	before := second.asked
+	if _, err := c.Add(t.Context(), p); !errors.Is(err, ErrQuota) || second.asked != before {
+		t.Error("asked again after a refusal:", err)
 	}
 	first.err = ErrRefused
 	if _, err := c.Add(t.Context(), p); !errors.Is(err, ErrRefused) {

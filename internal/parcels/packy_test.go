@@ -63,7 +63,7 @@ func TestPacky(t *testing.T) {
 	}
 	for why, refused := range map[string]bool{"validation_error": true, "invalid_courier": true, "crawler_timeout": false} {
 		add = refuse(why)
-		if _, err := c.Add(t.Context(), p); err == nil || errors.Is(err, ErrRefused) != refused || strings.Contains(err.Error(), "IGNORE") {
+		if _, err := New(Packy("secret", srv.URL)).Add(t.Context(), p); err == nil || errors.Is(err, ErrRefused) != refused || strings.Contains(err.Error(), "IGNORE") {
 			t.Error(why, err)
 		}
 	}
