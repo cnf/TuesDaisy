@@ -827,14 +827,30 @@ function freshness(asOf, now) {
   return Math.round(Math.min(1, Math.max(0.4, 1 - (hours - 2) * 0.15)) * 20) / 20;
 }
 
+let weatherCard = null;
+const weatherFull = () => localStorage.getItem("weather") === "full"; // this device's own choice
+
+function foldSky() {
+  localStorage.setItem("weather", weatherFull() ? "small" : "full");
+  drawSky(weatherCard);
+}
+
+// drawSky shows the weather as one line, or in full. A tap goes from one to the other.
 function drawSky(c) {
+  weatherCard = c;
   $("sky").hidden = !c;
   if (!c) return;
   const w = c.weather;
-  $("sky").className = `w-${w.sky}`;
+  const full = weatherFull();
+  $("sky").className = `w-${w.sky}${full ? "" : " folded"}`;
   $("sky").style.opacity = c.fresh;
-  const degrees = make("div", "degrees", `${w.temp}° `, make("small", "", `↑${w.high}° ↓${w.low}°`));
-  $("sky").replaceChildren(skyIcon(w.sky), make("div", "", degrees, make("div", "", c.text || c.title)), small(c, [c.asOf]), hideButton(c));
+  const range = make("small", "", `↑${w.high}° ↓${w.low}°`), words = make("span", "words", c.text || c.title);
+  const face = button("", foldSky, "face");
+  face.title = full ? "Make it small" : "Show more";
+  face.setAttribute("aria-expanded", String(full));
+  if (full) face.replaceChildren(skyIcon(w.sky), make("span", "", make("span", "degrees", `${w.temp}° `, range), words));
+  else face.replaceChildren(skyIcon(w.sky), make("b", "", `${w.temp}°`), words, range);
+  $("sky").replaceChildren(face, ...(full ? [small(c, [c.asOf]), hideButton(c)] : []));
 }
 
 function drawStrip(first, weather, more, now) {
@@ -963,6 +979,7 @@ let sliding = false; // a finger is on the volume
 function unfold(id) {
   unfolded = id;
   drawMusic();
+  [...$("playing").children].find((li) => li.className === "record full")?.scrollIntoView?.({ block: "nearest" });
 }
 
 function slimCard(p) {
@@ -989,7 +1006,8 @@ function fullCard(p) {
   if (p.volume >= 0) over.append(volumeRow(p));
   const away = button("Hide", () => pressMusic(p, "hide"), "away");
   away.title = "Hide this card. A line to show it again stays.";
-  return make("li", "record full", coverOf(p, "cover"), over, away, musicButton("\u00d7", "Make it small again", () => unfold(""), "fold"));
+  const back = (sign, name) => musicButton(sign, "Make it small again", () => unfold(""), name);
+  return make("li", "record full", back(coverOf(p, "cover"), "shut"), over, away, back(musicSign("fold"), "fold"));
 }
 
 // showAgain is what is left of cards that were hidden.

@@ -234,7 +234,7 @@ Later days have a heading of their own.
 - **Daisy's cards** hold an answer that stays useful, like the weather, with the time
   it was written and an end she picks (three days at most). They do not refresh.
   Text from the web names its source.
-- **The weather** is drawn at the bottom of the leaf, if she knows the kind of weather, the
+- **The weather** is a line at the bottom of the leaf, and a tap shows it in full or small again. It is there if she knows the kind of weather, the
   temperature, and the day's high and low. It fades from two hours old and is gone
   after six. Otherwise it is a plain card.
 - **A flight** from [TripIt](calendars.md#links) is drawn as a ticket. With
@@ -251,7 +251,7 @@ Later days have a heading of their own.
 Some cards look like what they are. A timer or reminder is a ring that runs down. A list you ask to see is a sheet
 for an hour, where you can tick things off; so is a list with the name of a place of yours while "I'm here" puts you
 there. Mail that was pressing is an envelope for twelve hours, and opens its message in the chat.
-[Music](connections.md#music) that is on shows its cover, above the other cards. A [parcel](connections.md#parcels) is a box with a label. If you hide it, it shows again once its state changes.
+[Music](connections.md#music) that is on shows its cover, at the bottom above the weather. A [parcel](connections.md#parcels) is a box with a label. If you hide it, it shows again once its state changes.
 
 ## Approvals
 

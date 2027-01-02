@@ -292,6 +292,24 @@ async function music() {
   assert.equal(page.el("status").textContent, "");
 }
 
+// The weather is one line until it is tapped, and the device remembers which.
+async function weather() {
+  const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") }, kept = {};
+  server.cards = [{ id: "k1", kind: "note", title: "Ghent", text: "Light rain", as_of: "2026-12-31T10:50:00Z", expires_at: "2026-12-31T18:00:00Z", weather: { sky: "rain", temp: 7, high: 9, low: 4 } }];
+  let page = open(server, clock, kept);
+  await page.wait();
+  const sky = () => page.el("sky"), tap = () => sky().children[0].fire("click");
+  assert(sky().className === "w-rain folded" && ["7°", "Light rain", "↑9° ↓4°"].every((part) => sky().textContent.includes(part)), sky().textContent);
+  assert(!sky().textContent.includes("as of"), sky().textContent);
+  tap();
+  assert(sky().className === "w-rain" && sky().textContent.includes("as of"), sky().textContent);
+  page = open(server, clock, kept);
+  await page.wait();
+  assert.equal(sky().className, "w-rain", "still in full after a reload");
+  tap();
+  assert.equal(sky().className, "w-rain folded");
+}
+
 // What is on is a slim row, and opens to the cover with all buttons, one at a time.
 async function playing() {
   const server = evening(), clock = { now: Date.parse("2026-12-31T12:00:00+01:00") };
@@ -385,6 +403,7 @@ process.on("unhandledRejection", (err) => { console.error(err); process.exit(1);
   await sameAccount();
   await logs();
   await music();
+  await weather();
   await playing();
   await newcomer();
   console.log("Page: loads, makes room and shows lists, places, parcels and services as it should.");

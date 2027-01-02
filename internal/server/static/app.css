@@ -276,11 +276,17 @@ li.ticket.next { border: 2px solid var(--orange); }
 .foot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-top: .7rem; }
 .use { background: var(--orange); border-color: var(--orange); color: var(--ink); font-weight: 700; }
 /* The weather: the sky is the card. */
-#sky { flex: none; display: grid; grid-template-columns: 4.7rem minmax(0, 1fr) auto; gap: 0 .8rem; align-items: center; padding: .8rem 1.1rem; background: var(--sky); color: var(--on-sky); line-height: 1.35; }
-#sky > svg { width: 4.7rem; height: 4.7rem; }
-#sky .degrees { font-size: 2.3rem; line-height: 1.1; font-weight: 700; }
+#sky { flex: none; position: relative; background: var(--sky); color: var(--on-sky); line-height: 1.35; }
+#sky .face { display: grid; grid-template-columns: 4.7rem minmax(0, 1fr); gap: 0 .8rem; align-items: center; width: 100%; padding: .8rem 2.2rem .8rem 1.1rem; border: 0; border-radius: 0; background: none; color: inherit; text-align: left; }
+#sky .face > svg { width: 4.7rem; height: 4.7rem; }
+#sky .words { display: block; }
+#sky > .hide { position: absolute; top: .5rem; right: .6rem; }
+#sky.folded .face { grid-template-columns: 2.4rem auto minmax(0, 1fr) auto; gap: 0 .6rem; padding: .4rem 1.1rem; }
+#sky.folded .face > svg { width: 2.4rem; height: 2.4rem; }
+#sky.folded .words { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sky .degrees { display: block; font-size: 2.3rem; line-height: 1.1; font-weight: 700; }
 #sky small { font-size: .9rem; font-weight: 400; white-space: nowrap; }
-#sky .when { grid-column: 1 / -1; grid-row: 2; color: inherit; margin-top: .3rem; font-size: .8rem; }
+#sky .when { color: inherit; margin-top: -.4rem; padding: 0 1.1rem .7rem; font-size: .8rem; }
 #sky { --sky: light-dark(#cdd6de, #39434d); --on-sky: light-dark(#0d1620, #f4f6f8); --cloud: light-dark(#f4f6f8, #b4c0ca); --drop: light-dark(#005f9f, #5cbcff); --moon: #f4f4f2; }
 #sky.w-rain { --sky: light-dark(#bccddb, #2f4252); }
 #sky.w-sun, #sky.w-partly { --sky: light-dark(#bfe2fb, #17466b); --cloud: light-dark(#fff, #dfe7ee); }
@@ -369,9 +375,10 @@ li.carton { color-scheme: light; border: 1px solid #a67c4a; border-radius: .2rem
 .carton > .hide { position: absolute; top: .1rem; right: .2rem; }
 .themed .hide { color: inherit; }
 /* The music that is on: a slim row over a blurred copy of the cover, or opened the cover itself. */
-#playing { flex: none; max-height: min(24.5rem, 42dvh); overflow-y: auto; gap: .6rem; padding: .7rem 1.1rem .3rem; }
+#playing { flex: 0 1 auto; min-height: 4.5rem; max-height: min(26rem, 46dvh); overflow-y: auto; gap: 0; padding: 0; }
 #playing:empty, .chip[hidden] { display: none; }
-li.record { position: relative; flex: none; overflow: hidden; isolation: isolate; border-radius: .8rem; background: #0d1620; color: #fff; }
+li.record { position: relative; flex: none; overflow: hidden; isolation: isolate; background: #0d1620; color: #fff; }
+li.record + li.record { border-top: 1px solid rgb(255 255 255 / .18); }
 .record button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; }
 .record svg { width: 1.5rem; height: 1.5rem; fill: currentColor; }
 .record .text { display: block; min-width: 0; }
@@ -379,18 +386,23 @@ li.record { position: relative; flex: none; overflow: hidden; isolation: isolate
 .record .song { font-weight: 700; }
 .record .by { font-size: .82rem; }
 .record .room { font-size: .75rem; }
-.hidden-music { flex: none; }
+.hidden-music { flex: none; padding: .2rem 1.1rem; }
+#playing:not(:has(.record)) { min-height: 0; }
 .unhide { max-width: 100%; padding: .2rem 0; border: 0; background: none; color: var(--muted); font-size: .85rem; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .record .tile { display: grid; place-items: center; background: linear-gradient(135deg, #0078d4, #0d1620); font-size: 1.6rem; }
 .record .main { flex: none; width: 2.75rem; height: 2.75rem; background: var(--orange); color: var(--ink); }
-.record.slim { display: flex; align-items: center; gap: .7rem; padding: .5rem .6rem .5rem .5rem; }
+.record.slim { display: flex; align-items: center; gap: .7rem; padding: .5rem 1.1rem; }
 .slim .wash { position: absolute; z-index: -1; inset: -1.5rem; width: calc(100% + 3rem); height: calc(100% + 3rem); object-fit: cover; filter: blur(18px) brightness(.38); }
 .slim .unfold { flex: 1; min-width: 0; display: flex; align-items: center; gap: .7rem; border-radius: .4rem; text-align: left; }
 .slim .unfold .text { flex: 1; }
 .slim .thumb { flex: none; width: 3.5rem; height: 3.5rem; border-radius: .4rem; object-fit: cover; }
-.full .cover { display: block; width: 100%; aspect-ratio: 4 / 3; min-height: 15rem; object-fit: cover; }
+.full .cover { display: block; width: 100%; aspect-ratio: 3 / 2; min-height: 15rem; object-fit: cover; }
 .full .cover.tile { display: grid; font-size: 5rem; }
-.full .over { position: absolute; inset: auto 0 0; padding: 3.5rem 1rem .4rem; background: linear-gradient(transparent, rgb(0 0 0 / .62) 4rem, rgb(0 0 0 / .82)); text-shadow: 0 1px 3px rgb(0 0 0 / .8); }
+/* All of the cover folds the card, also behind the text. */
+.full .shut { display: block; width: 100%; border-radius: 0; }
+.full .over { pointer-events: none; }
+.full .keys, .full .vol { pointer-events: auto; }
+.full .over { position: absolute; inset: auto 0 0; padding: 3.5rem 1.1rem .4rem; background: linear-gradient(transparent, rgb(0 0 0 / .62) 4rem, rgb(0 0 0 / .82)); text-shadow: 0 1px 3px rgb(0 0 0 / .8); }
 .full .text > .song { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: 1.15rem; }
 .full .by { font-size: .95rem; }
 .full .room { font-size: .8rem; }
@@ -404,7 +416,8 @@ li.record { position: relative; flex: none; overflow: hidden; isolation: isolate
 .record .fold, .record .away { position: absolute; z-index: 1; top: .6rem; height: 2rem; background: rgb(0 0 0 / .55); }
 /* Easier to hit than they look. */
 .record .fold::after, .record .away::after { content: ""; position: absolute; inset: -.4rem; }
-.record .fold { right: .6rem; width: 2rem; font-size: 1.1rem; }
+.record .fold { right: .6rem; width: 2rem; }
+.record .fold svg { width: 1.2rem; height: 1.2rem; }
 .record .away { left: .6rem; padding: 0 .8rem; border-radius: 1rem; font-size: .8rem; }
 @media (min-width: 60rem) { .full .cover { aspect-ratio: 1; } }
 /* In the corner, so that it takes no column of its own. */
